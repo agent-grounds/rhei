@@ -168,6 +168,9 @@ enum ParallelAgentSpawnOutcome {
     Spawned(ParallelAgentSpawned),
     Advanced,
     Skipped,
+    /// A stall whose plan was refused before the spawn, such as for a log name no
+    /// spawn record accounts for, which the pool re-reads while it waits. §FS-rhei-run.3.6.2
+    PlanRefused,
     /// The task's prompt could not be composed and the run was told to carry
     /// on. It must not be scheduled again, or every later pass retries it.
     // §FS-rhei-run.3: an uncomposable prompt fails its task, not the run.
@@ -183,6 +186,8 @@ struct ParallelProgramSpawned {
 enum ParallelProgramSpawnOutcome {
     Spawned(ParallelProgramSpawned),
     Skipped,
+    /// As for an agent: a refused plan the pool re-reads while it waits. §FS-rhei-run.3.6.2
+    PlanRefused,
 }
 
 fn select_snapshot_override_run_invocation(

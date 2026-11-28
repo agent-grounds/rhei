@@ -68,7 +68,6 @@ fn printed(fixture: &ProviderFixture) -> String {
 /// having printed the refusal once and opened no pass while it waited.
 /// §FS-rhei-run.3.6.2
 #[test]
-#[ignore = "red until #779: refused log name not re-read while a worker is in flight; implement removes this"]
 fn a_refused_log_name_freed_during_a_worker_wait_spawns_beside_the_worker() {
     let fixture = ProviderFixture::new("refused-log-worker-wait", TASKS, MACHINE, AGENT);
     let logs = fixture.root.join("runtime/logs");

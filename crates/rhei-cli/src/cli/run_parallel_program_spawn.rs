@@ -50,13 +50,13 @@ fn spawn_parallel_program_work_item(
     let site = SpawnSite { machine, task, loaded: &loaded, settings, reset: &machines.reset };
     let state = item.current_state.as_str();
     let plan = site.plan(&task_workspace_root, &task_runtime_dir, state, visit_count, None, "");
-    // Refused before it runs; `Skipped` is the pool's stall. §FS-rhei-agents.8.1
+    // Refused before it runs: a stall the pool re-reads. §FS-rhei-agents.8.1 §FS-rhei-run.3.6.2
     let plan = match spawn_refusals.observe(
         &item.task_id_str, &item.current_state, None, plan, sink,
     ) {
         Ok((plan, _)) => plan,
         Err(_) => {
-            return Ok(ParallelProgramSpawnOutcome::Skipped);
+            return Ok(ParallelProgramSpawnOutcome::PlanRefused);
         }
     };
     // Initial dispatch and pool refills share this boundary, which comes before a spent

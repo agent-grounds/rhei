@@ -17,6 +17,16 @@ struct ParallelScheduleOutcome {
     /// freed slot for the rest of the pass.
     // §FS-rhei-run.3
     skipped: Vec<String>,
+    /// The part of `skipped` whose plan was refused, such as for a taken log
+    /// name, which the pool re-reads while workers are in flight. §FS-rhei-run.3.6.2
+    plan_refused: Vec<String>,
+}
+
+impl ParallelScheduleOutcome {
+    /// Nothing scheduled, nothing skipped.
+    fn none() -> Self {
+        Self { spawned: 0, advanced: false, skipped: Vec::new(), plan_refused: Vec::new() }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -48,6 +58,7 @@ fn schedule_agent_work_items(
     let mut spawned = 0usize;
     let mut advanced = false;
     let mut skipped = Vec::new();
+    let mut plan_refused = Vec::new();
 
     for item in items {
         // §FS-rhei-seal.8.2: before a slot or bound admission; a refused start is a stall.
@@ -99,6 +110,11 @@ fn schedule_agent_work_items(
                 free_slots.insert(slot);
                 skipped.push(item.task_id_str.clone());
             }
+            ParallelAgentSpawnOutcome::PlanRefused => {
+                free_slots.insert(slot);
+                skipped.push(item.task_id_str.clone());
+                plan_refused.push(item.task_id_str.clone());
+            }
             ParallelAgentSpawnOutcome::Unpromptable(task_id) => {
                 free_slots.insert(slot);
                 unpromptable.insert(task_id);
@@ -106,7 +122,7 @@ fn schedule_agent_work_items(
         }
     }
 
-    Ok(ParallelScheduleOutcome { spawned, advanced, skipped })
+    Ok(ParallelScheduleOutcome { spawned, advanced, skipped, plan_refused })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -130,6 +146,7 @@ fn schedule_program_work_items(
     let mut spawned = 0usize;
     let advanced = false;
     let mut skipped = Vec::new();
+    let mut plan_refused = Vec::new();
 
     for item in items {
         // §FS-rhei-seal.8.2: before a slot or bound admission; a refused start is a stall.
@@ -168,10 +185,15 @@ fn schedule_program_work_items(
                 free_slots.insert(slot);
                 skipped.push(item.task_id_str.clone());
             }
+            ParallelProgramSpawnOutcome::PlanRefused => {
+                free_slots.insert(slot);
+                skipped.push(item.task_id_str.clone());
+                plan_refused.push(item.task_id_str.clone());
+            }
         }
     }
 
-    Ok(ParallelScheduleOutcome { spawned, advanced, skipped })
+    Ok(ParallelScheduleOutcome { spawned, advanced, skipped, plan_refused })
 }
 
 fn release_parallel_worker(
@@ -219,7 +241,7 @@ fn refill_parallel_worker_pool(
     // A freed slot is not refilled once the run is interrupted: the shutdown
     // drains what is in flight, it does not start more. §FS-rhei-run.3.2
     if interrupt_requested() {
-        return Ok(ParallelScheduleOutcome { spawned: 0, advanced: false, skipped: Vec::new() });
+        return Ok(ParallelScheduleOutcome::none());
     }
     // Program and agent work share live capacity.
     // Each completion reloads the ready set. §FS-rhei-run.3 §FS-rhei-programs.6.3
@@ -229,7 +251,7 @@ fn refill_parallel_worker_pool(
         task_limit.saturating_sub(active_invocation_counts.len())
     };
     if task_capacity == 0 {
-        return Ok(ParallelScheduleOutcome { spawned: 0, advanced: false, skipped: Vec::new() });
+        return Ok(ParallelScheduleOutcome::none());
     }
 
     // Refresh and initialize new members before reusing a freed slot;
@@ -353,10 +375,13 @@ fn refill_parallel_worker_pool(
 
     let mut skipped = program_outcome.skipped;
     skipped.extend(agent_outcome.skipped);
+    let mut plan_refused = program_outcome.plan_refused;
+    plan_refused.extend(agent_outcome.plan_refused);
     Ok(ParallelScheduleOutcome {
         spawned: program_outcome.spawned + agent_outcome.spawned,
         advanced: program_outcome.advanced || agent_outcome.advanced,
         skipped,
+        plan_refused,
     })
 }
 

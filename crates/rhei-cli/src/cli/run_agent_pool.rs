@@ -83,6 +83,7 @@ fn run_agent_worker_pool(
     // Nothing started and nothing routed: without this the refill
     // re-attempts them on every freed slot. §FS-rhei-run.3
     progress.stalled_tasks.extend(program_schedule_outcome.skipped.iter().cloned());
+    let mut refused_plans = RefusedPlanHolds::from(&program_schedule_outcome);
 
     let agent_capacity = if task_limit == usize::MAX {
         usize::MAX
@@ -123,6 +124,7 @@ fn run_agent_worker_pool(
     )?;
     *progress.advanced_any |= schedule_outcome.advanced;
     progress.stalled_tasks.extend(schedule_outcome.skipped.iter().cloned());
+    refused_plans.note(&schedule_outcome);
     let mut active_worker_count =
         program_schedule_outcome.spawned + schedule_outcome.spawned;
 
@@ -132,7 +134,8 @@ fn run_agent_worker_pool(
         // sleep does, so persisted deadline edits also wake us. §FS-rhei-run.3.3
         let provider_wait = active_invocation_counts.len() < task_limit
             && has_pending_provider_wait(&load_run_plan(input)?.rhei, &live.machines.set);
-        let message = if provider_wait {
+        // Refused log names are re-read on the same slices, so a move frees one. §FS-rhei-run.3.6.2
+        let message = if provider_wait || refused_plans.any() {
             workers.rx.recv_timeout(Duration::from_secs(1))
         } else {
             workers.rx.recv().map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected)
@@ -192,6 +195,7 @@ fn run_agent_worker_pool(
                 active_worker_count += refill_outcome.spawned;
                 *progress.advanced_any |= refill_outcome.advanced;
                 progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
+                refused_plans.note(&refill_outcome);
                 continue;
             }
             Ok(ParallelAgentThreadMessage::Panicked {
@@ -227,6 +231,13 @@ fn run_agent_worker_pool(
                 continue;
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // A name still taken refills nothing and prints nothing. §FS-rhei-run.3.6.2
+                let freed = refused_plans.release_freed(
+                    progress.stalled_tasks, input, live, opts, workspace_root, runtime_dir,
+                )?;
+                if !provider_wait && !freed {
+                    continue;
+                }
                 // The ordinary refill preserves capacity, authored readiness,
                 // active workers, and effective poll/provider eligibility.
                 // §FS-rhei-run.3.3 §FS-rhei-run.5.1
@@ -256,6 +267,7 @@ fn run_agent_worker_pool(
                 active_worker_count += refill_outcome.spawned;
                 *progress.advanced_any |= refill_outcome.advanced;
                 progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
+                refused_plans.note(&refill_outcome);
                 continue;
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
@@ -407,6 +419,7 @@ fn run_agent_worker_pool(
         active_worker_count += refill_outcome.spawned;
         *progress.advanced_any |= refill_outcome.advanced;
         progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
+        refused_plans.note(&refill_outcome);
     }
 
     // Popped one at a time, so a panic reported below leaves the rest to the drop.

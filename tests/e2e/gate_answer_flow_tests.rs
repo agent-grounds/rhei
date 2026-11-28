@@ -178,6 +178,9 @@ fn a_refused_transition_leaves_no_answer_file() {
 #[test]
 fn the_states_after_a_gate_read_the_answer_as_an_implicit_input() {
     let fx = pick_fixture("gate-answer-successor");
+    // Own the checkout root even when the scratch directory is inside another
+    // repository; this scenario expects artifact-relative prompt paths. §FS-rhei-agents.4.1
+    git_init_or_absent(fx.root());
     let (run, _) = pick(&fx, "a");
     assert_success(&run);
     assert_success(&fx.rhei(&["run", "pick.rhei.md", "--no-tui"]));

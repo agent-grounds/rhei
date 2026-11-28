@@ -178,6 +178,37 @@ machine describes another machine with no error to say so.
   takes none, and `rhei snapshot list` reads the same store with or without one.
   Where the command has no target they stay bare, because each discovers its own.
 
+##### 1.2.1.1. An Id Where the Plan Goes
+
+A command that takes a plan or project as its positional refuses a token that
+names no path but has an id's shape (`csa-profile`, `auth.1`) with exit 1, as
+before. This refusal is shared by every such subcommand, so it names the
+remedy for what the token is *and* for the subcommand that printed it. It never
+names a flag that subcommand lacks, and it never names a selector for a
+different kind of thing:
+
+- **A rhei id of the enclosing project.** The project is the one the
+  omitted-target walk finds ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior)). Where the subcommand takes `--rhei`,
+  the help names `rhei <subcommand> --rhei <id>`, so `rhei list csa-profile`
+  offers `rhei list --rhei csa-profile`. Where it does not, the help names that
+  rhei's path, spelled so it resolves from the directory the command ran in: `rhei
+  validate csa-constants`, run inside `csa-constants/`, offers a `rhei validate`
+  of a path that names that directory. A subcommand that takes `--task` is no
+  exception: a rhei is not a ticket, so `rhei cost csa-profile` offers `--rhei
+  csa-profile` and not `--task csa-profile`.
+- **A ticket id, on a subcommand that takes `--task`.** The help names `rhei
+  <subcommand> --task <id>`, so `rhei cost csa-profile.1` offers `rhei cost
+  --task csa-profile.1`.
+- **Anything else.** The help names the path form only: a `.rhei.md` file, a
+  workspace directory, or the omitted argument. It does not name `--task`, so
+  `rhei list csa-profile.1` and `rhei validate csa-profile.1` mention no
+  `--task`.
+
+Every command the help offers runs as printed from the same directory and is
+accepted there, with any `--state-machine` passed on as [§FS-rhei-errors.1.2.1](rhei-errors.spec.md#121-the-target-a-help-names)
+says. A suggestion the subcommand then rejects is the different error
+[§FS-rhei-errors.1.2](rhei-errors.spec.md#12-help) calls worse than none.
+
 #### 1.2.2. A State Machine That Will Not Load
 
 A state machine file fails to load in one of four ways, each with its own help.

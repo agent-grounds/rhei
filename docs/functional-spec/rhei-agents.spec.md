@@ -2669,7 +2669,10 @@ refusing to spawn: <path> exists and no spawn record accounts for it
 
 and, on the line after it, the remedy: move the file away, or run the reset of
 [§FS-rhei-reset.5.1](rhei-reset.spec.md#51-offering-reset-as-a-remedy), which names the run's own target and the ticket's rhei and says
-that it reaches every ticket in that rhei. A spawn whose subprocess never starts —
+that it reaches every ticket in that rhei. A `--parallel` run with workers in
+flight notices the move on its own and spawns the visit beside them
+([§FS-rhei-run.3.6.2](rhei-run.spec.md#362-a-refused-log-name-during-a-worker-wait)), as a run asleep toward a deadline does on its next read
+([§FS-rhei-run.3.6.1](rhei-run.spec.md#361-a-spent-bound-during-a-deadline-sleep)). A spawn whose subprocess never starts —
 its command cannot be found or built, or the run is interrupted first — removes
 the log it created. A finished worker whose completion record could not be
 persisted, a program whose run was killed while it ran, or a worker killed by

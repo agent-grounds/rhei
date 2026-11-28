@@ -1131,7 +1131,10 @@ advances that land between two releases buy one re-spawn between them, not one
 each. The worker pool ([§FS-rhei-run.5](rhei-run.spec.md#5-parallel-execution)) keeps the same rule as the sequential loop. Every
 other stall — a missing output, a spent attempt budget, a refused admission
 ([§FS-rhei-run.3.4](rhei-run.spec.md#34-bound-admission)) — keeps the release of the two paragraphs above unchanged, except that a
-deadline sleep does not release a spent bound or a refused log name ([§FS-rhei-run.3.6.1](rhei-run.spec.md#361-a-spent-bound-during-a-deadline-sleep)).
+deadline sleep does not release a spent bound or a refused log name ([§FS-rhei-run.3.6.1](rhei-run.spec.md#361-a-spent-bound-during-a-deadline-sleep)),
+and a refused log name that a fresh read finds free while the worker pool waits
+on its workers is released then, without waiting for one of them to end
+([§FS-rhei-run.3.6.2](rhei-run.spec.md#362-a-refused-log-name-during-a-worker-wait)).
 
 #### 3.6.1. A Spent Bound During a Deadline Sleep
 
@@ -1155,6 +1158,37 @@ or the end of the wait releases it. The worker pool
 ([§FS-rhei-run.5](rhei-run.spec.md#5-parallel-execution)) keeps the same rule as the sequential loop, and neither the
 run's exit code nor its halt report (step 9) changes: a run that ends with the
 ticket still spent names it as it does today.
+
+#### 3.6.2. A Refused Log Name During a Worker Wait
+
+A ticket whose spawn was refused because its log name is taken by a file no
+spawn record accounts for ([§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming)) is stalled like any other, and the
+refusal's help tells the operator to move that file away. The worker pool
+([§FS-rhei-run.5](rhei-run.spec.md#5-parallel-execution)) acts on that move while it waits: as long as workers are in
+flight and a ticket is held for a refused log name, the pool does not block until
+a worker ends, but reads every such name afresh once a second — the cadence of
+the provider wait of [§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking) — and a read that finds the name free
+releases that ticket from its stall at once. The pool then refills a free slot
+with it through the admission checkpoint of [§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop), as it refills one
+after a worker exits, and the visit runs beside the workers still in flight
+rather than after them.
+
+The re-read is silent. A read that finds the name still taken keeps the ticket
+out: it opens no pass — no `Pass N:` header, no `Ready:` line, no second
+refusal — so the refusal and its help are printed once, by the pass that
+refused the spawn, however long the wait lasts. A ticket released by a free
+name is spawned by an ordinary pass, which prints as any pass does, and its
+log takes the name that was freed. Should the name be taken again before the
+spawn, the refusal is printed once more and the ticket stalls again, as any
+refusal does.
+
+Only a refused log name is released this way: a missing output, a spent
+attempt budget, a refused admission ([§FS-rhei-run.3.4](rhei-run.spec.md#34-bound-admission)) or a held empty visit
+keeps the release of [§FS-rhei-run.3.6](rhei-run.spec.md#36-stall-release) unchanged, so it still waits for a worker
+to end. The sequential loop has no worker in flight while it holds a stall, so
+it has no wait to re-read during, and it keeps the releases it has. Neither the
+run's exit code nor its halt report (step 9) changes: a run that ends with the
+name still taken names the refused ticket as it does today.
 
 ### 3.7. A Worker's Edit That Breaks the Plan
 
@@ -1547,6 +1581,9 @@ invocation its state resolves to; `N` counts tasks, not subprocesses
   selected during that refill is resolved from its reloaded task metadata with
   the normal execution precedence, including the full task `**Target:**`
   override defined by [§FS-rhei-plan-language.3.11](rhei-plan-language.spec.md#311-task-execution-overrides).
+- Re-reads, while workers are in flight, every log name a spawn was refused
+  over, and refills a free slot with the refused ticket once its name is free,
+  without waiting for a worker to exit ([§FS-rhei-run.3.6.2](rhei-run.spec.md#362-a-refused-log-name-during-a-worker-wait)).
 
 Tasks whose transitions would race on the same task node are never scheduled in
 parallel: scheduling is driven by the ready set, which excludes tasks already in

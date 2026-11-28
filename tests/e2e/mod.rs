@@ -491,6 +491,7 @@ mod until_idle_outcome_tests;
 mod until_idle_poll_wait_row_tests;
 mod until_idle_record_tests;
 mod until_idle_support;
+mod validate_complete_plan_discovery_tests;
 mod validate_parallel_layout_tests;
 mod validate_retry_cache_tests;
 mod validate_snapshot_orphan_support;

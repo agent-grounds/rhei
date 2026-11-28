@@ -17,14 +17,14 @@ fn refuse_workspace_task_file_target(path: &Path) -> MietteResult<()> {
         if !resolved.starts_with(&tasks) || !workspace::is_workspace(directory) {
             continue;
         }
+        // Preserve complete plans before unrelated discovery can fail; the parser
+        // owns fence, frontmatter and BOM semantics. §FS-rhei-validate.1.2.1
+        if rhei_core::parser::parse(&read_input_file(path)?).is_ok() {
+            return Ok(());
+        }
         let files = workspace::discover_task_files(&tasks)
             .map_err(|err| nested_parse_report(&err))?;
         if files.contains(&resolved) {
-            // Use the plan grammar, including fences and frontmatter, rather than
-            // quoted headers or the file's name to preserve its role. §FS-rhei-validate.1.2
-            if rhei_core::parser::parse(&read_input_file(path)?).is_ok() {
-                return Ok(());
-            }
             let manifest = directory.join(workspace::RHEI_INDEX_FILE);
             return Err(miette!(
                 help = format!(

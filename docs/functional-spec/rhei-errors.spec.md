@@ -210,8 +210,15 @@ says. So the offer is the command as typed with only the token changed: every
 other argument the subcommand was given stays, so `rhei render --format github
 csa-profile` offers `rhei render --format github csa-profile.rhei.md`, and
 `rhei reset`, which never infers its target ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior)), is offered the
-project as well, as in `rhei reset . --rhei csa-profile`. A suggestion the subcommand then rejects is the different error
-[§FS-rhei-errors.1.2](rhei-errors.spec.md#12-help) calls worse than none.
+project as well, as in `rhei reset . --rhei csa-profile`. The user's own
+`--rhei` and `--task` stay too, beside the one the offer adds, so the offer
+never reaches more than was asked: `rhei reset --dry-run --task csa-profile.1
+csa-profile` offers a reset of that ticket's closure under `--rhei
+csa-profile`, not of the whole rhei. A suggestion the subcommand then rejects is the different error
+[§FS-rhei-errors.1.2](rhei-errors.spec.md#12-help) calls worse than none. The one refusal an offer may still meet
+is the subcommand's own answer to a conflict the user typed, a ticket outside
+their own `--rhei`, which names its remedy; dropping that bound instead would
+change what they asked for.
 
 #### 1.2.2. A State Machine That Will Not Load
 

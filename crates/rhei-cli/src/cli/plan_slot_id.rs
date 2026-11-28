@@ -125,10 +125,12 @@ impl PlanSlotSubcommand {
         let takes = |long: &str| command.get_arguments().any(|arg| arg.get_long() == Some(long));
         let (rhei, task) = (takes("rhei"), takes("task"));
         Some(Self {
-            line: invocation_line(invoked, token, rhei, task),
+            line: invocation_line(invoked, token),
             rhei,
             task,
             machine: takes("state-machine"),
+            // By name, mirroring reset's own no-target refusal in `cli_dispatch.rs`
+            // (`Commands::Reset`): the one command §FS-rhei-panta.6 keeps from inferring.
             infers_target: invoked.last().is_none_or(|level| level.name != "reset"),
         })
     }
@@ -144,12 +146,13 @@ impl PlanSlotSubcommand {
     }
 }
 
-/// The command as invoked, less the token itself and what the offer adds in its
-/// place: `--state-machine` (passed on last), and the user's own `--rhei` or
-/// `--task` where the offer may name one. What clap required is still there, so
-/// the offer runs as printed. §FS-rhei-errors.1.2.1.1
-fn invocation_line(invoked: &[InvokedLevel], token: &str, rhei: bool, task: bool) -> String {
-    let replaced = |long: &str| long == "state-machine" || (rhei && long == "rhei") || (task && long == "task");
+/// The command as invoked, less the token itself and the `--state-machine` the
+/// offer passes on last. The user's own `--rhei` and `--task` stay: both repeat,
+/// so the one the offer adds composes with them rather than widening past them.
+/// What clap required is still there, so the offer runs as printed.
+/// §FS-rhei-errors.1.2.1.1
+fn invocation_line(invoked: &[InvokedLevel], token: &str) -> String {
+    let replaced = |long: &str| long == "state-machine";
     let mut line = String::from("rhei");
     let mut token_left = true;
     for level in invoked {

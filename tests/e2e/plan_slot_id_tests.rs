@@ -270,3 +270,64 @@ fn every_plan_slot_subcommand_names_only_flags_it_takes() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The user's own `--rhei` and `--task` survive into the offer beside the flag it
+/// adds, so the offer reaches no more than the command as typed: a reset given
+/// `--task` stays that ticket's closure. A ticket outside the user's own `--rhei`
+/// meets that bound's refusal rather than losing it. §FS-rhei-errors.1.2.1.1
+#[test]
+fn a_given_rhei_or_task_survives_into_the_offer() {
+    // (refused line, the user's flag that must survive, the flag the offer adds,
+    // what the offered command must say, the plan's exit-1 answer it may reach)
+    let cases = [
+        (
+            "reset --dry-run --task csa-profile.1 csa-profile",
+            "--task csa-profile.1",
+            "--rhei csa-profile",
+            Some("narrowed to 1 ticket(s) that --task reaches"),
+            None,
+        ),
+        (
+            "run --dry-run --task csa-profile.1 csa-profile",
+            "--task csa-profile.1",
+            "--rhei csa-profile",
+            Some("narrowed to 1 rhei: csa-profile"),
+            Some("manual-only"),
+        ),
+        (
+            "list --rhei csa-constants csa-profile",
+            "--rhei csa-constants",
+            "--rhei csa-profile",
+            Some("csa-constants.fold"),
+            None,
+        ),
+        (
+            "reset --dry-run --rhei csa-constants csa-profile.1",
+            "--rhei csa-constants",
+            "--task csa-profile.1",
+            None,
+            Some("outside the --rhei scope (csa-constants)"),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (line, kept, added, says, outcome) in cases {
+        let (_dir, project, home) = csa_project("plan-slot-id-given-flags");
+        let said = refused(&project, &home, line);
+        let offered = offered_commands(&said);
+        if offered.is_empty() || !offered.iter().all(|c| c.contains(kept) && c.contains(added)) {
+            wrong.push(format!("`rhei {line}` should offer `{kept}` with `{added}`: {said}"));
+            continue;
+        }
+        assert_offered_commands_reach(&project, &home, line, &said, outcome);
+        if let Some(says) = says {
+            for command in &offered {
+                let result = rhei_in(&project, &home, &shell_words(command)[1..]);
+                let output = flattened_output(&result);
+                if !output.contains(says) {
+                    wrong.push(format!("`{command}` should say `{says}`: {output}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

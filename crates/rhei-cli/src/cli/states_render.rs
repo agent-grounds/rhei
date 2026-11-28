@@ -563,19 +563,13 @@ fn resolve_ticket_plan_target(
 
 fn resolve_plan_path(input: Option<PathBuf>, ticket: Option<&TicketPick>) -> MietteResult<PathBuf> {
     if let Some(input) = input {
-        // The positional slot takes a plan, but it sits where a ticket id
-        // looks like it belongs — and commands that select a ticket take it
-        // through `--task`. Name that mistake instead of failing later with a
-        // path error about something the user never meant as a path.
+        // The positional slot takes a plan, but it sits where an id looks like
+        // it belongs. Name that mistake instead of failing later with a path
+        // error about something the user never meant as a path.
         if !input.exists() {
             if looks_like_task_id(&input) {
-                return Err(miette!(
-                    help = "this argument takes a plan or project path, not a ticket id.",
-                    "'{}' is not a path. This argument takes a plan or project; select a \
-                     ticket with `--task {}` and let the plan resolve on its own.",
-                    input.display(),
-                    input.display()
-                ));
+                // Offer what this subcommand takes for what the id is. §FS-rhei-errors.1.2.1.1
+                return Err(id_in_plan_slot_refusal(&input));
             }
             return Err(miette!(
                 help = io_error_help(&input, std::io::ErrorKind::NotFound),

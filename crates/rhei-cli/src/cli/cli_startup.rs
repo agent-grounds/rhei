@@ -330,8 +330,8 @@ fn run_on_cli_stack() {
         }
     }
 
-    let cli = match Cli::try_parse() {
-        Ok(cli) => cli,
+    let (cli, invoked) = match parse_cli() {
+        Ok(parsed) => parsed,
         // A bare `rhei` is a request for orientation, so answer it with the
         // root help on stdout and a success exit. Every *other* missing
         // subcommand — `rhei snapshot`, say — is a usage error about that
@@ -378,7 +378,7 @@ fn run_on_cli_stack() {
 
     let json_mode = command_wants_json(&cli.command);
 
-    if let Err(err) = dispatch(cli) {
+    if let Err(err) = dispatch(cli, invoked) {
         if json_mode {
             emit_json_error(&err);
         } else {

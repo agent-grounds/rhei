@@ -121,9 +121,8 @@ so a stale id reads the same here as it does on `rhei complete`.
 
 An id-shaped positional is never reported as a missing path. The plan-only
 positional that `list`, `render` and `validate` take answers an id-shaped
-argument with "this argument takes a plan or project, not a ticket id", which is
-the right sentence for those commands and the opposite of the truth for this
-one: `rhei show probe.7` is the invocation this specification is about. `show`
+argument with "is not a path", which is the right sentence for those commands
+and the opposite of the truth for this one: `rhei show probe.7` is the invocation this specification is about. `show`
 therefore resolves its positional as a ticket target ([§FS-rhei-complete.2.1](rhei-complete.spec.md#21-ticket-targets)),
 never as a plan-only one.
 

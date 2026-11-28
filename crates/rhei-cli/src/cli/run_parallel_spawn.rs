@@ -86,9 +86,9 @@ fn spawn_parallel_agent_work_item(
         task_id, state, identity.as_deref(), planned, sink,
     ) {
         Ok(planned) => planned,
-        // Refused before it costs anything; `Skipped` is the pool's stall. §FS-rhei-agents.8.1
+        // Refused before it costs anything: a stall the pool re-reads. §FS-rhei-agents.8.1 §FS-rhei-run.3.6.2
         Err(_) => {
-            return Ok(ParallelAgentSpawnOutcome::Skipped);
+            return Ok(ParallelAgentSpawnOutcome::PlanRefused);
         }
     };
     attach_agent_accounting(&mut plan, task_id, state, &item.resolved, visit_count, run_id);

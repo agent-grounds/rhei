@@ -133,7 +133,6 @@ fn assert_offers(said: &str, subcommand: &str, needle: &str, refused_line: &str)
 /// A rhei id on a subcommand that has `--rhei` is offered `--rhei <id>`, never
 /// `--task`, and the offer runs. §FS-rhei-errors.1.2.1.1
 #[test]
-#[ignore = "red until #778: `rhei list csa-profile` offers `--task csa-profile`, which list rejects; implement removes this"]
 fn a_rhei_id_is_offered_rhei_where_the_subcommand_has_it() {
     let (_dir, project, home) = csa_project("plan-slot-id-rhei");
     let line = "list csa-profile";
@@ -146,7 +145,6 @@ fn a_rhei_id_is_offered_rhei_where_the_subcommand_has_it() {
 /// A rhei id on a subcommand with no `--rhei` is offered the rhei's path, as it
 /// resolves from where the command ran, and the offer runs. §FS-rhei-errors.1.2.1.1
 #[test]
-#[ignore = "red until #778: `rhei validate <rhei id>` offers `--task`, which validate rejects, and no path; implement removes this"]
 fn a_rhei_id_is_offered_its_path_where_the_subcommand_has_no_rhei() {
     let (_dir, project, home) = csa_project("plan-slot-id-path");
     let constants = project.join("csa-constants");
@@ -163,7 +161,6 @@ fn a_rhei_id_is_offered_its_path_where_the_subcommand_has_no_rhei() {
 /// A subcommand that takes `--task` still gets `--rhei` for a rhei id: a rhei is
 /// not a ticket. §FS-rhei-errors.1.2.1.1
 #[test]
-#[ignore = "red until #778: `rhei cost csa-profile` offers `--task csa-profile` for a rhei id; implement removes this"]
 fn a_rhei_id_is_offered_rhei_even_where_the_subcommand_takes_task() {
     let (_dir, project, home) = csa_project("plan-slot-id-cost-rhei");
     let line = "cost csa-profile";
@@ -176,7 +173,6 @@ fn a_rhei_id_is_offered_rhei_even_where_the_subcommand_takes_task() {
 /// A ticket id on a subcommand that takes `--task` keeps `--task <id>`, named as
 /// a command that runs from here. §FS-rhei-errors.1.2.1.1
 #[test]
-#[ignore = "red until #778: `rhei cost csa-profile.1` names `--task` only as a bare flag, not a runnable command; implement removes this"]
 fn a_ticket_id_is_offered_task_where_the_subcommand_takes_it() {
     let (_dir, project, home) = csa_project("plan-slot-id-cost-task");
     let line = "cost csa-profile.1";
@@ -188,7 +184,6 @@ fn a_ticket_id_is_offered_task_where_the_subcommand_takes_it() {
 /// A ticket id on a subcommand with no `--task` is given the path form only.
 /// §FS-rhei-errors.1.2.1.1
 #[test]
-#[ignore = "red until #778: `rhei list|validate csa-profile.1` offer `--task`, which neither takes; implement removes this"]
 fn a_ticket_id_names_no_task_where_the_subcommand_lacks_it() {
     let (_dir, project, home) = csa_project("plan-slot-id-ticket-no-task");
     for line in ["list csa-profile.1", "validate csa-profile.1"] {
@@ -202,7 +197,6 @@ fn a_ticket_id_names_no_task_where_the_subcommand_lacks_it() {
 /// `--rhei <id>` where it has `--rhei`, and `--task` nowhere, because the token
 /// is a rhei id. §FS-rhei-errors.1.2.1.1
 #[test]
-#[ignore = "red until #778: all 13 plan-slot subcommands offer `--task csa-profile` for a rhei id; implement removes this"]
 fn every_plan_slot_subcommand_names_only_flags_it_takes() {
     let (_dir, project, home) = csa_project("plan-slot-id-sweep");
     // (subcommand line, has `--rhei`) — `rhei <subcommand> --help` is the source.

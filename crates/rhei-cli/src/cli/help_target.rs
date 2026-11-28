@@ -30,6 +30,8 @@ struct HelpTarget {
     ticket: Option<TicketPick>,
     /// Operator retries retain the command's legal selector form. §FS-rhei-errors.1.2
     operator: Option<OperatorInvocation>,
+    /// The subcommand names as invoked, empty where unknown. §FS-rhei-errors.1.2.1.1
+    invoked: Vec<String>,
     /// What an omitted target discovers. Looked for once, and only by a help that
     /// prints it, so a command that succeeds never walks the tree for it.
     discovered: std::sync::OnceLock<Option<PathBuf>>,
@@ -44,8 +46,14 @@ impl HelpTarget {
             detached: is_headless_child(),
             ticket: None,
             operator: None,
+            invoked: Vec::new(),
             discovered: std::sync::OnceLock::new(),
         }
+    }
+
+    /// The same target, printed for the subcommand `invoked` names. §FS-rhei-errors.1.2.1.1
+    fn invoked(self, invoked: Vec<String>) -> Self {
+        Self { invoked, ..self }
     }
 
     /// A target the command resolved for itself, such as the rhei `--into` named.

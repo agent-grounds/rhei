@@ -263,7 +263,13 @@ fn every_plan_slot_subcommand_names_only_flags_it_takes() {
         if offered.is_empty() {
             wrong.push(format!("`rhei {line}` offers no command: {said}"));
         }
-        if !offered.iter().all(|command| command.contains(given)) {
+        // Compared as words: the offer quotes for the platform's shell (`"…"` on Windows).
+        let given_words = shell_words(given);
+        let keeps_given = |command: &String| {
+            let words = shell_words(command);
+            given_words.is_empty() || words.windows(given_words.len()).any(|w| w == given_words)
+        };
+        if !offered.iter().all(keeps_given) {
             wrong.push(format!("`rhei {line}` drops `{given}` from its offer: {said}"));
         }
         assert_offered_commands_reach(&project, &home, &line, &said, outcome);

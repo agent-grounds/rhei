@@ -2,6 +2,45 @@
 // input. Kept separate from generic filesystem guidance because a missing
 // manifest is an authoring-shape failure, not an I/O failure.
 
+/// Refuse explicitly addressed workspace task files before standalone parsing
+/// diagnostics or root access can misdiagnose them. Discovery owns membership,
+/// including recursive and hidden-path rules, but a directly addressed complete
+/// Single-File Plan keeps its plan role. §FS-rhei-validate.1.2
+fn refuse_workspace_task_file_target(path: &Path) -> MietteResult<()> {
+    if !path.is_file() || !matches!(plan_input_shape(path), PlanShape::File) {
+        return Ok(());
+    }
+    let resolved = rhei_core::platform::canonical_path(path)
+        .map_err(|err| file_io_report(path, "failed to resolve validation target", err))?;
+    for directory in resolved.ancestors().skip(1) {
+        let tasks = directory.join("tasks");
+        if !resolved.starts_with(&tasks) || !workspace::is_workspace(directory) {
+            continue;
+        }
+        let files = workspace::discover_task_files(&tasks)
+            .map_err(|err| nested_parse_report(&err))?;
+        if files.contains(&resolved) {
+            // Use the plan grammar, including fences and frontmatter, rather than
+            // quoted headers or the file's name to preserve its role. §FS-rhei-validate.1.2
+            if rhei_core::parser::parse(&read_input_file(path)?).is_ok() {
+                return Ok(());
+            }
+            let manifest = directory.join(workspace::RHEI_INDEX_FILE);
+            return Err(miette!(
+                help = format!(
+                    "validate the workspace instead: {}",
+                    help_command_for_target("validate", &manifest)
+                ),
+                "'{}' is a task file of the Directory Workspace at '{}', whose manifest is '{}'",
+                path.display(),
+                directory.display(),
+                manifest.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Diagnose a directory that has neither plan manifest, with a direct
 /// correction when `rhei run DIRECTORY --rhei ID` named its child workspace.
 /// §FS-rhei-errors.3.2

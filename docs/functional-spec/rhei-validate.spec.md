@@ -33,16 +33,22 @@ is for. Validate the project; the diagnostics name their own rhei.
 
 ### 1.2. Explicit workspace task-file targets
 
-An explicitly supplied existing task file discovered by a Directory Workspace's
-task-file rules ([§FS-rhei-plan-language.1.2](rhei-plan-language.spec.md#12-directory-workspace-agent-teams-high-concurrency)) is not a standalone validation target. `rhei validate`
-must refuse it at the input boundary with a nonzero exit, before treating it as
-a Single-File Plan or reporting a filesystem failure. The message names the
+An explicitly supplied existing file discovered by a Directory Workspace's
+task-file rules ([§FS-rhei-plan-language.1.2](rhei-plan-language.spec.md#12-directory-workspace-agent-teams-high-concurrency)) is refused as a task file unless it parses as a
+complete Single-File Plan. A directly addressed complete plan retains its plan
+role even inside `tasks/` ([§FS-rhei-plan-language.2.1](rhei-plan-language.spec.md#21-fenced-code-blocks)); discovery alone does not override that role.
+The distinction follows the plan parser, including its fence and frontmatter
+rules, rather than header text or filename heuristics. For a task file,
+`rhei validate` must refuse at the input boundary with a nonzero exit, before
+standalone parse diagnostics or filesystem failures can misdiagnose it. The message names the
 supplied file and identifies it as a task file of its owning Directory
 Workspace, naming that workspace's `index.rhei.md`.
 
 Help gives a runnable `rhei validate <path-to-index.rhei.md>` command targeting
 the actual owning manifest from the invocation directory. Paths containing
-spaces are quoted for the platform's shell. The refusal must not claim that
+spaces are quoted for the platform's shell. A supplied `--state-machine` is
+retained from either legal flag position, with its invocation-relative spelling
+([§FS-rhei-errors.1.2.1](rhei-errors.spec.md#121-the-target-a-help-names)). The refusal must not claim that
 the existing file is missing, suggest checking its spelling, or recommend
 adding a `# Rhei:` header or `## Tasks` section to the valid task file.
 
@@ -53,8 +59,9 @@ correction retains normal workspace/project validation scope.
 
 Membership follows task-file discovery, including its hidden-path exclusions;
 being beneath a workspace alone does not make a file a workspace task file.
-Supported Single-File Plans outside the discovered task-file set, and direct
-workspace directory or index targets, retain their existing behavior.
+Supported Single-File Plans, including complete plans inside the discovered
+task-file set, and direct workspace directory or index targets retain their
+existing behavior.
 
 ## 2. Options
 

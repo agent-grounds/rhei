@@ -74,7 +74,12 @@ fn validate(fixture: &Fixture, cwd: &Path, input: &Path) -> CliRun {
 /// Check the printed command against the actual manifest before executing it
 /// through the platform shell. This catches wrong bases and broken quoting,
 /// without requiring a particular choice of relative versus absolute paths.
-fn check_correction(fixture: &Fixture, cwd: &Path, diagnostic: &str) -> Result<(), String> {
+fn check_correction(
+    fixture: &Fixture,
+    cwd: &Path,
+    diagnostic: &str,
+    machine: Option<&Path>,
+) -> Result<(), String> {
     let correction = diagnostic
         .lines()
         .find_map(|line| line.find("rhei validate ").map(|start| line[start..].trim()))
@@ -90,10 +95,13 @@ fn check_correction(fixture: &Fixture, cwd: &Path, diagnostic: &str) -> Result<(
         PathBuf::from("../../index.rhei.md")
     };
     let candidates = [manifest, relative.clone(), Path::new(".").join(relative)];
-    if !candidates
-        .iter()
-        .any(|path| correction == format!("rhei validate {}", shell_quote(&path.to_string_lossy())))
-    {
+    let machine_argument = machine
+        .map(|path| format!(" --state-machine {}", shell_quote(&path.to_string_lossy())))
+        .unwrap_or_default();
+    if !candidates.iter().any(|path| {
+        correction
+            == format!("rhei validate {}{machine_argument}", shell_quote(&path.to_string_lossy()))
+    }) {
         return Err(format!("correction must target the owning index from this cwd: {correction}"));
     }
     let line = format!(
@@ -120,7 +128,13 @@ fn check_correction(fixture: &Fixture, cwd: &Path, diagnostic: &str) -> Result<(
     Ok(())
 }
 
-fn check_refusal(fixture: &Fixture, cwd: &Path, input: &Path, result: &CliRun) -> Vec<String> {
+fn check_refusal(
+    fixture: &Fixture,
+    cwd: &Path,
+    input: &Path,
+    result: &CliRun,
+    machine: Option<&Path>,
+) -> Vec<String> {
     let mut failures = Vec::new();
     let diagnostic = &result.stderr;
     let lower = diagnostic.to_ascii_lowercase();
@@ -155,7 +169,7 @@ fn check_refusal(fixture: &Fixture, cwd: &Path, input: &Path, result: &CliRun) -
             failures.push(format!("must not misdiagnose the valid task file with {misleading:?}"));
         }
     }
-    if let Err(error) = check_correction(fixture, cwd, diagnostic) {
+    if let Err(error) = check_correction(fixture, cwd, diagnostic, machine) {
         failures.push(error);
     }
     failures
@@ -190,7 +204,7 @@ fn exercise(project_member: bool) {
         let before = fs::read(cwd.join(&input)).unwrap();
         let result = validate(&fixture, &cwd, &input);
         assert_eq!(fs::read(cwd.join(&input)).unwrap(), before, "validate must be read-only");
-        let problems = check_refusal(&fixture, &cwd, &input, &result);
+        let problems = check_refusal(&fixture, &cwd, &input, &result, None);
         if !problems.is_empty() {
             failures.push(format!(
                 "{} from {}: {}",
@@ -205,14 +219,82 @@ fn exercise(project_member: bool) {
 
 // §FS-rhei-validate.1.2
 #[test]
-#[ignore = "red until #782: task-file refusal names its workspace and runnable correction; implement removes this"]
 fn validate_task_file_target_standalone() {
     exercise(false);
 }
 
 // §FS-rhei-validate.1.2
 #[test]
-#[ignore = "red until #782: task-file refusal names its workspace and runnable correction; implement removes this"]
 fn validate_task_file_target_project_member() {
     exercise(true);
+}
+
+/// The workspace needs this override, so executing the printed correction
+/// proves propagation as well as quoting and invocation-relative resolution.
+/// §FS-rhei-validate.1.2 §FS-rhei-errors.1.2.1
+#[test]
+fn validate_task_file_target_retains_explicit_state_machine() {
+    for project_member in [false, true] {
+        let fixture = fixture(project_member);
+        let task = fixture.workspace.join("tasks/05-deliver.md");
+        let raw = fs::read_to_string(&task)
+            .unwrap()
+            .replace("**State:** pending", "**State:** review_waiting");
+        fs::write(&task, &raw).unwrap();
+        fs::write(
+            fixture.workspace.parent().unwrap().join("custom machine's.yaml"),
+            "name: custom\nversion: 1\nstates:\n  pending:\n    initial: true\n  review_waiting: {}\n  completed:\n    final: true\ntransitions:\n  - { from: pending, to: review_waiting }\n  - { from: review_waiting, to: completed }\n",
+        )
+        .unwrap();
+        // The default-machine control must fail on the custom state; otherwise
+        // a pasted command could accidentally pass after losing the override.
+        let without = validate(&fixture, &fixture.workspace, Path::new("index.rhei.md"));
+        assert!(!without.status.success(), "the fixture must require the override");
+        assert!(without.stderr.contains("review_waiting"), "{}", without.stderr);
+        for (cwd, input, index, machine) in [
+            (
+                fixture.workspace.clone(),
+                "tasks/05-deliver.md",
+                "index.rhei.md",
+                "../custom machine's.yaml",
+            ),
+            (
+                fixture.workspace.join("tasks"),
+                "05-deliver.md",
+                "../index.rhei.md",
+                "../../custom machine's.yaml",
+            ),
+        ] {
+            let premise = rhei_command(&fixture.home)
+                .current_dir(&cwd)
+                .args(["validate", index, "--state-machine", machine])
+                .output()
+                .unwrap();
+            assert_success(&CliRun::from(&premise));
+            for before_subcommand in [false, true] {
+                let mut command = rhei_command(&fixture.home);
+                command.current_dir(&cwd);
+                if before_subcommand {
+                    command.args(["--state-machine", machine, "validate", input]);
+                } else {
+                    command.args(["validate", input, "--state-machine", machine]);
+                }
+                let output = command.output().unwrap();
+                let result = CliRun::from(&output);
+                let failures = check_refusal(
+                    &fixture,
+                    &cwd,
+                    Path::new(input),
+                    &result,
+                    Some(Path::new(machine)),
+                );
+                assert!(
+                    failures.is_empty(),
+                    "{before_subcommand}: {failures:?}\n{}",
+                    result.stderr
+                );
+                assert_eq!(fs::read_to_string(&task).unwrap(), raw, "validation is read-only");
+            }
+        }
+    }
 }

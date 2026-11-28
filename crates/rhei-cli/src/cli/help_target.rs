@@ -265,6 +265,16 @@ fn help_command_or(verb: &str, fallback: &Path) -> String {
     command_line(verb, "", Some(fallback))
 }
 
+/// A correction that intentionally replaces the refused target, such as a
+/// workspace task file with its manifest, while retaining the invocation's
+/// machine and shell spelling rules. §FS-rhei-validate.1.2 §FS-rhei-errors.1.2.1
+fn help_command_for_target(verb: &str, replacement: &Path) -> String {
+    let word = current_help_target()
+        .map(|target| target.spelled(replacement))
+        .unwrap_or_else(|| shell_word(replacement));
+    format!("rhei {verb} {word}{}", help_machine_argument())
+}
+
 /// [`help_command`] with further arguments between the target and the machine.
 fn help_command_with(verb: &str, rest: &str) -> String {
     command_line(verb, rest, None)

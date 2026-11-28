@@ -14,6 +14,10 @@ fn dispatch_target_command(
             migrate_export_priors_command(target.path(), dry_run)
         }
         Commands::Validate { watch, input, state_machine } => {
+            // Refuse task files before root access or watch setup. §FS-rhei-validate.1.2
+            if let Some(path) = input.as_deref() {
+                refuse_workspace_task_file_target(path)?;
+            }
             // Validation never narrows: a member validates the project it
             // cannot resolve without. §FS-rhei-validate.1.1
             let target = resolve_plan_target(input)?;

@@ -110,6 +110,37 @@ fn fence_reader_622_complete_a_plan_in_tasks_under_any_spelling() {
     }
 }
 
+/// Quoting a plan header and Tasks chapter, or carrying task frontmatter with
+/// backticks, does not make a discovered task file a complete Single-File Plan.
+/// §FS-rhei-validate.1.2 §FS-rhei-plan-language.2.1 §FS-rhei-plan-language.1.4
+#[test]
+fn fence_reader_782_validate_task_file_quoting_plan_structure() {
+    for text in [REFUSE, DECOY, WORKSPACE_TASK] {
+        let (dir, task) = lay(text);
+        assert_success(&run(&dir, &["validate", "index.rhei.md"]));
+        for (cwd, input) in [
+            (dir.to_path_buf(), PathBuf::from("tasks/a.md")),
+            (dir.to_path_buf(), PathBuf::from("./tasks/a.md")),
+            (dir.to_path_buf(), task.clone()),
+            (dir.join("tasks"), PathBuf::from("a.md")),
+        ] {
+            let output =
+                command(&dir).current_dir(&cwd).arg("validate").arg(&input).output().unwrap();
+            let result = CliRun::from(&output);
+            assert!(!result.status.success(), "task-file targets must be refused");
+            for expected in
+                ["task file", "a.md", "Directory Workspace", "index.rhei.md", "rhei validate"]
+            {
+                assert!(result.stderr.contains(expected), "{expected}: {}", result.stderr);
+            }
+            for misleading in ["PARSE ERROR", "## Tasks", "# Rhei:", "cannot access ''"] {
+                assert!(!result.stderr.contains(misleading), "{misleading}: {}", result.stderr);
+            }
+            assert_eq!(fs::read_to_string(&task).unwrap(), text, "the task file is unchanged");
+        }
+    }
+}
+
 /// The workspace's own task file is a task file from every working directory and spelling.
 /// §FS-rhei-plan-language.2.1 §FS-rhei-plan-language.1.4
 #[test]

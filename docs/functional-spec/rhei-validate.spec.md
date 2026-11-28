@@ -63,6 +63,17 @@ Supported Single-File Plans, including complete plans inside the discovered
 task-file set, and direct workspace directory or index targets retain their
 existing behavior.
 
+#### 1.2.1. Complete plans do not depend on unrelated task discovery
+
+Validation of an explicitly addressed complete Single-File Plan must not
+require reading unrelated workspace task directories. An unrelated task-file
+discovery failure, such as an unreadable sibling directory, must not prevent
+validation of that plan, whether it is inside the discovered task-file set or
+under a hidden path excluded from discovery. This holds for relative,
+`./`-prefixed, and absolute spellings and preserves the parser-based role
+distinction above. Workspace validation still reports task-discovery failures;
+task-file refusal still follows the shared discovery rules.
+
 ## 2. Options
 
 | Flag | Required | Default | Description |

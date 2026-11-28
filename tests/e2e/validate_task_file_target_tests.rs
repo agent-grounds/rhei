@@ -94,7 +94,10 @@ fn check_correction(
     } else {
         PathBuf::from("../../index.rhei.md")
     };
-    let candidates = [manifest, relative.clone(), Path::new(".").join(relative)];
+    // The refusal may print the canonical manifest, which differs from the
+    // fixture path where temp dirs are symlinked (macOS) or short-named (Windows).
+    let canonical = rhei_core::platform::canonical_path(&manifest).unwrap();
+    let candidates = [manifest, canonical, relative.clone(), Path::new(".").join(relative)];
     let machine_argument = machine
         .map(|path| format!(" --state-machine {}", shell_quote(&path.to_string_lossy())))
         .unwrap_or_default();

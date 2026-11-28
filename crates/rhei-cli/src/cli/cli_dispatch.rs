@@ -144,8 +144,8 @@ impl CompletionShell {
 
 include!("cli_startup.rs");
 
-/// Dispatch the parsed CLI command, invoked as the subcommand names `invoked` lists.
-fn dispatch(cli: Cli, invoked: Vec<String>) -> MietteResult<()> {
+/// Dispatch the parsed CLI command, invoked as the subcommands `invoked` lists.
+fn dispatch(cli: Cli, invoked: Vec<InvokedLevel>) -> MietteResult<()> {
     // Before anything can refuse, so a help that does not hold a resolved plan still
     // knows what the command was given. §FS-rhei-errors.1.2.1
     let _help_target = enter_help_target(

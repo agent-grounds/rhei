@@ -206,7 +206,11 @@ different kind of thing:
 
 Every command the help offers runs as printed from the same directory and is
 accepted there, with any `--state-machine` passed on as [§FS-rhei-errors.1.2.1](rhei-errors.spec.md#121-the-target-a-help-names)
-says. A suggestion the subcommand then rejects is the different error
+says. So the offer is the command as typed with only the token changed: every
+other argument the subcommand was given stays, so `rhei render --format github
+csa-profile` offers `rhei render --format github csa-profile.rhei.md`, and
+`rhei reset`, which never infers its target ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior)), is offered the
+project as well, as in `rhei reset . --rhei csa-profile`. A suggestion the subcommand then rejects is the different error
 [§FS-rhei-errors.1.2](rhei-errors.spec.md#12-help) calls worse than none.
 
 #### 1.2.2. A State Machine That Will Not Load

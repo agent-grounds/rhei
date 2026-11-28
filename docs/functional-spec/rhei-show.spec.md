@@ -122,9 +122,9 @@ so a stale id reads the same here as it does on `rhei complete`.
 An id-shaped positional is never reported as a missing path. The plan-only
 positional that `list`, `render` and `validate` take answers an id-shaped
 argument with "is not a path", which is the right sentence for those commands
-and the opposite of the truth for this one: `rhei show probe.7` is the invocation this specification is about. `show`
-therefore resolves its positional as a ticket target ([§FS-rhei-complete.2.1](rhei-complete.spec.md#21-ticket-targets)),
-never as a plan-only one.
+and the opposite of the truth for this one: `rhei show probe.7` is the
+invocation this specification is about. `show` therefore resolves its
+positional as a ticket target ([§FS-rhei-complete.2.1](rhei-complete.spec.md#21-ticket-targets)), never as a plan-only one.
 
 A positional that names an existing plan and no ticket is an error asking for
 the ticket, in the form that works when pasted: `rhei show <ticket-id>`, or

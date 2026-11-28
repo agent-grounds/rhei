@@ -495,6 +495,7 @@ mod validate_parallel_layout_tests;
 mod validate_retry_cache_tests;
 mod validate_snapshot_orphan_support;
 mod validate_snapshot_orphan_tests;
+mod validate_task_file_target_tests;
 mod validation_override_support;
 mod validation_override_tests;
 mod validation_source_tests;

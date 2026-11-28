@@ -31,6 +31,31 @@ from resolving. A flag that filtered the reported subset would hide real
 errors behind an apparently narrower green — the opposite of what validation
 is for. Validate the project; the diagnostics name their own rhei.
 
+### 1.2. Explicit workspace task-file targets
+
+An explicitly supplied existing task file discovered by a Directory Workspace's
+task-file rules ([§FS-rhei-plan-language.1.2](rhei-plan-language.spec.md#12-directory-workspace-agent-teams-high-concurrency)) is not a standalone validation target. `rhei validate`
+must refuse it at the input boundary with a nonzero exit, before treating it as
+a Single-File Plan or reporting a filesystem failure. The message names the
+supplied file and identifies it as a task file of its owning Directory
+Workspace, naming that workspace's `index.rhei.md`.
+
+Help gives a runnable `rhei validate <path-to-index.rhei.md>` command targeting
+the actual owning manifest from the invocation directory. Paths containing
+spaces are quoted for the platform's shell. The refusal must not claim that
+the existing file is missing, suggest checking its spelling, or recommend
+adding a `# Rhei:` header or `## Tasks` section to the valid task file.
+
+Relative, `./`-prefixed, and absolute spellings have the same refusal semantics;
+rendered path spellings need not be identical. This includes recursively
+discovered task files and workspaces that are Panta project members. The
+correction retains normal workspace/project validation scope.
+
+Membership follows task-file discovery, including its hidden-path exclusions;
+being beneath a workspace alone does not make a file a workspace task file.
+Supported Single-File Plans outside the discovered task-file set, and direct
+workspace directory or index targets, retain their existing behavior.
+
 ## 2. Options
 
 | Flag | Required | Default | Description |

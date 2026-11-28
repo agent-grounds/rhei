@@ -319,6 +319,7 @@ mod refused_input_fanout_tests;
 mod refused_input_parallel_tests;
 mod refused_input_support;
 mod refused_input_tests;
+mod refused_log_worker_wait_tests;
 mod registry_location_tests;
 #[cfg(unix)]
 mod release_write_then_report_tests;

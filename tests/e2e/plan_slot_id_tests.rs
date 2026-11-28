@@ -107,11 +107,27 @@ fn offered_commands(said: &str) -> Vec<String> {
 /// Run every offered command, as printed, from the directory the refusal was
 /// printed in, and require each to be accepted. §FS-rhei-errors.1.2
 fn assert_offered_commands_run(cwd: &Path, home: &Path, refused_line: &str, said: &str) {
+    assert_offered_commands_reach(cwd, home, refused_line, said, None);
+}
+
+/// [`assert_offered_commands_run`], where an offered command may also end with
+/// exit 1 on `outcome`: the plan's own answer once the command took its target,
+/// as `rhei run --dry-run` stops at a ticket only a person can advance.
+fn assert_offered_commands_reach(
+    cwd: &Path,
+    home: &Path,
+    refused_line: &str,
+    said: &str,
+    outcome: Option<&str>,
+) {
     for command in offered_commands(said) {
         let argv = shell_words(&command);
         let result = rhei_in(cwd, home, &argv[1..]);
+        let reached = outcome.is_some_and(|outcome| {
+            result.status.code() == Some(1) && flattened_output(&result).contains(outcome)
+        });
         assert!(
-            result.status.success(),
+            result.status.success() || reached,
             "`rhei {refused_line}` offered `{command}`, which is refused as printed\n\
              refusal:\n{said}\nstdout:\n{}\nstderr:\n{}",
             result.stdout,
@@ -175,10 +191,13 @@ fn a_rhei_id_is_offered_rhei_even_where_the_subcommand_takes_task() {
 #[test]
 fn a_ticket_id_is_offered_task_where_the_subcommand_takes_it() {
     let (_dir, project, home) = csa_project("plan-slot-id-cost-task");
-    let line = "cost csa-profile.1";
-    let said = refused(&project, &home, line);
-    assert_offers(&said, "cost", "--task csa-profile.1", line);
-    assert_offered_commands_run(&project, &home, line, &said);
+    for (subcommand, line) in
+        [("cost", "cost csa-profile.1"), ("reset", "reset --dry-run csa-profile.1")]
+    {
+        let said = refused(&project, &home, line);
+        assert_offers(&said, subcommand, "--task csa-profile.1", line);
+        assert_offered_commands_run(&project, &home, line, &said);
+    }
 }
 
 /// A ticket id on a subcommand with no `--task` is given the path form only.
@@ -195,30 +214,41 @@ fn a_ticket_id_names_no_task_where_the_subcommand_lacks_it() {
 
 /// Every subcommand that prints this refusal names only the flags it takes:
 /// `--rhei <id>` where it has `--rhei`, and `--task` nowhere, because the token
-/// is a rhei id. §FS-rhei-errors.1.2.1.1
+/// is a rhei id; and every command it offers runs as printed, keeping what else
+/// the subcommand was given. §FS-rhei-errors.1.2.1.1
 #[test]
 fn every_plan_slot_subcommand_names_only_flags_it_takes() {
-    let (_dir, project, home) = csa_project("plan-slot-id-sweep");
-    // (subcommand line, has `--rhei`) — `rhei <subcommand> --help` is the source.
+    // (subcommand line, has `--rhei`, the plan's own exit-1 answer it may reach)
+    // — `rhei <subcommand> --help` is the source. Each runs on a project of its
+    // own, so what one offer changes (a seal, an allowance) is not another's input.
     let subcommands = [
-        ("validate", false),
-        ("render --format json", false),
-        ("states", true),
-        ("roster", false),
-        ("list", true),
-        ("viz", false),
-        ("summary", true),
-        ("verify", false),
-        ("seal", true),
-        ("run", true),
-        ("next", true),
-        ("reset", true),
-        ("cost", true),
+        ("validate", false, None),
+        ("render --format json", false, None),
+        ("render --format github", false, None),
+        ("states", true, None),
+        ("roster", false, None),
+        ("list --terminal", true, None),
+        ("viz", false, None),
+        ("summary", true, None),
+        ("verify", false, Some("nothing to verify")),
+        ("seal", true, None),
+        ("run --dry-run", true, Some("manual-only")),
+        ("next", true, None),
+        ("reset --dry-run", true, None),
+        ("cost", true, None),
+        ("budget init --invocations 5 --reason 'a fixed allowance'", false, None),
+        ("budget show", true, Some("no budget account yet")),
     ];
     let mut wrong = Vec::new();
-    for (subcommand, has_rhei) in subcommands {
+    for (subcommand, has_rhei, outcome) in subcommands {
+        let (_dir, project, home) = csa_project("plan-slot-id-sweep");
         let line = format!("{subcommand} csa-profile");
-        let said = refused(&project, &home, &line);
+        let result = rhei_in(&project, &home, &shell_words(&line));
+        let said = flattened_output(&result);
+        if result.status.code() != Some(1) {
+            wrong.push(format!("`rhei {line}` is not refused with exit 1: {said}"));
+            continue;
+        }
         if said.contains("--task") {
             wrong.push(format!("`rhei {line}` names `--task` for a rhei id: {said}"));
         }
@@ -228,6 +258,15 @@ fn every_plan_slot_subcommand_names_only_flags_it_takes() {
         if !has_rhei && said.contains("--rhei") {
             wrong.push(format!("`rhei {line}` names `--rhei`, which it lacks: {said}"));
         }
+        let given = subcommand.split_once(' ').map_or("", |(_, given)| given);
+        let offered = offered_commands(&said);
+        if offered.is_empty() {
+            wrong.push(format!("`rhei {line}` offers no command: {said}"));
+        }
+        if !offered.iter().all(|command| command.contains(given)) {
+            wrong.push(format!("`rhei {line}` drops `{given}` from its offer: {said}"));
+        }
+        assert_offered_commands_reach(&project, &home, &line, &said, outcome);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

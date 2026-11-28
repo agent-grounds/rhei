@@ -8,16 +8,19 @@
 
 // §AR-source-file-size.3 §FS-rhei-errors.1.2.1.1
 
-/// [`Cli::try_parse`], keeping the names of the subcommands it matched
-/// (`["list"]`, `["budget", "show"]`) so a refusal can ask the definition what
-/// that subcommand takes. §FS-rhei-errors.1.2.1.1
-fn parse_cli() -> Result<(Cli, Vec<String>), clap::Error> {
+/// [`Cli::try_parse`], keeping each subcommand it matched (`list`, `budget init`)
+/// with the arguments it was given there, so a refusal can ask the definition what
+/// that subcommand takes and repeat what the user typed. §FS-rhei-errors.1.2.1.1
+fn parse_cli() -> Result<(Cli, Vec<InvokedLevel>), clap::Error> {
     use clap::FromArgMatches;
-    let mut matches = cli_command().try_get_matches()?;
+    let root = cli_command();
+    let mut matches = root.clone().try_get_matches()?;
     let mut invoked = Vec::new();
-    let mut level = matches.subcommand();
+    let (mut command, mut level) = (&root, matches.subcommand());
     while let Some((name, sub)) = level {
-        invoked.push(name.to_string());
+        let Some(found) = command.find_subcommand(name) else { break };
+        command = found;
+        invoked.push(InvokedLevel { name: name.to_string(), given: given_arguments(command, sub) });
         level = sub.subcommand();
     }
     let cli =
@@ -25,33 +28,108 @@ fn parse_cli() -> Result<(Cli, Vec<String>), clap::Error> {
     Ok((cli, invoked))
 }
 
+/// One subcommand of the invocation, with what the command line gave it.
+struct InvokedLevel {
+    name: String,
+    given: Vec<GivenArgument>,
+}
+
+/// One argument given on the command line, already spelled as shell words.
+struct GivenArgument {
+    /// Its `--long` name, so a refusal can leave out what it replaces.
+    long: Option<String>,
+    /// The raw value of a positional, so the token itself can be left out.
+    positional: Option<String>,
+    words: Vec<String>,
+}
+
+/// What `matches` holds from the command line for `command`'s own arguments, in
+/// definition order: a default or an environment value was not typed, and is
+/// not repeated. §FS-rhei-errors.1.2.1.1
+fn given_arguments(command: &clap::Command, matches: &clap::ArgMatches) -> Vec<GivenArgument> {
+    use clap::ArgAction;
+    use clap::parser::ValueSource;
+    let mut given = Vec::new();
+    for arg in command.get_arguments() {
+        let id = arg.get_id().as_str();
+        if matches.value_source(id) != Some(ValueSource::CommandLine) {
+            continue;
+        }
+        let long = arg.get_long().map(str::to_string);
+        let flag = match (arg.get_long(), arg.get_short()) {
+            (Some(long), _) => format!("--{long}"),
+            (None, Some(short)) => format!("-{short}"),
+            (None, None) => String::new(),
+        };
+        let occurrences: Vec<Vec<String>> = matches
+            .get_raw_occurrences(id)
+            .map(|occurrences| {
+                occurrences
+                    .map(|values| values.map(|v| v.to_string_lossy().into_owned()).collect())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if arg.is_positional() {
+            for value in occurrences.into_iter().flatten() {
+                let words = vec![shell_quote(&value)];
+                given.push(GivenArgument { long: None, positional: Some(value), words });
+            }
+            continue;
+        }
+        let words = match arg.get_action() {
+            ArgAction::Count => vec![flag; usize::from(matches.get_count(id))],
+            action if !action.takes_values() => vec![flag],
+            _ => occurrences
+                .iter()
+                .flat_map(|values| {
+                    // A value that reads as a flag is only taken attached to its own.
+                    let attached = values.first().is_some_and(|v| v.starts_with('-'));
+                    match (attached, values.as_slice()) {
+                        (true, [value]) => vec![format!("{flag}={}", shell_quote(value))],
+                        _ => std::iter::once(flag.clone())
+                            .chain(values.iter().map(|v| shell_quote(v)))
+                            .collect(),
+                    }
+                })
+                .collect(),
+        };
+        given.push(GivenArgument { long, positional: None, words });
+    }
+    given
+}
+
 /// What the invoked subcommand takes, as its definition declares it.
 struct PlanSlotSubcommand {
-    /// `rhei <name>…`, as invoked.
+    /// `rhei <name>…` with every other argument the user gave it, as invoked.
     line: String,
     rhei: bool,
     task: bool,
     machine: bool,
+    /// Whether an omitted target is discovered. `reset` never infers one, so its
+    /// offer names the project. §FS-rhei-panta.6
+    infers_target: bool,
 }
 
 impl PlanSlotSubcommand {
     /// `None` where the subcommand is unknown, as on a `Cli` built in-process: the
     /// refusal then names the path form only. §FS-rhei-errors.1.2.1.1
-    fn of(invoked: &[String]) -> Option<Self> {
+    fn of(invoked: &[InvokedLevel], token: &str) -> Option<Self> {
         if invoked.is_empty() {
             return None;
         }
         let root = cli_command();
         let mut command = &root;
-        for name in invoked {
-            command = command.find_subcommand(name)?;
+        for level in invoked {
+            command = command.find_subcommand(&level.name)?;
         }
         let takes = |long: &str| command.get_arguments().any(|arg| arg.get_long() == Some(long));
+        let (rhei, task) = (takes("rhei"), takes("task"));
         Some(Self {
-            line: format!("rhei {}", invoked.join(" ")),
-            rhei: takes("rhei"),
-            task: takes("task"),
+            line: invocation_line(invoked, token, rhei, task),
+            rhei,
+            task,
             machine: takes("state-machine"),
+            infers_target: invoked.last().is_none_or(|level| level.name != "reset"),
         })
     }
 
@@ -66,29 +144,79 @@ impl PlanSlotSubcommand {
     }
 }
 
+/// The command as invoked, less the token itself and what the offer adds in its
+/// place: `--state-machine` (passed on last), and the user's own `--rhei` or
+/// `--task` where the offer may name one. What clap required is still there, so
+/// the offer runs as printed. §FS-rhei-errors.1.2.1.1
+fn invocation_line(invoked: &[InvokedLevel], token: &str, rhei: bool, task: bool) -> String {
+    let replaced = |long: &str| long == "state-machine" || (rhei && long == "rhei") || (task && long == "task");
+    let mut line = String::from("rhei");
+    let mut token_left = true;
+    for level in invoked {
+        line.push(' ');
+        line.push_str(&level.name);
+        for argument in &level.given {
+            if token_left && argument.positional.as_deref() == Some(token) {
+                token_left = false;
+                continue;
+            }
+            if argument.long.as_deref().is_some_and(replaced) {
+                continue;
+            }
+            for word in &argument.words {
+                line.push(' ');
+                line.push_str(word);
+            }
+        }
+    }
+    line
+}
+
 /// A rhei of the enclosing project whose id is the token.
 struct ProjectRhei {
     /// The rhei's entry: its `.rhei.md` file or its workspace directory.
     entry: PathBuf,
-    /// The project, where the omitted target resolves to something narrower (a
-    /// member rhei), so `--rhei` must name the project to reach a sibling.
-    project_if_narrowed: Option<PathBuf>,
+    project: EnclosingProject,
+}
+
+/// The project the omitted-target walk finds. §FS-rhei-panta.6
+struct EnclosingProject {
+    dir: PathBuf,
+    /// Whether the omitted target resolves to something narrower (a member rhei),
+    /// so `--rhei` must name the project to reach a sibling.
+    narrowed: bool,
+}
+
+impl EnclosingProject {
+    fn find() -> Option<Self> {
+        let root = discover_help_target_silently(None)?;
+        Some(match workspace::panta_project_dir(&root) {
+            Some(dir) => Self { dir, narrowed: false },
+            None => Self { dir: workspace::panta_member(&root)?.0, narrowed: true },
+        })
+    }
+
+    /// The project as a leading argument, where `sub` would not reach it on its
+    /// own: from inside a member, or on a subcommand that never infers a target.
+    fn argument_for(&self, sub: &PlanSlotSubcommand) -> String {
+        if self.narrowed || !sub.infers_target {
+            format!(" {}", spelled_from_cwd(&self.dir))
+        } else {
+            String::new()
+        }
+    }
 }
 
 /// The rhei of the project the omitted-target walk finds whose id is `id`. Any
 /// failure on the way is `None`: the refusal being built is the one that matters.
 /// §FS-rhei-errors.1.2.1.1 §FS-rhei-panta.6
 fn project_rhei_named(id: &str) -> Option<ProjectRhei> {
-    let root = discover_help_target_silently(None)?;
-    let (project, narrowed) = match workspace::panta_project_dir(&root) {
-        Some(project) => (project, false),
-        None => (workspace::panta_member(&root)?.0, true),
-    };
-    let entry = workspace::discover_rhei_entries(&project)
+    let project = EnclosingProject::find()?;
+    let entry = workspace::discover_rhei_entries(&project.dir)
         .ok()?
         .into_iter()
         .find(|entry| workspace::rhei_id_for_path(entry).ok().as_deref() == Some(id))?;
-    Some(ProjectRhei { entry, project_if_narrowed: narrowed.then_some(project) })
+    Some(ProjectRhei { entry, project })
 }
 
 /// `path` as one shell word that resolves from the directory the command ran in:
@@ -116,15 +244,12 @@ fn spelled_from_cwd(path: &Path) -> String {
 fn id_in_plan_slot_refusal(token: &Path) -> Report {
     let id = token.display().to_string();
     let subcommand =
-        current_help_target().and_then(|holder| PlanSlotSubcommand::of(&holder.invoked));
+        current_help_target().and_then(|holder| PlanSlotSubcommand::of(&holder.invoked, &id));
     if let Some(rhei) = project_rhei_named(&id) {
         let path = spelled_from_cwd(&rhei.entry);
         return match subcommand {
             Some(sub) if sub.rhei => {
-                let project = rhei
-                    .project_if_narrowed
-                    .map(|project| format!(" {}", spelled_from_cwd(&project)))
-                    .unwrap_or_default();
+                let project = rhei.project.argument_for(&sub);
                 miette!(
                     help = "this argument takes a plan or project path, not a rhei id.",
                     "'{id}' is not a path; it is the id of a rhei in this project. Select it with \
@@ -147,11 +272,22 @@ fn id_in_plan_slot_refusal(token: &Path) -> Report {
             ),
         };
     }
-    if let Some(sub) = subcommand.filter(|sub| sub.task) {
+    // A ticket id resolves through the project the command discovers; only `reset`,
+    // which discovers none, is handed that project. §FS-rhei-panta.6
+    let ticket_project = |sub: &PlanSlotSubcommand| {
+        if sub.infers_target {
+            return Some((String::new(), " and let the plan resolve on its own"));
+        }
+        let project = EnclosingProject::find()?;
+        Some((format!(" {}", spelled_from_cwd(&project.dir)), ""))
+    };
+    if let Some((sub, (project, resolve))) =
+        subcommand.filter(|sub| sub.task).and_then(|sub| ticket_project(&sub).map(|p| (sub, p)))
+    {
         return miette!(
             help = "this argument takes a plan or project path, not a ticket id.",
             "'{id}' is not a path. This argument takes a plan or project; select a ticket with \
-             `{} --task {id}{}` and let the plan resolve on its own.",
+             `{}{project} --task {id}{}`{resolve}.",
             sub.line,
             sub.machine_argument()
         );

@@ -3,20 +3,15 @@
 *Each release's section is generated from the pull requests merged since the
 previous release; nothing here is written by hand.*
 
-## 2. [0.7.0] - 2026-11-25
+## 2. [0.7.1] - 2026-11-30
 
-- [Show the gate brief in the dashboard and the run TUI, and answer a briefed gate there](https://github.com/agent-grounds/rhei/pull/773) (PR #773)
-- [Give gating states a brief and answer it with rhei gate](https://github.com/agent-grounds/rhei/pull/768) (PR #768)
-- [Summarize other rheis' orphan snapshots during member validation](https://github.com/agent-grounds/rhei/pull/775) (PR #775)
-- [Explain finished workers refused by a destination's missing input in Attention, halt lines and retry](https://github.com/agent-grounds/rhei/pull/772) (PR #772)
-- [Put the human-review-loop example on the built-in machine's states and stop presenting review states as built-in](https://github.com/agent-grounds/rhei/pull/771) (PR #771)
-- [Make the agent-discussion example complete with its committed mock](https://github.com/agent-grounds/rhei/pull/769) (PR #769)
-- [Explain spent destination visits in run warnings and Attention](https://github.com/agent-grounds/rhei/pull/765) (PR #765)
-- [Show the operator prompt in one write and make the attended driver wait for its whole line](https://github.com/agent-grounds/rhei/pull/763) (PR #763)
-- [Hold a non-concurrent state's limit per machine source, not per state name](https://github.com/agent-grounds/rhei/pull/762) (PR #762)
+- [Offer an id in the plan slot a form the subcommand takes for what the id is](https://github.com/agent-grounds/rhei/pull/785) (PR #785)
+- [Point validate task-file errors to the owning workspace manifest](https://github.com/agent-grounds/rhei/pull/783) (PR #783)
+- [Re-read a refused log name while the worker pool waits, and spawn it once freed](https://github.com/agent-grounds/rhei/pull/784) (PR #784)
 
 ## 3. Older releases
 
+- [0.7.0](changelog/0.7.0.md) - 2026-11-25: 9 pull requests.
 - [0.6.6](changelog/0.6.6.md) - 2026-11-23: 9 pull requests.
 - [0.6.5](changelog/0.6.5.md) - 2026-11-16: 41 pull requests.
 - [0.6.4](changelog/0.6.4.md) - 2026-11-09: 69 pull requests.

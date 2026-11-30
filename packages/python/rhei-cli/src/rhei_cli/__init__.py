@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 from typing import Iterable, Sequence
 
-__version__ = "0.7.1"
-_CRATE_VERSION = "0.7.1"
+__version__ = "0.7.2-dev"
+_CRATE_VERSION = "0.7.2-dev"
 
 
 def _install_root() -> Path:

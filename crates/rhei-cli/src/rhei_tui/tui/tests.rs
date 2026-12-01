@@ -10,9 +10,8 @@ use super::state::{CostGroup, FlowFocus, UiState, UsageRecord, View};
 use super::text::{sanitize_terminal_text, truncate_chars};
 use super::theme;
 use super::{leave_finished_screen, message_goes_to_stderr};
-use crate::rhei_tui::dashboard::InterveneSink;
 use crate::rhei_tui::event::{
-    AgentStream, DimensionStatus, DimensionSummary, MessageLevel, PricingStatus, RunEvent, Slot,
+    AgentStream, DimensionStatus, DimensionSummary, MessageLevel, PricingStatus, RunEvent,
     TaskOutcome, UsageCoverage, UsageReport, UsageStatus, UsageSummary,
 };
 
@@ -108,7 +107,7 @@ fn demo_model() -> VizModel {
     }
 }
 
-fn state_with_plan() -> UiState {
+pub(super) fn state_with_plan() -> UiState {
     let mut state = UiState::with_context(PathBuf::from("/ws"), 2, 2, None, None, None, false);
     state.plan = demo_model();
     state.refresh_plan();
@@ -410,52 +409,6 @@ fn a_sink_that_cannot_act_opens_no_gate_and_says_why() {
     let entry = state.journal.back().expect("a journal line");
     assert_eq!(entry.level, MessageLevel::Warn);
     assert_eq!(entry.text, "gate 2: this run serves no control endpoint");
-}
-
-struct ReachableSink {
-    delivered: Mutex<Vec<String>>,
-}
-
-impl InterveneSink for ReachableSink {
-    fn deliver(
-        &self,
-        _task_id: Option<&str>,
-        _slot: Option<Slot>,
-        message: &str,
-    ) -> Result<(), String> {
-        self.delivered.lock().unwrap().push(message.to_string());
-        Ok(())
-    }
-    fn reachable(&self, _task_id: &str, _slot: Option<Slot>) -> bool {
-        true
-    }
-}
-
-#[test]
-fn intervene_composer_delivers_message() {
-    let sink = Arc::new(ReachableSink { delivered: Mutex::new(Vec::new()) });
-    let mut state = state_with_plan();
-    state.intervene = Some(sink.clone());
-    state.apply(&RunEvent::SlotAssigned {
-        slot: 0,
-        task: "1".into(),
-        from: "in-progress".into(),
-        to: "in-progress".into(),
-        agent: Some("claude-code".into()),
-        template_context: None,
-        log_path: PathBuf::from("1.log"),
-        started_at: Instant::now(),
-        wall_clock: SystemTime::now(),
-    });
-    state.select_task("1");
-    press(&mut state, KeyCode::Char('m'));
-    assert!(state.composer.is_some());
-    for ch in "ping".chars() {
-        press(&mut state, KeyCode::Char(ch));
-    }
-    press(&mut state, KeyCode::Enter);
-    assert!(state.composer.is_none());
-    assert_eq!(sink.delivered.lock().unwrap().as_slice(), ["ping".to_string()]);
 }
 
 #[test]

@@ -19,6 +19,7 @@ use ratatui::Terminal;
 use crate::rhei_tui::dashboard::{GateTransitionSink, InterveneSink, PlanLoader};
 use crate::rhei_tui::event::{EventSink, MessageLevel, RunEvent};
 
+mod delivery;
 mod derive;
 mod gate_block;
 mod gate_form;
@@ -246,6 +247,7 @@ fn render_loop(
 
         if last_draw.elapsed() >= tick {
             state.refresh_plan();
+            state.poll_deliveries(Instant::now());
             state.tick_spinner();
             draw(&mut terminal, &state);
             last_draw = Instant::now();
@@ -313,6 +315,7 @@ fn stay_until_quit(
             }
         }
         state.refresh_plan();
+        state.poll_deliveries(Instant::now());
         state.tick_spinner();
         draw(terminal, state);
     }
@@ -406,6 +409,8 @@ fn forward_sigint_to_self() -> io::Result<()> {
 
 #[cfg(test)]
 mod consumes_tests;
+#[cfg(test)]
+mod delivery_tests;
 #[cfg(test)]
 mod gate_form_tests;
 #[cfg(test)]

@@ -165,11 +165,11 @@ impl AgentLog {
     }
 
     /// Writes an intervention's mirror line. Its caller is whichever thread
-    /// delivered the intervention: under the TUI, the render thread, the one
-    /// receiver of the bounded channel a warning is sent on. So a first failure
-    /// here is warned about at once from a thread of its own, which the footer
-    /// waits for, and the delivering thread never waits on the run's
-    /// diagnostics. §FS-rhei-agent-log-failure.3 §FS-rhei-agent-log-failure.6
+    /// delivered the intervention: under the TUI, a delivery worker
+    /// (§FS-rhei-run-tui.1.5.5); from the dashboard, its server thread. So a
+    /// first failure here is warned about at once from a thread of its own,
+    /// which the footer waits for, and the delivering thread never waits on the
+    /// run's diagnostics. §FS-rhei-agent-log-failure.3 §FS-rhei-agent-log-failure.6
     fn write_mirror(&self, content: &[u8]) {
         let Some(err) = self.write_unwarned(content) else { return };
         let text = self.warning(&err);

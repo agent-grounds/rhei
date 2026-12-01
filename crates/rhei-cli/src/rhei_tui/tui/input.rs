@@ -332,18 +332,18 @@ fn handle_composer(state: &mut UiState, code: KeyCode) -> InputAction {
                         state.composer = Some(composer);
                         return InputAction::Continue;
                     }
-                    let result = match &state.intervene {
-                        Some(sink) => sink.deliver(Some(&composer.task), composer.slot, &message),
-                        None => Err("intervene is not available".to_string()),
-                    };
-                    match result {
-                        Ok(()) => state.push_journal(
-                            MessageLevel::Info,
-                            format!("⌨ intervene → {}: {message}", composer.task),
-                        ),
-                        Err(reason) => state.push_journal(
+                    // Never wait on the agent here: the outcome is echoed once it is known.
+                    // §FS-rhei-run-tui.1.5.5
+                    match &state.intervene {
+                        Some(sink) => {
+                            state.deliveries.send(sink, &composer.task, composer.slot, message)
+                        }
+                        None => state.push_journal(
                             MessageLevel::Warn,
-                            format!("intervene to {} failed: {reason}", composer.task),
+                            format!(
+                                "intervene to {} failed: intervene is not available",
+                                composer.task
+                            ),
                         ),
                     }
                 }

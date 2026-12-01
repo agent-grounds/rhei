@@ -465,7 +465,13 @@ browser, not separate mutation paths ([§FS-rhei-viz.5](rhei-viz.spec.md#5-runni
 - **Intervene** — `m` opens a one-line composer only for a selected live task
   whose agent is reachable through the intervention sink. `Enter` sends, `Esc`
   cancels, and delivery/failure is echoed in the journal. Intervene never edits
-  or transitions the plan.
+  or transitions the plan. Sending never waits on the agent: the message is
+  delivered away from the screen, which keeps drawing and taking keys, `Ctrl+C`
+  included, while an agent that is not reading its stdin holds it. The journal
+  echoes a delivery only once the agent's stdin has taken the whole message,
+  says the message is waiting when that takes longer than a second, and echoes
+  the failure of one the run cancels. Messages to one agent arrive in the order
+  they were sent.
 - **Human gate** — `Enter` on a selected live task in a `gating` state opens
   its **gate block**. The block renders the brief the dashboard renders
   ([§FS-rhei-viz.5.1.1](rhei-viz.spec.md#511-the-brief)), from the same model: the title with the ticket, gate state, visit

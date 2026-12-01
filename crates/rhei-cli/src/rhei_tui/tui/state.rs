@@ -246,6 +246,8 @@ pub(super) struct UiState {
     pub(super) spinner: u64,
 
     pub(super) intervene: Option<Arc<dyn InterveneSink>>,
+    /// Sent messages not yet answered for. §FS-rhei-run-tui.1.5.5
+    pub(super) deliveries: super::delivery::Deliveries,
     pub(super) gate: Option<Arc<dyn GateTransitionSink>>,
     /// True when this surface watches a run it does not drive, which changes
     /// what `q` and `Ctrl+C` mean and what the chrome says.
@@ -303,6 +305,7 @@ impl UiState {
             cost_cursor: 0,
             spinner: 0,
             intervene,
+            deliveries: Default::default(),
             gate,
             attached,
         };
@@ -355,6 +358,13 @@ impl UiState {
 
     pub(super) fn tick_spinner(&mut self) {
         self.spinner = self.spinner.wrapping_add(1);
+    }
+
+    /// Echo what became of the sent messages, as of `now`. §FS-rhei-run-tui.1.5.5
+    pub(super) fn poll_deliveries(&mut self, now: Instant) {
+        for (level, text) in self.deliveries.poll(now) {
+            self.push_journal(level, text);
+        }
     }
 
     pub(super) fn spinner_glyph(&self) -> char {

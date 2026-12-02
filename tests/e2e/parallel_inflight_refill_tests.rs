@@ -21,20 +21,25 @@ use super::provider_limit_support::*;
 use super::*;
 
 /// How long after its trigger a ticket may take to start in the free slot:
-/// several 1 s slices and a strict reload, with room for a slow runner.
-const WINDOW: Duration = Duration::from_secs(5);
+/// many 1 s slices and a strict reload, with room for a loaded runner. Wide is
+/// safe: the long visit cannot exit while `hold-slow` exists, so a start inside
+/// the window is a slice's start and never an exit's.
+const WINDOW: Duration = Duration::from_secs(15);
+
+/// How long the negative case watches a stalled ticket for a second spawn.
+const QUIET: Duration = Duration::from_secs(5);
 
 /// The stand-in agent. Every start appends `<ticket> <state>` to `starts.log`
 /// and every end to `ends.log`, beside the script rather than in the plan root,
 /// so the fixture's own writes are no change the run could see. `slow` stays in
-/// its visit while `hold-slow` exists (40 s at most). `other` writes no result,
+/// its visit while `hold-slow` exists (120 s at most). `other` writes no result,
 /// so its visit stalls, until `finish` exists. Everything else writes a result.
 const AGENT: &str = r#"here = pathlib.Path(__file__).resolve().parent
 local = env('RHEI_TASK_ID_LOCAL')
 state = env('RHEI_STATE')
 append(here / 'starts.log', local + ' ' + state + '\n')
 if state == 'slow':
-    until = time.monotonic() + 40
+    until = time.monotonic() + 120
     while (here / 'hold-slow').exists() and time.monotonic() < until:
         time.sleep(.05)
 if state == 'other' and not (here / 'finish').exists():
@@ -256,11 +261,13 @@ fn a_cancelled_child_wakes_its_supervisor_in_the_free_slot_while_a_worker_runs()
         "### Task 2: Parent\n**State:** supervising\n\n#### Task 2.1: Child\n**State:** parked\n";
     let fixture = fixture("inflight-cancelled-child", parent, MACHINE);
     let mut run = start_beside_long_visit(&fixture, &["--no-dashboard"]);
-    wait_for("the supervisor's first visit to end", &mut run, || {
-        count(&fixture, "ends.log", "2 supervising") == 1
+    // The child moves only once the run has applied the first visit's self-loop,
+    // so the cancel is the change that leaves a visit owed.
+    let ledger = fixture.root.join("runtime/state-transitions.log");
+    wait_for("the supervisor's first visit to be applied", &mut run, || {
+        let text = fs::read_to_string(&ledger).unwrap_or_default();
+        text.lines().any(|line| line == "workspace.2 supervising@supervising")
     });
-    // Let the first visit settle into its hold before the child moves.
-    thread::sleep(Duration::from_millis(1500));
     assert_eq!(count(&fixture, "starts.log", "2 supervising"), 1, "fixture: one visit so far");
     let root = fixture.root.to_str().unwrap();
     let trigger = Instant::now();
@@ -295,8 +302,13 @@ fn a_cancelled_child_wakes_its_supervisor_in_the_free_slot_while_a_worker_runs()
 fn a_retry_from_another_shell_starts_in_the_free_slot_while_a_worker_runs() {
     let fixture = fixture("inflight-retry", "### Task 2: Spent\n**State:** other\n", MACHINE);
     let mut run = start_beside_long_visit(&fixture, &["--no-dashboard"]);
-    wait_for("the spent attempt to end", &mut run, || count(&fixture, "ends.log", "2 other") == 1);
-    thread::sleep(Duration::from_millis(1500));
+    wait_for("the run to halt the spent attempt", &mut run, || {
+        run_text(&fixture).contains("halting Task workspace.2 in state 'other': 1 attempts spent")
+    });
+    // The halt line is printed at the exit; the refill after it then keeps the stall as
+    // halted, and prints nothing. A retry inside that gap reads as an ordinary stall and
+    // waits for an exit, so the operator retries a slice or two after the line, as a person would.
+    thread::sleep(Duration::from_secs(2));
     assert_eq!(count(&fixture, "starts.log", "2 other"), 1, "fixture: one attempt so far");
     fs::write(fixture.dir.join("finish"), "").unwrap();
     let root = fixture.root.to_str().unwrap();
@@ -357,14 +369,14 @@ fn a_stalled_ticket_is_not_respawned_while_a_worker_runs_and_nothing_moves() {
     wait_for("the stalled attempt to end", &mut run, || {
         count(&fixture, "ends.log", "2 other") == 1
     });
-    thread::sleep(WINDOW);
+    thread::sleep(QUIET);
     let starts = count(&fixture, "starts.log", "2 other");
     assert_eq!(count(&fixture, "ends.log", "1 slow"), 0, "fixture: the long visit still runs");
     let _ = fs::remove_file(fixture.dir.join("hold-slow"));
     assert_eq!(
         starts,
         1,
-        "the stalled ticket was spawned {starts} times in {WINDOW:?} while the long visit ran \
+        "the stalled ticket was spawned {starts} times in {QUIET:?} while the long visit ran \
          and nothing moved; once expected; {}",
         run.output()
     );

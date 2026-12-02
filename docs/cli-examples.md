@@ -229,10 +229,13 @@ awk -v run="::run-RUN_ID::" '$3 == "usage" && index($4, run) {
 } END { printf "%d invocations, %.6f priced\n", n, sum }' WORKSPACE/runtime/transitions.log
 ```
 
-The two figures agree with the run's `invocation_count` and its
-`priced_cost_micro` (in millionths) in `runtime/accounting/summary.json`, and
-with what `rhei cost WORKSPACE --run RUN_ID` reports. The journal carries no running totals; to watch spend rise while an
-agent works, read the live views, `rhei run --json` or `runtime/events.jsonl`.
+The two figures are the run's own: they agree with the `invocation_count` and
+`priced_cost_micro` (in millionths) of `rhei cost WORKSPACE --run RUN_ID --json`
+and with `runtime/run-report.md`. `runtime/accounting/summary.json` holds the
+workspace's lifetime total instead, which they match only while the workspace
+has held one run ([§FS-rhei-cost-accounting.6](functional-spec/rhei-cost-accounting.spec.md#6-rollups)). The journal carries no
+running totals; to watch spend rise while an agent works, read the live views,
+`rhei run --json` or `runtime/events.jsonl`.
 See [§FS-rhei-run-tui.1.7](functional-spec/rhei-run-tui.spec.md#17-journal-format) and [§FS-rhei-cost-accounting.7.1](functional-spec/rhei-cost-accounting.spec.md#71-line-oriented-frontends).
 
 Provenance for a pull request: a `describe` step freezes the summary it

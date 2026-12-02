@@ -1070,9 +1070,9 @@ In every mode it writes one `usage` line for **every** invocation that reaches a
 durable record, priced or not [§FS-rhei-run-tui.1.7](rhei-run-tui.spec.md#17-journal-format); an unpriced one reads
 `cost=unpriced`, never a zero. Each `invocation=` carries its run's id
 [§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity), so one run's lines count to its `invocation_count` and
-their numeric `cost=` values sum to its `priced_cost_micro`, as
-`runtime/accounting/summary.json` and `rhei cost --run` report them and
-`runtime/run-report.md` shows its cost.
+their numeric `cost=` values sum to its `priced_cost_micro`, as `rhei cost --run`
+and `runtime/run-report.md` give them: the run's `run(id)`, not the lifetime
+`workspace_total` [§FS-rhei-cost-accounting.6](rhei-cost-accounting.spec.md#6-rollups) that `runtime/accounting/summary.json` holds.
 
 This is a deliberate trade against goal 5 above, and only on these two
 surfaces: a reader tailing `runtime/run.log` or the journal no longer watches a

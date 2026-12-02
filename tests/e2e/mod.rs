@@ -285,6 +285,7 @@ mod operator_run_tests;
 mod operator_scope_tests;
 mod operator_unwritable_state_home_tests;
 mod panta_bare_index_tests;
+mod parallel_inflight_refill_tests;
 mod parallel_target_override_tests;
 mod parallel_task_cap_tests;
 mod parent_prior_children_tests;

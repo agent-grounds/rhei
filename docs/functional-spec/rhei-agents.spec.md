@@ -2152,6 +2152,13 @@ gives — rather than naming a path the prompt forgot. A worker that finds no
 `## Result` section writes none; a worker that rebuilds the conventional path
 anyway writes a file nothing reads.
 
+### 4.2. Running Rhei Executable
+
+Autonomous agents and program states share one run-owned executable identity
+and command-lookup environment, specified in
+[§FS-rhei-executable-environment](rhei-executable-environment.spec.md#fs-rhei-executable-environment-running-rhei-executable-environment).
+Transition callbacks retain their separate callback environment contract.
+
 ## 5. `rhei run` — Agent Mode
 
 ### 5.1. CLI

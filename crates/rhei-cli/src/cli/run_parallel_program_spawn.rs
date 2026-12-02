@@ -15,6 +15,7 @@ fn spawn_parallel_program_work_item(
     input: &Path,
     machines: &ExecutionMachines,
     settings: &RheiSettings,
+    executable_environment: Arc<RunningExecutableEnvironment>,
     workspace_root: &Path,
     sink: &Arc<dyn rhei_tui::EventSink>,
     spawn_refusals: &mut SpawnRefusals,
@@ -166,13 +167,14 @@ fn spawn_parallel_program_work_item(
                 tooling: None,
                 memory: None,
             };
-            let result = spawn_and_wait_program(
+            let result = spawn_and_wait_program_with_environment(
                 &resolved_for_thread,
                 &render_context,
                 &log_for_thread,
                 // §FS-rhei-agents.8.4: written when this command ends.
                 &plan_for_thread,
                 &sink_for_thread,
+                Some(&executable_environment),
             );
             let duration_ms = started_at.elapsed().as_millis() as u64;
             let (outcome, exit_code) = slot_outcome(&result);

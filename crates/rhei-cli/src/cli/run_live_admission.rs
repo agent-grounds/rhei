@@ -9,6 +9,7 @@
 struct LiveRunContext {
     machines: ExecutionMachines,
     settings: RheiSettings,
+    executable_environment: Option<Arc<RunningExecutableEnvironment>>,
     run_locks: Vec<HeldRunLock>,
     locked_roots: BTreeSet<PathBuf>,
     initialized_rheis: BTreeSet<String>,
@@ -23,15 +24,23 @@ impl LiveRunContext {
         run_locks: Vec<HeldRunLock>,
         workspace_root: &Path,
         state_machine_override: Option<&Path>,
+        executable_environment: Option<Arc<RunningExecutableEnvironment>>,
     ) -> Self {
         Self {
             machines,
             settings,
+            executable_environment,
             run_locks,
             locked_roots: run_lock_roots(loaded, workspace_root),
             initialized_rheis: loaded.rhei_ids.iter().cloned().collect(),
             state_machine_override: state_machine_override.map(Path::to_path_buf),
         }
+    }
+
+    fn executable_environment(&self) -> &Arc<RunningExecutableEnvironment> {
+        self.executable_environment
+            .as_ref()
+            .expect("a non-dry worker run prepared its Rhei executable environment")
     }
 
     /// Strictly reload and validate the complete project before returning it

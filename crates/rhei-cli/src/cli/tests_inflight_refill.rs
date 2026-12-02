@@ -117,7 +117,7 @@ mod inflight_refill {
             state_machine_override: None,
             reset: ResetOffer::new(Path::new("plan.rhei.md")),
         };
-        LiveRunContext::new(loaded, machines, RheiSettings::default(), Vec::new(), root, None)
+        LiveRunContext::new(loaded, machines, RheiSettings::default(), Vec::new(), root, None, None)
     }
 
     /// A stall an exit left on spent attempts is kept halted on that exit even

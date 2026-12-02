@@ -393,6 +393,15 @@ fn run_command(
     // Agent mode also advances callback-only work and can execute agents or
     // programs introduced by admitted members. §FS-rhei-panta.6.2 §FS-rhei-run.3
 
+    // Resolve once before a worker can spawn. Callback-only and dry runs do
+    // not create or receive this worker-only environment.
+    // §FS-rhei-executable-environment
+    let executable_environment = if use_standalone_mode && !opts.dry_run() {
+        Some(RunningExecutableEnvironment::prepare(&runtime_dir, &identity.id)?)
+    } else {
+        None
+    };
+
     let mut live = LiveRunContext::new(
         &loaded,
         machines,
@@ -400,6 +409,7 @@ fn run_command(
         run_locks,
         &workspace_root,
         state_machine_path,
+        executable_environment,
     );
     let result = if use_standalone_mode {
         run_agent_mode(

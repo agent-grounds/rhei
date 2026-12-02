@@ -83,7 +83,7 @@ fn agent_stream_label(stream: rhei_tui::AgentStream) -> &'static str {
 /// path rather than the generic non-zero exit path). `runtime_dir` is used
 /// for the generated `mcp_config_flag` JSON file (see [`build_agent_command`]).
 #[allow(clippy::too_many_arguments)]
-fn spawn_and_wait_agent(
+fn spawn_and_wait_agent_with_environment(
     resolved: &ResolvedAgent,
     price_book: &PriceBook,
     prompt: &str,
@@ -110,6 +110,7 @@ fn spawn_and_wait_agent(
     // path key the same invocation; the prompt already carries its result path.
     // §FS-rhei-states.3.3
     _result_identity: Option<&str>,
+    executable_environment: Option<&RunningExecutableEnvironment>,
 ) -> MietteResult<AgentSpawnOutcome> {
     // Ensure log directory exists.
     if let Some(parent) = log_path.parent() {
@@ -246,6 +247,9 @@ fn spawn_and_wait_agent(
     if let Some((reservation, account)) = budget_ancestry_token(task_id, plan.budget_arm.as_deref()) {
         cmd.env(PARENT_RESERVATION_ENV, reservation);
         cmd.env(PARENT_ACCOUNT_ENV, account);
+    }
+    if let Some(environment) = executable_environment {
+        environment.apply_to(&mut cmd)?;
     }
     cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     // Published before the spawn and removed if it never starts. §FS-rhei-evidence.3.3

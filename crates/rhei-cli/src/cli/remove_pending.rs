@@ -23,6 +23,24 @@ impl Drop for RemovalLocks {
     }
 }
 
+fn removal_lock_refusal(id: &str, what: String) -> miette::Report {
+    miette!(
+        help = "wait for it to finish, or stop the run holding it, then remove again.",
+        "{id} cannot be removed: {what}"
+    )
+}
+
+/// Probe and immediately release every run lock before a dry-run preview.
+/// §FS-rhei-remove.3.3 §FS-rhei-remove.7
+fn probe_removal_run_locks(run_roots: BTreeSet<PathBuf>, id: &str) -> MietteResult<()> {
+    for root in run_roots {
+        if run_lock_is_held(&root)? {
+            return Err(removal_lock_refusal(id, format!("{}", run_lock_conflict(&root))));
+        }
+    }
+    Ok(())
+}
+
 /// Try-acquire, in order, every run lock, every exclusive owner guard and every
 /// sidecar; refuse on the first one held. §FS-rhei-remove.3.3 §FS-rhei-remove.6.1
 fn acquire_removal_locks(
@@ -32,17 +50,11 @@ fn acquire_removal_locks(
     files: &[PathBuf],
     ledger_roots: &[PathBuf],
 ) -> MietteResult<RemovalLocks> {
-    let refuse = |what: String| {
-        miette!(
-            help = "wait for it to finish, or stop the run holding it, then remove again.",
-            "{id} cannot be removed: {what}"
-        )
-    };
     let mut run_locks = Vec::new();
     for root in run_roots {
         match try_acquire_run_lock(&root)? {
             Some(lock) => run_locks.push(lock),
-            None => return Err(refuse(format!("{}", run_lock_conflict(&root)))),
+            None => return Err(removal_lock_refusal(id, format!("{}", run_lock_conflict(&root)))),
         }
     }
     // §FS-rhei-errors.6
@@ -52,7 +64,10 @@ fn acquire_removal_locks(
         match rhei_core::root_access::RootAccessGuard::try_exclusive(&root) {
             Ok(Some(guard)) => guards.push(guard),
             Ok(None) => {
-                return Err(refuse(format!("another rhei process holds {}", display_path(&root))))
+                return Err(removal_lock_refusal(
+                    id,
+                    format!("another rhei process holds {}", display_path(&root)),
+                ))
             }
             // Preserve the root refusal instead of applying contention help to I/O. §FS-rhei-errors.6
             Err(err) => return Err(root_access_report(&root, err)
@@ -80,7 +95,7 @@ fn acquire_removal_locks(
         match sidecar.try_lock_exclusive() {
             Ok(()) => sidecars.push(sidecar),
             Err(err) if lock_is_contended(&err) => {
-                return Err(refuse(format!("a writer holds {}", display_path(&path))))
+                return Err(removal_lock_refusal(id, format!("a writer holds {}", display_path(&path))))
             }
             Err(err) => return Err(file_io_report(&path, "failed to acquire lock", err)),
         }

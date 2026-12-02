@@ -28,6 +28,7 @@ fn build_program_command(
     render_context: &RuntimeTemplateContext<'_>,
     // Which attempt of this state visit this run is. §FS-rhei-programs.2
     attempt: u64,
+    executable_environment: Option<&RunningExecutableEnvironment>,
 ) -> MietteResult<std::process::Command> {
     let working_dir = resolved
         .program
@@ -159,11 +160,14 @@ fn build_program_command(
     for (key, value) in &resolved.program.env {
         cmd.env(key, resolve_runtime_template_text(value, render_context));
     }
+    if let Some(environment) = executable_environment {
+        environment.apply_to(&mut cmd)?;
+    }
 
     Ok(cmd)
 }
 
-fn spawn_and_wait_program(
+fn spawn_and_wait_program_with_environment(
     resolved: &ResolvedProgram,
     render_context: &RuntimeTemplateContext<'_>,
     log_path: &Path,
@@ -173,6 +177,7 @@ fn spawn_and_wait_program(
     // Only to carry the shutdown notice: a program's own output goes to its
     // log, not the journal. §FS-rhei-run.3.2
     sink: &Arc<dyn rhei_tui::EventSink>,
+    executable_environment: Option<&RunningExecutableEnvironment>,
 ) -> MietteResult<ProgramSpawnOutcome> {
     // Prepare only the canonical parent; leave result content and env overrides
     // to the program. A preparation error prevents spawn. §FS-rhei-programs.2
@@ -236,7 +241,12 @@ fn spawn_and_wait_program(
             help = program_log_help(),
             "failed to clone log file handle: {e}"
         ))?;
-    let mut cmd = build_program_command(resolved, render_context, plan.attempt)?;
+    let mut cmd = build_program_command(
+        resolved,
+        render_context,
+        plan.attempt,
+        executable_environment,
+    )?;
     cmd.stdout(log_stdout).stderr(log_stderr);
     // A program is never handed the operator's terminal, and it leads its own
     // process group so its children go with it. §FS-rhei-run.3.2

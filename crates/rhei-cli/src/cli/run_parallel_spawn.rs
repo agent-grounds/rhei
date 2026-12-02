@@ -27,6 +27,7 @@ fn spawn_parallel_agent_work_item(
     machines: &ExecutionMachines,
     settings: &RheiSettings,
     opts: &RunOptions,
+    executable_environment: Arc<RunningExecutableEnvironment>,
     workspace_root: &Path,
     runtime_dir: &Path,
     run_id: &str,
@@ -370,7 +371,7 @@ fn spawn_parallel_agent_work_item(
         inherit_help_target(help_target);
         let thread_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let resolved = resolved_for_thread;
-            let result = spawn_and_wait_agent(
+            let result = spawn_and_wait_agent_with_environment(
                 &resolved,
                 &price_book_for_thread,
                 &prompt,
@@ -393,6 +394,7 @@ fn spawn_parallel_agent_work_item(
                 // §FS-rhei-agents.8.4
                 &plan_for_thread,
                 result_identity.as_deref(),
+                Some(&executable_environment),
             );
             let duration_ms = started_at.elapsed().as_millis() as u64;
             let (outcome, exit_code) = slot_outcome(&result);

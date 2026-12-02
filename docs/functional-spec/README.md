@@ -16,6 +16,7 @@ one `FS-<slug>` ID at its H1.
 | [§FS-rhei-transitions](rhei-transitions.spec.md#fs-rhei-transitions-rhei-transitions-specification) | Transition system, callbacks, and YAML schema |
 | [§FS-rhei-callbacks](rhei-callbacks.spec.md#fs-rhei-callbacks-transition-callback-examples) | Transition callback examples |
 | [§FS-rhei-agents](rhei-agents.spec.md#fs-rhei-agents-rhei-agents-specification) | Agent configuration, execution, and timeout behavior |
+| [§FS-rhei-executable-environment](rhei-executable-environment.spec.md#fs-rhei-executable-environment-running-rhei-executable-environment) | The running Rhei executable identity and command lookup inherited by agents and programs |
 | [§FS-rhei-provider-refusal-rationale](rhei-provider-refusal-rationale.spec.md#fs-rhei-provider-refusal-rationale-why-provider-refusal-recognition-is-closed) | Explanation and examples for closed provider-refusal recognition |
 | [§FS-rhei-provider-unavailability](rhei-provider-unavailability.spec.md#fs-rhei-provider-unavailability-recognizing-a-provider-outage-from-an-agents-own-stream) | How a `pi` or Claude Code session giving up on an unreachable provider is recognized from its own stream, and what that ending costs |
 | [§FS-rhei-configuration-fallbacks](rhei-configuration-fallbacks.spec.md#fs-rhei-configuration-fallbacks-codex-configuration-fallbacks) | When a Codex worker's output reports a configuration fallback, and where Rhei shows it |

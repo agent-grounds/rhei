@@ -388,6 +388,8 @@ mod run_signals_tests;
 mod run_target_cli_override_tests;
 mod run_target_cli_timeout_tests;
 mod run_tests;
+#[cfg(unix)]
+mod running_executable_environment_tests;
 mod runs_history_tests;
 mod runs_waiting_tests;
 mod seal_command_tests;

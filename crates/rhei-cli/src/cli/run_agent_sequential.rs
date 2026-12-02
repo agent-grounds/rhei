@@ -22,6 +22,7 @@ fn run_sequential_agent_invocation(
     machines: &ExecutionMachines,
     settings: &RheiSettings,
     opts: &RunOptions,
+    executable_environment: &RunningExecutableEnvironment,
     workspace_root: &Path,
     runtime_dir: &Path,
     run_id: &str,
@@ -296,7 +297,7 @@ fn run_sequential_agent_invocation(
     budget_record_start(workspace_root, task_id_str, plan.budget_arm.as_deref(), false, sink);
     let recovery = visit_halt_recovery(budget, machine, loaded.rhei.metadata.as_ref(), task);
     let lease = begin_worker_region(&loaded, input, task_id_str, current_state, plan.effective_budget(budget)).with_recovery(recovery);
-    let spawn_result = spawn_and_wait_agent(
+    let spawn_result = spawn_and_wait_agent_with_environment(
         &spawn_resolved,
         opts.price_book(),
         &prompt,
@@ -326,6 +327,7 @@ fn run_sequential_agent_invocation(
             resolved.model.as_deref(),
         )
         .as_deref(),
+        Some(executable_environment),
     );
     // The process returned, so the start that was ambiguous is now confirmed.
     // Confirmation refines the record; it never refunds it.

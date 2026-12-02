@@ -197,6 +197,8 @@ fn run_agent_worker_pool(
                     &mut nonconcurrent_in_flight,
                 );
                 let completed_task_id = completion.task_id_str.clone();
+                let spent_exit = completion.result.as_ref().is_ok_and(|outcome| !outcome.interrupted)
+                    && completion.retry_outlook.is_spent();
                 let effect = handle_parallel_program_completion(
                     input,
                     &live.machines,
@@ -210,7 +212,11 @@ fn run_agent_worker_pool(
                     *progress.programs_spawned += 1;
                 }
                 if !effect.advanced {
-                    progress.stalled_tasks.insert(completed_task_id);
+                    // Its halt line is out; judged halted on that, not on a later read.
+                    // §FS-rhei-inflight-refill.5.2
+                    if progress.stalled_tasks.insert(completed_task_id.clone()) && spent_exit {
+                        inflight.note_spent_exit(&completed_task_id);
+                    }
                 }
                 *progress.advanced_any |= effect.advanced;
                 refill!(false);
@@ -318,6 +324,8 @@ fn run_agent_worker_pool(
             }
             Ok(outcome) => {
                 let (ended_task, ended_arm) = (task_id_str.clone(), budget_arm.clone());
+                let newly_stalled = !progress.stalled_tasks.contains(&ended_task);
+                let spent_exit = retry_outlook.is_spent();
                 let handled = handle_parallel_agent_exit(
                     ParallelAgentExit {
                         task_id_str,
@@ -350,6 +358,11 @@ fn run_agent_worker_pool(
                     budget_settle_visit(workspace_root, &ended_task, ended_arm.as_deref(), sink);
                 }
                 handled?;
+                // A spent exit's stall is halted on its printed halt line, not on a later
+                // read a quick `rhei retry` could precede. §FS-rhei-inflight-refill.5.2
+                if spent_exit && newly_stalled && progress.stalled_tasks.contains(&ended_task) {
+                    inflight.note_spent_exit(&ended_task);
+                }
             }
             Err(err) => {
                 progress.spawn_refusals.completion_error(

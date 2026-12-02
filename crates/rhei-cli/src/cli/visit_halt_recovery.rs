@@ -35,6 +35,12 @@ enum RetryOutlook {
 }
 
 impl RetryOutlook {
+    /// Whether the attempt that just finished was the visit's last.
+    /// §FS-rhei-inflight-refill.5.2
+    fn is_spent(self) -> bool {
+        !matches!(self, RetryOutlook::AttemptsLeft)
+    }
+
     /// The halt line for this outlook, given what the completion condition is
     /// still owed. §FS-rhei-agents.3.2.1
     fn halt_line(self, task_id: &str, state_name: &str, missing: &[String]) -> String {

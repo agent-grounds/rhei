@@ -9,10 +9,10 @@ use crate::rhei_tui::event::{EventSink, MessageLevel, RunEvent, UsageReport, Usa
 /// `Message` events, terminal errors re-emitted through the channel, run links,
 /// and accounting.
 ///
-/// It appends lines rather than keying a view, so it is the one line-oriented
-/// frontend: it prints one accounting line per invocation, on the `Final`
-/// report only, and holds no per-invocation state to decide that with.
-/// §FS-rhei-cost-accounting.7.1 §FS-rhei-run-tui.1.3
+/// It appends lines rather than keying a view, so it is a line-oriented
+/// frontend, as the transition journal is: it prints one accounting line per
+/// invocation, on the `Final` report only, and holds no per-invocation state to
+/// decide that with. §FS-rhei-cost-accounting.7.1 §FS-rhei-run-tui.1.3
 pub struct StdoutSink;
 
 impl StdoutSink {

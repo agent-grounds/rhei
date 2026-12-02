@@ -218,6 +218,23 @@ This summary is read-only: ordinary accounting keeps its stored prices. The
 positional workspace and any repeatable `--rhei` flags bound which run records
 and immutable completion report may be selected.
 
+Count one run's agent invocations and total its priced cost from the journal.
+`runtime/transitions.log` holds one `usage` line per invocation, written on its
+final report, so keep the lines whose `invocation=` names the run and sum only
+the numeric `cost=` values — `cost=unpriced` is not a zero:
+
+```bash
+awk -v run="::run-RUN_ID::" '$3 == "usage" && index($4, run) {
+  n++; cost = substr($6, 6); if (cost != "unpriced") sum += cost
+} END { printf "%d invocations, %.6f priced\n", n, sum }' WORKSPACE/runtime/transitions.log
+```
+
+The two figures agree with the run's `invocation_count` and its
+`priced_cost_micro` (in millionths) in `runtime/accounting/summary.json`, and
+with what `rhei cost WORKSPACE --run RUN_ID` reports. The journal carries no running totals; to watch spend rise while an
+agent works, read the live views, `rhei run --json` or `runtime/events.jsonl`.
+See [§FS-rhei-run-tui.1.7](functional-spec/rhei-run-tui.spec.md#17-journal-format) and [§FS-rhei-cost-accounting.7.1](functional-spec/rhei-cost-accounting.spec.md#71-line-oriented-frontends).
+
 Provenance for a pull request: a `describe` step freezes the summary it
 prints, and a later `ship` step prints exactly that block again, however many
 records were written in between:

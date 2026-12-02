@@ -4,12 +4,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::rhei_tui::event::{EventSink, RunEvent, TaskOutcome};
+use crate::rhei_tui::event::{EventSink, RunEvent, TaskOutcome, UsageReport};
 
 /// Append-only writer for `runtime/transitions.log`.
 ///
 /// Each `SlotAssigned` produces one line; its paired `SlotReleased` produces
 /// a second line with `exit=`, `duration=`, and `outcome=` key/value pairs.
+/// Each invocation that reaches a durable accounting record produces one
+/// `usage` line, on its `Final` report only and priced or not, so a reader
+/// counts and sums those lines with none to drop (§FS-rhei-run-tui.1.7,
+/// §FS-rhei-cost-accounting.7.1).
 /// Journal errors never abort a run — they are logged to stderr and swallowed.
 pub struct JournalSink {
     inner: Mutex<Inner>,
@@ -143,7 +147,15 @@ impl EventSink for JournalSink {
                 let line = format!("{ts}  {task}  {move_str}  {log}  {meta}\n");
                 self.write_line(&line);
             }
-            RunEvent::UsageReported { task, invocation_id, usage, .. } => {
+            // One line per invocation, on its final report, whatever its coverage: a
+            // streamed running total never reaches the file. §FS-rhei-run-tui.1.7
+            RunEvent::UsageReported {
+                task,
+                invocation_id,
+                report: UsageReport::Final,
+                usage,
+                ..
+            } => {
                 let cost = usage
                     .cost_micro
                     .or(usage.priced_cost_micro)
@@ -407,8 +419,6 @@ mod tests {
     /// is in, so the one line is the final report's. §FS-rhei-run-tui.1.7
     // §FS-rhei-cost-accounting.7.1
     #[test]
-    #[ignore = "red until #776: a streamed report still writes its running total as a usage line; \
-                implement removes this"]
     fn a_streamed_then_final_report_writes_one_line_with_the_final_cost() {
         let tmp = tempfile::tempdir().unwrap();
         let sink = JournalSink::open(tmp.path()).unwrap();
@@ -423,8 +433,6 @@ mod tests {
     /// lines counted the invocation four times. §FS-rhei-run-tui.1.7
     // §FS-rhei-cost-accounting.7.1
     #[test]
-    #[ignore = "red until #776: several streamed totals write one usage line each; \
-                implement removes this"]
     fn several_streamed_totals_then_final_write_one_line() {
         let tmp = tempfile::tempdir().unwrap();
         let sink = JournalSink::open(tmp.path()).unwrap();
@@ -440,8 +448,6 @@ mod tests {
     /// report, and so no line. §FS-rhei-cost-accounting.7.1
     // §FS-rhei-run-tui.1.7
     #[test]
-    #[ignore = "red until #776: a streamed report with no final one still writes a usage line; \
-                implement removes this"]
     fn a_streamed_report_alone_writes_no_line() {
         let tmp = tempfile::tempdir().unwrap();
         let sink = JournalSink::open(tmp.path()).unwrap();

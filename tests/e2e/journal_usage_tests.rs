@@ -251,8 +251,6 @@ fn assert_journal_reconciles_with_the_run(ws: &Workspace, run_id: &str) {
 /// A foreground line-oriented run, the frontend the issue saw print the same
 /// lines. §FS-rhei-run-tui.1.7 §FS-rhei-cost-accounting.7.1
 #[test]
-#[ignore = "red until #776: the journal writes a second usage line for every measured \
-            invocation; implement removes this"]
 fn a_foreground_runs_journal_counts_and_sums_to_its_accounting() {
     let ws = usage_journal_workspace("journal-usage-foreground");
 
@@ -273,8 +271,6 @@ fn a_foreground_runs_journal_counts_and_sums_to_its_accounting() {
 // §FS-rhei-run-tui.1.7 §FS-rhei-cost-accounting.7.1
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #776: the journal writes a second usage line for every measured \
-            invocation; implement removes this"]
 fn a_headless_runs_journal_counts_and_sums_to_its_accounting() {
     let ws = usage_journal_workspace("journal-usage-headless");
 

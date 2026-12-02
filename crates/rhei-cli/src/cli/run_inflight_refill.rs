@@ -53,6 +53,9 @@ struct InflightRefill {
     last: Option<ProbeStamp>,
     /// Stalls already asked whether their spawn is halted.
     judged: HashSet<String>,
+    /// Stalls a worker's exit left on spent attempts, its halt line printed:
+    /// halted on that evidence, whatever a later read finds. §FS-rhei-inflight-refill.5.2
+    halted_at_exit: HashSet<String>,
     /// Whether the refill running now was started by a slice rather than an exit.
     slicing: bool,
     /// The deferred sets last reported, programs then agents. §FS-rhei-inflight-refill.6
@@ -118,9 +121,11 @@ impl InflightRefill {
 
     /// Take in a strict reading a refill made: what to watch from now on, the
     /// earliest deadline it computed, and whether each stall it has not judged
-    /// yet is halted. A refused allocation is its own evidence, so a name freed
-    /// before this read cannot hide it. `before` is the stamp taken before that
-    /// reading, so a change that landed while it ran is still a move.
+    /// yet is halted. A refused allocation and a spent exit are their own
+    /// evidence, so a name freed or a retry given before this read cannot hide
+    /// it. `before` is the stamp taken before that reading, so a change that
+    /// landed while it ran is still a move; a stall whose evidence this read
+    /// already finds lifted makes the next slice a move outright.
     /// §FS-rhei-inflight-refill.2 §FS-rhei-inflight-refill.5.2
     #[allow(clippy::too_many_arguments)]
     fn note_reading(
@@ -150,15 +155,31 @@ impl InflightRefill {
         self.plan_files = files;
         self.task_roots = loaded.task_roots.clone();
         self.judged.retain(|task_id| stalled_tasks.contains(task_id));
+        self.halted_at_exit.retain(|task_id| stalled_tasks.contains(task_id));
+        let mut lifted = false;
         for task_id in stalled_tasks {
             if holds.is_held(task_id) || !self.judged.insert(task_id.clone()) {
                 continue;
             }
-            if spawn_refusals.refused_allocation(task_id) || spawn_still_halted(loaded, &spawns, task_id) {
+            let evidence =
+                self.halted_at_exit.remove(task_id) || spawn_refusals.refused_allocation(task_id);
+            let halted = spawn_still_halted(loaded, &spawns, task_id);
+            if evidence || halted {
                 holds.keep_halted(task_id);
             }
+            // Halted on its evidence but already lifted, by a retry or a freed name that
+            // landed first: the next slice must re-read it. §FS-rhei-inflight-refill.5.2
+            lifted |= evidence && !halted;
         }
-        self.last = Some(before);
+        self.last = if lifted { None } else { Some(before) };
+    }
+
+    /// Take in that a worker's exit left `task_id` stalled on attempts it has
+    /// spent, so the next reading keeps it halted on this exit's evidence even
+    /// when a `rhei retry` lands before it. §FS-rhei-inflight-refill.5.2
+    fn note_spent_exit(&mut self, task_id: &str) {
+        self.judged.remove(task_id);
+        self.halted_at_exit.insert(task_id.to_string());
     }
 
     /// What a moved slice lets back in before it refills: a held supervisor

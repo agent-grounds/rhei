@@ -107,7 +107,9 @@ attempts, or refused because its log name is taken, stays out of the slices
 with its halt or refusal printed once. It comes back in the next slice after
 a `rhei retry` gives the visit new attempts, an advance moves it, or a fresh
 read finds its log name free, without waiting for the in-flight worker to
-exit.
+exit. A ticket halted at a worker's exit is judged on that exit, the one that
+printed its halt line, so a `rhei retry` given at once after the line still
+brings it back in the next slice.
 
 ## 6. What a Slice Prints
 

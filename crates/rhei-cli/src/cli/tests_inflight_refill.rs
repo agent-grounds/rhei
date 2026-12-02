@@ -100,6 +100,56 @@ mod inflight_refill {
         assert!(load_slice_plan(&plan).is_ok(), "the repaired plan loads");
     }
 
+    /// The run's live context over `plan`: one machine of program states, no locks.
+    fn live_over(plan: &Path, loaded: &LoadedPlan) -> LiveRunContext {
+        const MACHINE: &str = "name: m\nversion: 1\nstates:\n  slow:\n    program:\n      command: \"true\"\n  win:\n    program:\n      command: \"true\"\n  done:\n    final: true\ntransitions:\n  - from: slow\n    to: done\n  - from: win\n    to: done\n";
+        let machine = rhei_validator::StateMachine::from_yaml_str(MACHINE).expect("machine");
+        let root = plan.parent().unwrap();
+        let machines = ExecutionMachines {
+            set: rhei_validator::MachineSet::single(machine),
+            default_callbacks: CallbackPaths {
+                plan_path: plan.to_path_buf(),
+                state_machine_path: None,
+                working_dir: root.to_path_buf(),
+            },
+            per_rhei_callbacks: BTreeMap::new(),
+            member_local_runtimes: BTreeSet::new(),
+            state_machine_override: None,
+            reset: ResetOffer::new(Path::new("plan.rhei.md")),
+        };
+        LiveRunContext::new(loaded, machines, RheiSettings::default(), Vec::new(), root, None)
+    }
+
+    /// A stall an exit left on spent attempts is kept halted on that exit even
+    /// when a `rhei retry` lifted it before the reading - here nothing in the
+    /// spawn record halts it - and the next slice is a move that lets it back
+    /// in. A stall with no such evidence is judged on the read and is not kept.
+    /// §FS-rhei-inflight-refill.5.2
+    #[test]
+    fn a_spent_exit_retried_before_the_reading_is_kept_halted_and_released_next_slice() {
+        let (dir, plan, mut probe) = watched();
+        let loaded = load_slice_plan(&plan).expect("plan loads");
+        let live = live_over(&plan, &loaded);
+        let opts = default_run_options();
+        let [long, spent] = [0, 1].map(|n| loaded.rhei.tasks[n].id.to_string());
+        let mut holds = EmptyVisitHolds::default();
+        let mut stalled: HashSet<String> = [long.clone(), spent.clone()].into_iter().collect();
+        assert!(probe.moved(&holds, 10));
+
+        let before = probe.stamp(&holds, 10);
+        probe.note_spent_exit(&spent);
+        let refusals = SpawnRefusals::default();
+        probe.note_reading(&loaded, before, &plan, &live, &opts, &stalled, &refusals, &mut holds);
+        assert!(holds.kept_halted().contains(&spent), "halted on the exit's evidence");
+        assert!(!holds.kept_halted().contains(&long), "no evidence: judged on the read alone");
+
+        assert!(probe.moved(&holds, 10), "the next slice is a move");
+        assert!(probe.release(&plan, &live, &opts, &mut stalled, &mut holds));
+        assert_eq!(stalled, HashSet::from([long]), "the retried stall is let in, no other");
+        assert!(holds.kept_halted().is_empty());
+        drop(dir);
+    }
+
     /// A ledger line on child 2.1, written after its supervisor was held for an
     /// empty visit, releases that supervisor and no other stall: not a held
     /// supervisor elsewhere, not an ordinary stalled ticket.

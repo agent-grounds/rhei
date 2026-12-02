@@ -305,10 +305,6 @@ fn a_retry_from_another_shell_starts_in_the_free_slot_while_a_worker_runs() {
     wait_for("the run to halt the spent attempt", &mut run, || {
         run_text(&fixture).contains("halting Task workspace.2 in state 'other': 1 attempts spent")
     });
-    // The halt line is printed at the exit; the refill after it then keeps the stall as
-    // halted, and prints nothing. A retry inside that gap reads as an ordinary stall and
-    // waits for an exit, so the operator retries a slice or two after the line, as a person would.
-    thread::sleep(Duration::from_secs(2));
     assert_eq!(count(&fixture, "starts.log", "2 other"), 1, "fixture: one attempt so far");
     fs::write(fixture.dir.join("finish"), "").unwrap();
     let root = fixture.root.to_str().unwrap();

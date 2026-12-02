@@ -18,7 +18,8 @@ struct ParallelScheduleOutcome {
     // §FS-rhei-run.3
     skipped: Vec<String>,
     /// The part of `skipped` whose plan was refused, such as for a taken log
-    /// name, which the pool re-reads while workers are in flight. §FS-rhei-run.3.6.2
+    /// name: halted evidence for the in-flight slice. §FS-rhei-run.3.6.2
+    /// §FS-rhei-inflight-refill.5.2
     plan_refused: Vec<String>,
 }
 

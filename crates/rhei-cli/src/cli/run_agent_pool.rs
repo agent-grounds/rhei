@@ -127,6 +127,8 @@ fn run_agent_worker_pool(
         program_schedule_outcome.spawned + schedule_outcome.spawned;
     // §FS-rhei-inflight-refill: what a slot free beside a running worker watches.
     let mut inflight = InflightRefill::new(input, workspace_root, runtime_dir);
+    inflight.note_refused_plans(&program_schedule_outcome);
+    inflight.note_refused_plans(&schedule_outcome);
     // A stall the first fill refused is judged now, before an outside change could lift it.
     // §FS-rhei-inflight-refill.5.2
     if !(program_schedule_outcome.skipped.is_empty() && schedule_outcome.skipped.is_empty()) {
@@ -171,6 +173,7 @@ fn run_agent_worker_pool(
             active_worker_count += refill_outcome.spawned;
             *progress.advanced_any |= refill_outcome.advanced;
             progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
+            inflight.note_refused_plans(&refill_outcome);
             if let Some(loaded) = reading {
                 inflight.note_reading(
                     &loaded, before, input, live, opts, progress.stalled_tasks, progress.spawn_refusals,

@@ -53,8 +53,9 @@ struct InflightRefill {
     last: Option<ProbeStamp>,
     /// Stalls already asked whether their spawn is halted.
     judged: HashSet<String>,
-    /// Stalls a worker's exit left on spent attempts, its halt line printed:
-    /// halted on that evidence, whatever a later read finds. §FS-rhei-inflight-refill.5.2
+    /// Stalls a worker's exit left on spent attempts, its halt line printed, or a
+    /// spawn's plan was refused for: halted on that evidence, whatever a later read
+    /// finds. §FS-rhei-inflight-refill.5.2
     halted_at_exit: HashSet<String>,
     /// Whether the refill running now was started by a slice rather than an exit.
     slicing: bool,
@@ -180,6 +181,15 @@ impl InflightRefill {
     fn note_spent_exit(&mut self, task_id: &str) {
         self.judged.remove(task_id);
         self.halted_at_exit.insert(task_id.to_string());
+    }
+
+    /// Take in the spawns a fill or refill refused a plan for, as for a taken log
+    /// name: halted on that refusal, whatever a later read finds, as a spent exit
+    /// is. §FS-rhei-run.3.6.2 §FS-rhei-inflight-refill.5.2
+    fn note_refused_plans(&mut self, outcome: &ParallelScheduleOutcome) {
+        for task_id in &outcome.plan_refused {
+            self.note_spent_exit(task_id);
+        }
     }
 
     /// What a moved slice lets back in before it refills: a held supervisor

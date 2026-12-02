@@ -109,7 +109,9 @@ a `rhei retry` gives the visit new attempts, an advance moves it, or a fresh
 read finds its log name free, without waiting for the in-flight worker to
 exit. A ticket halted at a worker's exit is judged on that exit, the one that
 printed its halt line, so a `rhei retry` given at once after the line still
-brings it back in the next slice.
+brings it back in the next slice. A refused log name is the case of
+[§FS-rhei-run.3.6.2](rhei-run.spec.md#362-a-refused-log-name-during-a-worker-wait), which says what its re-read prints; it is judged halted on the
+refusal itself, so a name freed before the next read still comes back.
 
 ## 6. What a Slice Prints
 

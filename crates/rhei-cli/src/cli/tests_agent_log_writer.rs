@@ -63,6 +63,15 @@ mod agent_log_writer_tests {
 
     impl Harness {
         fn new() -> Self {
+            let warnings = Arc::new(Mutex::new(Vec::new()));
+            let recorded = warnings.clone();
+            let mut harness = Self::warning_into(move |text| recorded.lock().unwrap().push(text));
+            harness.warnings = warnings;
+            harness
+        }
+
+        /// A log whose warnings go to `warn` rather than to the recorder.
+        fn warning_into(warn: impl Fn(String) + Send + Sync + 'static) -> Self {
             let dir = tempfile::tempdir().expect("log directory");
             let path = dir.path().join("task-plan.1-work.log");
             let storage = Arc::new(Mutex::new(Storage {
@@ -73,15 +82,13 @@ mod agent_log_writer_tests {
                 refuse_flush: false,
                 refusals: 0,
             }));
-            let warnings = Arc::new(Mutex::new(Vec::new()));
-            let recorded = warnings.clone();
             let log = Arc::new(AgentLog::with_sink(
                 Box::new(StorageSink(storage.clone())),
                 &path,
                 "plan.1",
-                Box::new(move |text| recorded.lock().unwrap().push(text)),
+                warn,
             ));
-            Self { dir, path, storage, warnings, log }
+            Self { dir, path, storage, warnings: Arc::new(Mutex::new(Vec::new())), log }
         }
 
         fn storage(&self) -> std::sync::MutexGuard<'_, Storage> {
@@ -326,14 +333,10 @@ mod agent_log_writer_tests {
         assert!(harness.warnings().is_empty());
     }
 
-    /// A footer storage refuses once is attempted again, now opened by the
-    /// note; the spawn record and the end record are written either way, and
-    /// the end record hashes the log as it is. §FS-rhei-agent-log-failure.6
-    #[test]
-    fn a_refused_footer_still_yields_the_note_and_both_records() {
-        let harness = Harness::new();
-        harness.log.write(b"work\n");
-        harness.storage().refuse_next = 1;
+    /// Closes `harness`'s invocation as a spawn does, and reads back the spawn
+    /// record and the evidence end record it wrote. Both must say the agent
+    /// exited 0, and the end record must hash the bytes the log holds.
+    fn close_and_check_both_records(harness: &Harness) {
         let plan = spawn_plan_for_test(&harness.path);
         let run = Arc::new(EvidenceRun::new(
             harness.dir.path(),
@@ -363,8 +366,6 @@ mod agent_log_writer_tests {
         };
         close_agent_invocation(&harness.log, &plan, ended, FOOTER, Some(evidence), Vec::new());
 
-        assert_eq!(harness.text(), format!("work\n{}{}{FOOTER}", gap(), note()));
-        assert_eq!(harness.warnings().len(), 1);
         let record: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&plan.record).expect("spawn record")).unwrap();
         assert_eq!((record["code"].as_i64(), record["ending"].as_str()), (Some(0), Some("exited")));
@@ -376,33 +377,43 @@ mod agent_log_writer_tests {
         assert_eq!(end["log"]["sha256"], sha256_hex(&held));
     }
 
-    /// The mirror writes through the invocation's writer: a healthy one lands
-    /// inline, a refused one leaves a gap, and both deliveries stand and are
-    /// retained. §FS-rhei-agent-log-failure.6 §FS-rhei-evidence.5.4
+    /// A footer storage took none of is attempted again, now opened by the
+    /// note; the spawn record and the end record are written either way, and
+    /// the end record hashes the log as it is. §FS-rhei-agent-log-failure.5
+    /// §FS-rhei-agent-log-failure.6
     #[test]
-    fn an_intervention_mirror_goes_through_the_writer_and_stays_delivered() {
+    fn a_refused_footer_still_yields_the_note_and_both_records() {
         let harness = Harness::new();
-        let (sink, agent) = intervene_on(&harness.log, harness.dir.path());
-        rhei_tui::InterveneSink::deliver(&*sink, Some("plan.1"), Some(0), "first")
-            .expect("delivered and mirrored");
-        harness.storage().full = true;
-        rhei_tui::InterveneSink::deliver(&*sink, Some("plan.1"), Some(0), "second")
-            .expect("delivered though its mirror is refused");
-        harness.storage().full = false;
-        harness.log.write(b"after\n");
+        harness.log.write(b"work\n");
+        harness.storage().refuse_next = 1;
+        close_and_check_both_records(&harness);
 
-        let delivered = sink.unregister("plan.1", 0);
-        let messages: Vec<_> = delivered.iter().map(|d| (d.message.as_str(), d.outcome.as_str())).collect();
-        assert_eq!(messages, [("first", "delivered"), ("second", "delivered")]);
-        let text = harness.text();
-        let lines: Vec<_> = text.lines().collect();
-        assert_eq!(lines.len(), 3, "{text}");
-        assert!(lines[0].starts_with("[intervene ") && lines[0].ends_with("] first"), "{text}");
-        assert_eq!(&lines[1..], [AGENT_LOG_GAP_MARKER, "after"]);
+        assert_eq!(harness.text(), format!("work\n{}{}{FOOTER}", gap(), note()));
+        assert_eq!(harness.text().matches("=== exit ===").count(), 1);
         assert_eq!(harness.warnings().len(), 1);
-        let journal = fs::read_to_string(harness.dir.path().join("interventions.log")).unwrap();
-        assert_eq!(journal.matches("outcome=delivered").count(), 2, "{journal}");
-        agent.join().unwrap();
+    }
+
+    /// A footer storage took part of stands as cut: nothing lost is written
+    /// later, and no note may stand below an `=== exit ===`, so no marker, note
+    /// or second footer follows it. Both records are still written.
+    /// §FS-rhei-agent-log-failure.1 §FS-rhei-agent-log-failure.5 §FS-rhei-agent-log-failure.6
+    #[test]
+    fn a_footer_cut_short_stands_as_cut_with_one_exit_block() {
+        let harness = Harness::new();
+        harness.log.write(b"work\n");
+        {
+            let mut storage = harness.storage();
+            storage.cut_next = Some(16);
+            storage.refuse_next = 1;
+        }
+        close_and_check_both_records(&harness);
+
+        let cut = &FOOTER[..16];
+        assert_eq!(cut, "\n=== exit ===\nco");
+        assert_eq!(harness.text(), format!("work\n{cut}"));
+        assert_eq!(harness.text().matches("=== exit ===").count(), 1);
+        assert_eq!(harness.warnings().len(), 1);
+        assert_eq!(harness.storage().refusals, 1, "a cut footer is not attempted again");
     }
 
     /// Lines storage refused still reach provider recognition, the usage
@@ -493,4 +504,6 @@ mod agent_log_writer_tests {
         assert!(err.to_string().contains("failed to read agent stdout: the pipe broke"), "{err}");
         assert!(harness.warnings().is_empty(), "no log write failed");
     }
+
+    include!("tests_agent_log_mirror.rs");
 }

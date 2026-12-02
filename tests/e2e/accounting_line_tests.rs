@@ -1,6 +1,6 @@
 //! Black-box proof that a line-oriented frontend writes one accounting line per
 //! invocation, carrying what that invocation finally cost.
-//! §FS-rhei-cost-accounting.7.1 §FS-rhei-run-json.2.1
+//! §FS-rhei-cost-accounting.7.1 §FS-rhei-run-json.2.1 §FS-rhei-run-tui.1.7
 //!
 //! The agent here prints **two** `turn.completed` lines on stdout, and that is
 //! the whole point of the fixture. The other accounting fixtures have their
@@ -15,6 +15,8 @@ use std::fs;
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+use super::journal_usage_support::journal_usage_lines;
 #[cfg(unix)]
 use super::*;
 
@@ -278,4 +280,49 @@ fn usage_reports_name_themselves_and_exactly_one_is_final() {
         final_record["usage"]["cost_micro"], INVOCATION_COST_MICRO,
         "the final report carries the invocation's own cost"
     );
+}
+
+/// What the journal wrote for the first turn's running total before #776:
+/// the same `$9.62` as [`FIRST_TURN_COST`], at the journal's six decimals.
+#[cfg(unix)]
+const FIRST_TURN_JOURNAL_COST: &str = "9.625000";
+
+/// The transition journal is held to the same rule: one `usage` line for the
+/// invocation, carrying its final cost. It used to append one per report,
+/// `cost=9.625000` and then `cost=11.550000` twice, so counting its lines
+/// counted this invocation three times and summing them overstated it.
+// §FS-rhei-run-tui.1.7 §FS-rhei-cost-accounting.7.1
+#[cfg(unix)]
+#[test]
+#[ignore = "red until #776: the journal writes a usage line for each streamed report; \
+            implement removes this"]
+fn the_journal_writes_one_usage_line_carrying_the_invocations_final_cost() {
+    let (dir, plan, machine, prices) = two_turn_workspace("accounting-line-journal");
+    let prices_arg = prices.to_string_lossy().into_owned();
+
+    let result =
+        run_cli("run", &plan, &machine, &["--no-tui", "--no-callbacks", "--prices", &prices_arg]);
+
+    assert_success(&result);
+    let lines = journal_usage_lines(&dir);
+    let listing: Vec<&str> = lines.iter().map(|line| line.line.as_str()).collect();
+
+    assert!(
+        !lines.iter().any(|line| line.cost == FIRST_TURN_JOURNAL_COST),
+        "no usage line may carry the running total {FIRST_TURN_JOURNAL_COST}, and got {listing:#?}"
+    );
+    assert_eq!(lines.len(), 1, "one invocation writes one usage line, and got {listing:#?}");
+    let invocation = sole_invocation(&dir);
+    assert_eq!(
+        Some(lines[0].invocation.as_str()),
+        invocation["invocation_id"].as_str(),
+        "the line names the invocation its durable record does"
+    );
+    assert_eq!(
+        lines[0].cost_micro(),
+        Some(INVOCATION_COST_MICRO),
+        "the line carries the invocation's final cost, and got {:?}",
+        lines[0].line
+    );
+    assert_eq!(lines[0].coverage, "Complete", "got {:?}", lines[0].line);
 }

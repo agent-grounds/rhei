@@ -212,6 +212,8 @@ mod into_validation_refusal_project_load_tests;
 mod into_validation_refusal_project_tests;
 mod into_validation_refusal_support;
 mod into_validation_refusal_tests;
+mod journal_usage_support;
+mod journal_usage_tests;
 #[cfg(unix)]
 mod killed_run_resume_tests;
 #[cfg(unix)]

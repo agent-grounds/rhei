@@ -296,7 +296,7 @@ The TUI keeps a bounded recent traffic buffer per active slot and may drop displ
 
 ### 1.3. Sink Implementations
 
-- **`JournalSink`** — opens `runtime/transitions.log` in append mode at construction and writes one line per `SlotAssigned` and one line per `SlotReleased`. Line format is fixed-column and tail-friendly (see below). The journal is always written, in every mode. State transitions themselves are recorded by command paths in `runtime/state-transitions.log`. [§FS-rhei-viz.4](rhei-viz.spec.md#4-surroundings-inspector)
+- **`JournalSink`** — opens `runtime/transitions.log` in append mode at construction and writes one line per `SlotAssigned`, one line per `SlotReleased`, and one `usage` line per invocation, on its `Final` usage report only — every coverage, priced or not ([§FS-rhei-cost-accounting.7.1](rhei-cost-accounting.spec.md#71-line-oriented-frontends)). Line format is fixed-column and tail-friendly (see below). The journal is always written, in every mode. State transitions themselves are recorded by command paths in `runtime/state-transitions.log`. [§FS-rhei-viz.4](rhei-viz.spec.md#4-surroundings-inspector)
 - **`StdoutSink`** — reproduces the current `println!` output exactly. It is the default frontend when stdout is not a TTY, and so is what a headless run's `runtime/run.log` is written through. It appends lines rather than keying a view, so on usage it prints one accounting line per invocation, on the `Final` report only ([§FS-rhei-cost-accounting.7.1](rhei-cost-accounting.spec.md#71-line-oriented-frontends)).
 - **`JsonSink`** — writes one JSON object per event to stdout and nothing else, selected by `--json`. Its record contract is specified in [Run JSON Stream](rhei-run-json.spec.md); this document owns only its place among the frontends.
 - **`EventLogSink`** — appends the same records to `runtime/events.jsonl`, in every mode and whichever frontend is selected, so a separate process can follow a run it did not start ([§FS-rhei-run-json.3](rhei-run-json.spec.md#3-durable-event-log) [§FS-rhei-run-headless.5](rhei-run-headless.spec.md#5-rhei-attach)). Like the journal, its write failures are warnings, never aborts.
@@ -619,7 +619,7 @@ lightweight. [§FS-rhei-cost-accounting](rhei-cost-accounting.spec.md#fs-rhei-co
 
 ### 1.7. Journal Format
 
-`runtime/transitions.log` is a UTF-8, append-only, newline-delimited text file. Each line is one run event. Columns are space-separated; columns 1–3 are fixed-width, column 4 is a path, and optional trailing fields are comma-separated key=value pairs.
+`runtime/transitions.log` is a UTF-8, append-only, newline-delimited text file. Each line is one run event. Columns are space-separated; columns 1–3 are fixed-width, column 4 is a path — except on a `usage` line, below — and optional trailing fields are comma-separated key=value pairs.
 
 ```
 2026-04-21T14:03:22Z  task-plan.042  start@pending           runtime/logs/task-plan.042-pending.log
@@ -630,7 +630,7 @@ lightweight. [§FS-rhei-cost-accounting](rhei-cost-accounting.spec.md#fs-rhei-co
 
 Rules:
 - Timestamps are UTC, RFC 3339, second precision.
-- The event column uses `start@<state>` for `SlotAssigned` and `end@<state>` for `SlotReleased`.
+- The event column uses `start@<state>` for `SlotAssigned`, `end@<state>` for `SlotReleased`, and `usage` for an invocation's `Final` usage report.
 - Paths are workspace-relative if inside the workspace, otherwise absolute.
 - Trailing metadata is only added on `SlotReleased` events (`exit`, `duration`, `outcome`, and the keys the rules below add: `provider`, `next_attempt_at`, `reverted`).
 - `outcome` is one of `completed`, `failed`, `waiting`, `provider_limited`, `provider_unavailable`, `cancelled`, `timeout`, `interrupted` — the vocabulary [§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records) serializes.
@@ -640,6 +640,13 @@ Rules:
 
   ```
   2026-04-21T14:03:22Z  ws.1  end@cover  runtime/logs/task-ws.1-cover.log  exit=0,duration=4s,outcome=failed,reverted=tasks/01-cover.md:6
+  ```
+- A `usage` line records one invocation's accounting. It is written on the invocation's `Final` usage report and never on a streamed one ([§FS-rhei-cost-accounting.7.1](rhei-cost-accounting.spec.md#71-line-oriented-frontends)), so a streamed running total never reaches the file. Its column 4 is not a path but `invocation=<id>`, the attempt id of [§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity), followed by `agent=<agent>`, `cost=<cost>` and `coverage=<coverage>`, each after a single space rather than joined by commas as a release line's metadata is. `cost=` is the invocation's final cost with six decimals, or `unpriced` when its record carries no priced cost; `unpriced` is never a zero. `coverage=` is `Complete`, `Partial`, `Unpriced` or `None`. Every invocation that reaches a durable record writes exactly one `usage` line — priced, measured but unpriced, and unmeasured alike — and one that never reaches a record writes none. A reader therefore counts a run's invocations by counting the `usage` lines whose `invocation=` names that run, and totals its priced cost by summing their numeric `cost=` values, with no line to drop first.
+
+  ```
+  2026-04-21T14:07:12Z  task-plan.042  usage  invocation=task-plan.042::pending::claude-code-anthropic-claude-sonnet-4-6::visit-1::run-4c5985::move-0::attempt-1 agent=claude-code cost=0.216000 coverage=Complete
+  2026-04-21T14:09:40Z  task-plan.045  usage  invocation=task-plan.045::review::codex-openai-gpt-6::visit-1::run-4c5985::move-0::attempt-1 agent=codex cost=unpriced coverage=Unpriced
+  2026-04-21T14:12:31Z  task-plan.046  usage  invocation=task-plan.046::draft::claude-code-anthropic-claude-sonnet-4-6::visit-1::run-4c5985::move-0::attempt-1 agent=claude-code cost=unpriced coverage=None
   ```
 - The file is safe to `tail -f` from other shells while `rhei run` is active.
 

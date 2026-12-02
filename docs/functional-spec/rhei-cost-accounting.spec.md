@@ -1054,26 +1054,31 @@ and so shows spend rising while work is running.
 A frontend that **appends lines** instead cannot upsert, because a line once
 written cannot be revised. Such a frontend:
 
-- writes **at most one** accounting line per invocation;
+- writes **at most one** line per invocation;
 - writes it on the **final** report only, ignoring every streamed report;
 - carries that final report's value on the line, never a running total;
-- writes **no** line for an invocation with no priced cost, and none for an
-  invocation that never reaches a durable record.
+- writes **no** line for an invocation that never reaches a durable record.
 
-The clauses above bind the frontend a run is read through. `StdoutSink` is that
-frontend for `--no-tui`, a non-TTY stdout, and the `runtime/run.log` of a
-headless run [§FS-rhei-run-tui.1.3](rhei-run-tui.spec.md#13-sink-implementations), so totalling the accounting lines of a
-run gives the same figure as `runtime/run-report.md` and `rhei cost`, and each
-figure is an invocation's own cost rather than a moment's reading of it. The
-transition journal is not one of those frontends: it keeps one entry per run
-event in every mode [§FS-rhei-run-tui.1.7](rhei-run-tui.spec.md#17-journal-format), so it appends a line per report and
-still carries running totals. Its lines name their `invocation=`, which an
-accounting line does not, so a reader can tell them apart rather than sum them.
+`StdoutSink` is the frontend a run is read through for `--no-tui`, a non-TTY
+stdout, and the `runtime/run.log` of a headless run [§FS-rhei-run-tui.1.3](rhei-run-tui.spec.md#13-sink-implementations). Its
+line states an amount, so it also writes **no** line for an invocation with no
+priced cost. Totalling its lines gives the figure `runtime/run-report.md` and
+`rhei cost` give, each an invocation's own cost rather than a moment's reading.
 
-This is a deliberate trade against goal 5 above, and only on this surface: a
-reader tailing a line-oriented run no longer watches a figure rise. The TUI cost
-view, the browser dashboard, and `rhei run --json` receive every report and keep
-showing spend while work is running.
+The transition journal, `runtime/transitions.log`, does not take that last rule.
+In every mode it writes one `usage` line for **every** invocation that reaches a
+durable record, priced or not [§FS-rhei-run-tui.1.7](rhei-run-tui.spec.md#17-journal-format); an unpriced one reads
+`cost=unpriced`, never a zero. Each `invocation=` carries its run's id
+[§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity), so one run's lines count to its `invocation_count` and
+their numeric `cost=` values sum to its `priced_cost_micro`, as
+`runtime/accounting/summary.json` and `rhei cost --run` report them and
+`runtime/run-report.md` shows its cost.
+
+This is a deliberate trade against goal 5 above, and only on these two
+surfaces: a reader tailing `runtime/run.log` or the journal no longer watches a
+figure rise. The TUI cost view, the browser dashboard, `rhei run --json`, and
+`runtime/events.jsonl` receive every report and keep showing spend while work
+is running.
 
 ## 8. CLI Inspection
 

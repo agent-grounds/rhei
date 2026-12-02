@@ -112,6 +112,7 @@ include!("tests_subtree_supervision_scope.rs");
 include!("tests_subtree_supervision_owner.rs");
 include!("tests_subtree_supervision_barrier.rs");
 include!("tests_run_descriptor.rs");
+include!("tests_run_activity.rs");
 include!("tests_run_input_seal.rs");
 include!("tests_stop_pidfd.rs");
 include!("tests_run_registry.rs");

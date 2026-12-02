@@ -248,6 +248,9 @@ fn run_agent_mode(
             });
             without_provider_held_tickets(ready, &loaded, settings, &rhei_scope, &spawns, kept_spent)
         };
+        // Published from this reading before the run dispatches, sleeps or parks on a gate.
+        // §FS-rhei-run.5.1 §FS-rhei-run-headless.2.1
+        publish_run_activity(&sink, &loaded.rhei, &machines.set, &rhei_scope, &spawns, !ready.is_empty());
         if ready.is_empty() {
             if !opts.dry_run() {
                 // Interactive TUI: stay alive only when human gates are the
@@ -746,6 +749,8 @@ fn run_agent_mode(
                         &spawns,
                         pass_ready_at,
                     ) {
+                        // What the run waits on is published before it sleeps. §FS-rhei-run.5.1
+                        publish_run_activity(&sink, &loaded.rhei, &machines.set, &rhei_scope, &spawns, false);
                         let sleep_secs = deadline.saturating_sub(current_unix_secs()).max(1);
                         if awaiting_deadline_announced != Some(deadline) {
                             run_info!(
@@ -934,6 +939,8 @@ fn run_agent_mode(
             if let Some(deadline) =
                 agent_deadline_since(&loaded.rhei, &machines.set, settings, &rhei_scope, &spawns, pass_ready_at)
             {
+                // The same publication as the sequential loop's sleep. §FS-rhei-run.5.1
+                publish_run_activity(&sink, &loaded.rhei, &machines.set, &rhei_scope, &spawns, false);
                 let sleep_secs = deadline.saturating_sub(current_unix_secs()).max(1);
                 if awaiting_deadline_announced != Some(deadline) {
                     run_info!(

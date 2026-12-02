@@ -66,6 +66,7 @@ pub(crate) fn runs_command(
             // surface needs are up either way. §FS-rhei-run-headless.4
             println!("      control   {url}");
         }
+        print_run_activity(run);
     }
     report_undecided_runs(&sweep.undecided);
     println!();

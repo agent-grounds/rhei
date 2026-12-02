@@ -369,6 +369,29 @@ agents whose profile keeps stdin open (`intervene_stdin`); see [Enabling live
 intervention](functional-spec/rhei-agents.spec.md#112-agents). Every
 delivery is recorded to `runtime/interventions.log`.
 
+See which live runs are working and which are only waiting. A run whose every
+open ticket sleeps between poll attempts or stands at a gate is listed as
+`waiting`, with its next attempt and one line per gate or poll that holds a
+ticket ([§FS-rhei-run-headless.6.3](functional-spec/rhei-run-headless.spec.md#63-a-waiting-run)):
+
+```bash
+rhei runs
+```
+
+```text
+1 live run:
+  67d8b4  waiting   headless   pid 3642752 parallel 1  /work/plan.rhei.md
+      started 2026-11-28T13:28:27Z  /work
+      control   http://127.0.0.1:35835
+      next attempt 2026-11-28T13:58:27Z
+      plan.1 holding: waiting on a release tag; next attempt 2026-11-28T13:58:27Z
+```
+
+`rhei runs --json` keeps `status: "running"` and carries the same answer as
+`phase`, `activity_observed_at` and `waits`
+([§FS-rhei-run-headless.2.1](functional-spec/rhei-run-headless.spec.md#21-run-activity)), so a script reads the lifecycle from
+`status` and the wait from `phase`.
+
 Claim the next ready task and inspect its instructions:
 
 ```bash

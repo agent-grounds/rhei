@@ -157,6 +157,11 @@ pub(crate) struct RunDescriptor {
     // §FS-rhei-run-headless.2
     #[serde(default)]
     pub(crate) exit_code: Option<i32>,
+    /// `phase`, `activity_observed_at` and `waits`: what the live run is doing,
+    /// beside whether it is alive. Always serialized; a descriptor written
+    /// before they existed decodes to `null`, `null`, `[]`. §FS-rhei-run-headless.2.1
+    #[serde(flatten)]
+    pub(crate) activity: RunActivity,
     /// What ran and on what: always serialized, `null` where an older
     /// descriptor carried none. §FS-rhei-run-headless.2
     #[serde(default)]
@@ -200,6 +205,15 @@ impl RunDescriptor {
         classify_lock_and_process(probe_run_lock(&self.workspace), self)
     }
 
+    /// The status column: `waiting` for a live run whose activity says so,
+    /// the lifecycle status otherwise. §FS-rhei-run-headless.6.3
+    fn status_column(&self) -> &'static str {
+        match (self.status, self.activity.phase) {
+            (RunStatus::Running, Some(RunPhase::Waiting)) => "waiting",
+            (status, _) => status.label(),
+        }
+    }
+
     /// A one-line human summary for `rhei runs` and `rhei stop`.
     pub(crate) fn summary_line(&self) -> String {
         let plan = self.plan.display();
@@ -207,7 +221,7 @@ impl RunDescriptor {
         format!(
             "{id}  {status:<9} {mode:<10} pid {pid:<7} parallel {parallel}  {plan}",
             id = self.id,
-            status = self.status.label(),
+            status = self.status_column(),
             pid = self.pid,
             parallel = self.parallel,
         )
@@ -492,6 +506,8 @@ pub(crate) fn finalize_run_descriptor(exit_code: i32) {
     // §FS-rhei-evidence.9
     descriptor.evidence_manifest = finish_evidence_run(exit_code);
     descriptor.control_url = None;
+    // An ended run is doing nothing, so it waits on nothing. §FS-rhei-run-headless.2.1
+    descriptor.activity = RunActivity::default();
     let _ = write_descriptor(&published.path, &descriptor);
     finalize_registry_entry(&published, &descriptor);
 }

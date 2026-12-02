@@ -168,8 +168,6 @@ fn assert_activity(
 // §FS-rhei-run-headless.6.3 §FS-rhei-run-headless.2.2 §FS-rhei-states.2.5
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #777: rhei runs lists a run parked on its poll as plain running, \
-            with no phase, waits or next attempt; implement removes this"]
 fn a_run_sleeping_on_its_only_poll_is_listed_as_waiting_with_label_and_next_attempt() {
     let ws = hold_workspace(
         "runs-waiting-poll",
@@ -200,8 +198,6 @@ fn a_run_sleeping_on_its_only_poll_is_listed_as_waiting_with_label_and_next_atte
 // §FS-rhei-run-headless.2.2 §FS-rhei-run-headless.6.3
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #777: a run parked on a gate and a poll carries no gate wait row; \
-            implement removes this"]
 fn a_run_parked_on_a_gate_and_a_poll_lists_both_and_promises_no_gate_retry() {
     let ws = hold_workspace(
         "runs-waiting-mixed",
@@ -232,8 +228,6 @@ fn a_run_parked_on_a_gate_and_a_poll_lists_both_and_promises_no_gate_retry() {
 // §FS-rhei-run-headless.2.1 §FS-rhei-run-headless.6.3
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #777: a working run's descriptor carries no `phase: active`; \
-            implement removes this"]
 fn a_run_with_a_ticket_executing_is_active_and_listed_as_running() {
     let ws = Workspace::new("runs-active", 0);
     let marker = ws.root.join("started");

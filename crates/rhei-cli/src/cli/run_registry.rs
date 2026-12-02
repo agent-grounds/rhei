@@ -269,7 +269,8 @@ fn classify_registry_roots(
             continue;
         }
         match descriptor.liveness() {
-            Liveness::Live => sweep.live.push(descriptor),
+            // The workspace copy's activity is the newer. §FS-rhei-run-headless.2.1
+            Liveness::Live => sweep.live.push(with_workspace_activity(descriptor)),
             Liveness::Ended => sweep.ended.push(descriptor),
             Liveness::Gone => {
                 if pruning == Pruning::Prune {

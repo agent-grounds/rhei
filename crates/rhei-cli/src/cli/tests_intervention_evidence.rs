@@ -14,7 +14,7 @@ mod intervention_evidence {
 
     struct Fixture {
         sink: Arc<RunInterveneSink>,
-        log: Arc<Mutex<fs::File>>,
+        log: Arc<AgentLog>,
         child: Child,
         // Drop handles before removing their directory, including on Windows.
         dir: tempfile::TempDir,
@@ -39,7 +39,8 @@ pathlib.Path(__file__).with_name('receipt').write_bytes(received)
                 .stdout(Stdio::null())
                 .spawn()
                 .expect("spawn real stdin reader");
-            let log = Arc::new(Mutex::new(fs::File::create(dir.path().join("agent.log")).unwrap()));
+            let path = dir.path().join("agent.log");
+            let log = Arc::new(AgentLog::new(fs::File::create(&path).unwrap(), &path, "plan.1"));
             let sink = Arc::new(RunInterveneSink::new(dir.path().to_path_buf()));
             sink.register(
                 "plan.1",
@@ -114,10 +115,10 @@ pathlib.Path(__file__).with_name('receipt').write_bytes(received)
     fn a_received_intervention_survives_exit_during_transcript_contention() {
         let mut fixture = Fixture::new(1);
         let (evidence, end_path) = fixture.evidence();
-        // The same mutex with_agent_log takes; stdout/stderr readers can hold
+        // The same mutex the log writer takes; stdout/stderr readers can hold
         // it while writing the transcript. No production path is replaced.
         let log = fixture.log.clone();
-        let held_log = log.lock().unwrap();
+        let held_log = log.lock();
         let sending = fixture.sink.clone();
         let (sent_tx, sent_rx) = mpsc::channel();
         let sender = std::thread::spawn(move || {

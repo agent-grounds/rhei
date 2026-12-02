@@ -25,14 +25,15 @@ struct InterveneWrite {
 }
 
 /// One registered running invocation: a channel to its stdin writer thread, the
-/// shared handle to its durable agent log (so a mirror line cannot interleave
-/// with the agent's own output), and identifying metadata for the audit trail.
+/// invocation's one log writer (so a mirror line cannot interleave with the
+/// agent's own output, and a refused one is lost as theirs are,
+/// §FS-rhei-agent-log-failure.1), and identifying metadata for the audit trail.
 /// The delivered mutex serializes stdin delivery through retention; `None`
 /// closes admission after the final snapshot. §FS-rhei-evidence.5.4
 struct InterveneTarget {
     task_id: String,
     stdin_tx: Sender<InterveneWrite>,
-    log_file: Arc<Mutex<fs::File>>,
+    log: Arc<AgentLog>,
     slot: rhei_tui::Slot,
     state: String,
     stdin_format: AgentStdinFormat,
@@ -67,7 +68,7 @@ impl RunInterveneSink {
         task_id: &str,
         slot: rhei_tui::Slot,
         state: &str,
-        log_file: Arc<Mutex<fs::File>>,
+        log: Arc<AgentLog>,
         child_stdin: std::process::ChildStdin,
         stdin_format: AgentStdinFormat,
     ) {
@@ -99,7 +100,7 @@ impl RunInterveneSink {
                 InterveneTarget {
                     task_id: task_id.to_string(),
                     stdin_tx: tx,
-                    log_file,
+                    log,
                     slot,
                     state: state.to_string(),
                     stdin_format,
@@ -205,7 +206,7 @@ impl rhei_tui::InterveneSink for RunInterveneSink {
                     (
                         target.task_id.clone(),
                         target.stdin_tx.clone(),
-                        target.log_file.clone(),
+                        target.log.clone(),
                         target.slot,
                         target.state.clone(),
                         target.stdin_format,
@@ -230,7 +231,7 @@ impl rhei_tui::InterveneSink for RunInterveneSink {
 
         let mut delivered = 0usize;
         let mut failed = 0usize;
-        for (task_id, tx, log_file, slot, state, stdin_format, received, writer) in targets {
+        for (task_id, tx, log, slot, state, stdin_format, received, writer) in targets {
             // Serialize admission, write, mirror and retention with unregister's
             // final snapshot, including stale selections. §FS-rhei-evidence.5.4
             let mut received = received.lock().map_err(|_| "intervene delivery poisoned".to_string())?;
@@ -274,13 +275,9 @@ impl rhei_tui::InterveneSink for RunInterveneSink {
 
             // Mirror into the durable transcript so the message appears inline
             // in the agent log and the live terminal (§FS-rhei-viz.5, item 1 of §AR-rhei-viz-flow.10).
-            let _ = with_agent_log(&log_file, |f| {
-                writeln!(
-                    f,
-                    "[intervene {}] {message}",
-                    format_iso8601_utc(std::time::SystemTime::now())
-                )
-            });
+            // A mirror storage refuses leaves a gap; the delivery stands. §FS-rhei-agent-log-failure.6
+            let at = format_iso8601_utc(std::time::SystemTime::now());
+            log.write(format!("[intervene {at}] {message}\n").as_bytes());
             self.audit(&task_id, Some(slot), &state, message, "delivered");
             received.push(DeliveredIntervention {
                 at: format_iso8601_utc(std::time::SystemTime::now()),
@@ -315,7 +312,7 @@ mod intervene_tests {
     /// test` run, and the cost of leaving it out is a second test binary — of
     /// which `--all-targets` runs several at once — deleting this one's log
     /// directory while a delivery is writing into it.
-    fn temp_log(name: &str) -> Arc<Mutex<fs::File>> {
+    fn temp_log(name: &str) -> Arc<AgentLog> {
         static LOGS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
         let dir = LOGS.get_or_init(|| {
             let dir = std::env::temp_dir()
@@ -324,13 +321,13 @@ mod intervene_tests {
             fs::create_dir_all(&dir).expect("intervention log directory");
             dir
         });
-        Arc::new(Mutex::new(
-            fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(dir.join(format!("{name}.log")))
-                .expect("open temp intervention log"),
-        ))
+        let path = dir.join(format!("{name}.log"));
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .expect("open temp intervention log");
+        Arc::new(AgentLog::new(file, &path, name))
     }
 
     fn fake_target(
@@ -352,7 +349,7 @@ mod intervene_tests {
             InterveneTarget {
                 task_id: task_id.to_string(),
                 stdin_tx: tx,
-                log_file: temp_log(name),
+                log: temp_log(name),
                 slot,
                 state: "review".to_string(),
                 stdin_format,

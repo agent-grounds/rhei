@@ -335,6 +335,25 @@ For parallel execution of independent tasks:
 rhei run plan.rhei.md --parallel 4
 ```
 
+**When the log's disk fills up.** Each agent's output goes to its log under
+`runtime/logs/`. If the disk that holds the log refuses a write while the agent
+works, for example because it is full for a while or over quota, `rhei run`
+warns once. The warning names the task, the log and the cause:
+
+```text
+could not write the agent log for task 3 at /home/user/project/runtime/logs/task-3-pending.log: No space left on device (os error 28). The log is incomplete; the agent keeps running and is judged by its exit and its outputs, and capture resumes once writable storage is restored.
+```
+
+Only the log loses anything. The agent is not stopped, and its work is not
+thrown away. The ticket moves on its exit code and declared outputs exactly as
+it would have. Once there is room on the disk again, capture resumes without a
+restart. The log marks where output was lost with
+`[rhei: log gap: output was lost here while the log could not be written]`, and
+its footer opens with
+`agent log incomplete: output was lost while the log could not be written`.
+There is nothing to rerun: the warning only says that the transcript has a hole
+([§FS-rhei-agent-log-failure](rhei-agent-log-failure.spec.md#fs-rhei-agent-log-failure-an-agent-log-write-that-fails)).
+
 See [Agents Specification](rhei-agents.spec.md) for configuration, resolution order, timeout handling, and log capture.
 
 ### 3.2. Pattern 1: Single Agent, Start to Finish

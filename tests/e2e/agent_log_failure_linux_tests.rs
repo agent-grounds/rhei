@@ -122,8 +122,6 @@ fn assert_log_marks_the_gap(log: &str, first: &str, all: &str) {
 macro_rules! survives {
     ($name:ident, $parallel:expr, $first:expr) => {
         #[test]
-        #[ignore = "red until #780: a failed log write ends the reader, closes the agent's pipe and \
-                    discards its exit and output; implement removes this"]
         fn $name() {
             survives($parallel, $first);
         }
@@ -156,8 +154,6 @@ fn judged_as_without_the_fault(parallel: bool, code: i32, output: bool) {
 macro_rules! judged_alike {
     ($name:ident, $parallel:expr, $code:expr, $output:expr) => {
         #[test]
-        #[ignore = "red until #780: a failed log write discards the invocation's spawn record and \
-                    verdict, so even a failure is not judged; implement removes this"]
         fn $name() {
             judged_as_without_the_fault($parallel, $code, $output);
         }

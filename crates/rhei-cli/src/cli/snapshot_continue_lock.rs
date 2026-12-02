@@ -686,7 +686,20 @@ struct HeldRunLock {
 }
 
 fn run_lock_is_held(workspace_root: &Path) -> MietteResult<bool> {
-    Ok(try_acquire_run_lock(workspace_root)?.is_none())
+    let path = workspace_root.join(".rhei/run.lock");
+    let file = match fs::OpenOptions::new().read(true).write(true).open(&path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(file_io_report(&path, "failed to open run lock", err)),
+    };
+    match file.try_lock_exclusive() {
+        Ok(()) => {
+            drop(file);
+            Ok(false)
+        }
+        Err(err) if lock_is_contended(&err) => Ok(true),
+        Err(err) => Err(file_io_report(&path, "failed to inspect run lock", err)),
+    }
 }
 
 fn try_acquire_run_lock(workspace_root: &Path) -> MietteResult<Option<HeldRunLock>> {

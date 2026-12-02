@@ -62,10 +62,12 @@ fn remove_command(
     if assessment.refused() {
         return Err(assessment.refusal(&id));
     }
+    let run_roots = run_lock_roots(&loaded, &project_root);
     let images = plan_removal_images(&loaded, input, &id)?;
 
     // §FS-rhei-remove.7: every check above, and not one write.
     if dry_run {
+        probe_removal_run_locks(run_roots, &id)?;
         println!("Would remove {id}; would retire {id}");
         for image in &images.0 {
             println!("  would rewrite {}", relative_to(&project_root, &image.path));
@@ -78,7 +80,6 @@ fn remove_command(
     }
 
     // §FS-rhei-remove.6.1: the shared guards go before the exclusive ones come.
-    let run_roots = run_lock_roots(&loaded, &project_root);
     let route = loaded.task_route(&id, input);
     let mut ledger_roots = vec![route.execution_root.clone(), project_root.clone()];
     ledger_roots.dedup();

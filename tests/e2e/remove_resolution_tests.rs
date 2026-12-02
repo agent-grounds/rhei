@@ -173,7 +173,6 @@ fn refuses_while_a_run_or_a_writer_holds_the_project() {
 /// §FS-rhei-remove.3.3, §FS-rhei-remove.7: a dry run probes the run lock
 /// before its success preview, reports the real removal's refusal, and writes nothing.
 #[test]
-#[ignore = "red until #787: dry run skips a held run lock and previews success; implement removes this"]
 fn a_dry_run_refuses_while_a_run_holds_the_project() {
     let dir = project_with_rhei("remove-dry-run-locked");
     assert_success(&new_run(&["new", "Mistake", "--under", "auth"], &dir));

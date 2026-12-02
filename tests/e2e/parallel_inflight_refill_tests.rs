@@ -184,7 +184,6 @@ fn assert_starts_beside_long_visit(
 /// A gate released by `rhei transition` from another shell starts in the free
 /// slot while the long visit runs. §FS-rhei-inflight-refill.3
 #[test]
-#[ignore = "red until #781: a released gate waits for the long worker's exit; implement removes this"]
 fn an_outside_transition_starts_in_the_free_slot_while_a_worker_runs() {
     let fixture =
         fixture("inflight-outside-transition", "### Task 2: Gated\n**State:** blocked\n", MACHINE);
@@ -234,7 +233,6 @@ fn post(url: &str, route: &str, body: &str) -> serde_json::Value {
 /// while the long visit runs, not "on its next pass". §FS-rhei-viz.5.1.3
 /// §FS-rhei-inflight-refill.3
 #[test]
-#[ignore = "red until #781: a dashboard gate release waits for the long worker's exit; implement removes this"]
 fn a_dashboard_gate_release_starts_in_the_free_slot_while_a_worker_runs() {
     let fixture =
         fixture("inflight-dashboard-release", "### Task 2: Gated\n**State:** blocked\n", MACHINE);
@@ -253,7 +251,6 @@ fn a_dashboard_gate_release_starts_in_the_free_slot_while_a_worker_runs() {
 /// supervisor owing a visit, and that visit starts in the free slot while the
 /// long visit runs. §FS-rhei-inflight-refill.5.1
 #[test]
-#[ignore = "red until #781: a cancelled child's supervisor visit waits for the long worker's exit; implement removes this"]
 fn a_cancelled_child_wakes_its_supervisor_in_the_free_slot_while_a_worker_runs() {
     let parent =
         "### Task 2: Parent\n**State:** supervising\n\n#### Task 2.1: Child\n**State:** parked\n";
@@ -295,7 +292,6 @@ fn a_cancelled_child_wakes_its_supervisor_in_the_free_slot_while_a_worker_runs()
 /// another shell, starts again in the free slot while the long visit runs.
 /// §FS-rhei-run.3.6.1 §FS-rhei-inflight-refill.5.2
 #[test]
-#[ignore = "red until #781: a retried ticket waits for the long worker's exit; implement removes this"]
 fn a_retry_from_another_shell_starts_in_the_free_slot_while_a_worker_runs() {
     let fixture = fixture("inflight-retry", "### Task 2: Spent\n**State:** other\n", MACHINE);
     let mut run = start_beside_long_visit(&fixture, &["--no-dashboard"]);
@@ -315,7 +311,6 @@ fn a_retry_from_another_shell_starts_in_the_free_slot_while_a_worker_runs() {
 /// in the free slot once the file is moved away, while the long visit runs.
 /// §FS-rhei-run.3.6.1 §FS-rhei-inflight-refill.5.2
 #[test]
-#[ignore = "red until #781: a freed log name waits for the long worker's exit (#779); implement removes this"]
 fn a_refused_log_name_moved_away_starts_in_the_free_slot_while_a_worker_runs() {
     let fixture = fixture("inflight-refused-log", "### Task 2: Refused\n**State:** win\n", MACHINE);
     let logs = fixture.root.join("runtime/logs");
@@ -337,7 +332,6 @@ fn a_refused_log_name_moved_away_starts_in_the_free_slot_while_a_worker_runs() {
 /// A poll whose next attempt falls due while the long visit runs starts within
 /// a slice of its deadline. §FS-rhei-run.5.1 §FS-rhei-inflight-refill.3
 #[test]
-#[ignore = "red until #781: a poll deadline falling due waits for the long worker's exit; implement removes this"]
 fn a_poll_deadline_falling_due_starts_in_the_free_slot_while_a_worker_runs() {
     let fixture =
         fixture("inflight-poll-deadline", "### Task 2: Poll\n**State:** waiting\n", MACHINE);

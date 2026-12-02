@@ -132,4 +132,67 @@ impl EmptyVisitHolds {
         });
         &self.spent_in_sleep
     }
+
+    /// Whether `task_id` is a supervisor held for an empty visit.
+    fn is_held(&self, task_id: &str) -> bool {
+        self.held_at.contains_key(task_id)
+    }
+
+    /// Keep a stall a worker pool found halted on a spent bound or a refused
+    /// log name, so a slice lets it back in through [`Self::release_unspent`]
+    /// and nothing else. §FS-rhei-inflight-refill.5.2
+    fn keep_halted(&mut self, task_id: &str) {
+        self.spent_in_sleep.insert(task_id.to_string());
+    }
+
+    /// The stalls kept as halted, whose evidence the change probe watches.
+    /// §FS-rhei-inflight-refill.2
+    fn kept_halted(&self) -> &HashSet<String> {
+        &self.spent_in_sleep
+    }
+
+    /// Release every held supervisor above a ticket some ledger line written
+    /// since its hold names, and say whether any was. That line is the advance
+    /// after the hold; no other stall is released. §FS-rhei-inflight-refill.5.1
+    fn release_moved_below(&mut self, stalled_tasks: &mut HashSet<String>) -> bool {
+        let mut released = Vec::new();
+        for (held, mark) in &self.held_at {
+            let named = ledger_tickets_since(mark);
+            if stalled_tasks.contains(held) && named.iter().any(|named| ticket_is_below(held, named)) {
+                released.push(held.clone());
+            }
+        }
+        for held in &released {
+            self.held_at.remove(held);
+            stalled_tasks.remove(held);
+        }
+        !released.is_empty()
+    }
+}
+
+/// The tickets the ledger lines appended since `mark` name, root by root. A
+/// ledger that shrank or cannot be read names nothing. §FS-rhei-inflight-refill.5.1
+fn ledger_tickets_since(mark: &LedgerMark) -> Vec<String> {
+    use std::io::{Read as _, Seek as _};
+    let mut named = Vec::new();
+    for (root, from) in mark {
+        let ledger = root.join("runtime").join("state-transitions.log");
+        let Ok(mut file) = fs::File::open(&ledger) else { continue };
+        let mut tail = String::new();
+        if file.seek(std::io::SeekFrom::Start(*from)).is_err() || file.read_to_string(&mut tail).is_err() {
+            continue;
+        }
+        let movements = rhei_core::transition_history::parse(&tail).unwrap_or_default();
+        named.extend(movements.into_iter().map(|movement| movement.task_id));
+    }
+    named
+}
+
+/// Whether `named` is a descendant of `held`. The ledger may spell a ticket
+/// project-qualified or by its local id, so both spellings of `held` count.
+/// §FS-rhei-inflight-refill.5.1
+fn ticket_is_below(held: &str, named: &str) -> bool {
+    let below = |prefix: &str| named.len() > prefix.len() + 1 && named.starts_with(prefix)
+        && named.as_bytes()[prefix.len()] == b'.';
+    below(held) || held.split_once('.').is_some_and(|(_, local)| below(local))
 }

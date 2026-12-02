@@ -838,8 +838,10 @@ fn run_agent_mode(
             break;
         }
 
-        // Spawn agents (sequential or parallel).
-        if batch.len() == 1 && (program_tasks.is_empty() || !run_programs_in_worker_pool) {
+        // Spawn agents (sequential or parallel). One ready ticket under `--parallel N > 1` still
+        // goes to the pool, whose free slot takes work that becomes ready while it runs.
+        // §FS-rhei-inflight-refill.1
+        if batch.len() == 1 && !run_programs_in_worker_pool {
             // Sequential: spawn one agent at a time. Every way out of this
             // ticket's turn lands on the shared pass tail below, so one ticket
             // giving up never skips the decision about the pass. §FS-rhei-run.3

@@ -83,7 +83,6 @@ fn run_agent_worker_pool(
     // Nothing started and nothing routed: without this the refill
     // re-attempts them on every freed slot. §FS-rhei-run.3
     progress.stalled_tasks.extend(program_schedule_outcome.skipped.iter().cloned());
-    let mut refused_plans = RefusedPlanHolds::from(&program_schedule_outcome);
 
     let agent_capacity = if task_limit == usize::MAX {
         usize::MAX
@@ -124,23 +123,68 @@ fn run_agent_worker_pool(
     )?;
     *progress.advanced_any |= schedule_outcome.advanced;
     progress.stalled_tasks.extend(schedule_outcome.skipped.iter().cloned());
-    refused_plans.note(&schedule_outcome);
     let mut active_worker_count =
         program_schedule_outcome.spawned + schedule_outcome.spawned;
+    // §FS-rhei-inflight-refill: what a slot free beside a running worker watches.
+    let mut inflight = InflightRefill::new(input, workspace_root, runtime_dir);
+    // A stall the first fill refused is judged now, before an outside change could lift it.
+    // §FS-rhei-inflight-refill.5.2
+    if !(program_schedule_outcome.skipped.is_empty() && schedule_outcome.skipped.is_empty()) {
+        let before = inflight.stamp(progress.empty_visit_holds, current_unix_secs());
+        if let Ok(loaded) = load_slice_plan(input) {
+            inflight.note_reading(
+                &loaded, before, input, live, opts, progress.stalled_tasks, progress.spawn_refusals,
+                progress.empty_visit_holds,
+            );
+        }
+    }
+    // The ordinary refill, after an exit or on a slice that saw a move; its reading is
+    // what the next probe compares with. §FS-rhei-run.3 §FS-rhei-inflight-refill.3
+    macro_rules! refill {
+        ($slicing:expr) => {{
+            inflight.slicing = $slicing;
+            let before = inflight.stamp(progress.empty_visit_holds, current_unix_secs());
+            let (refill_outcome, reading) = refill_parallel_worker_pool(
+                &mut *progress.unpromptable_tasks,
+                &*progress.stalled_tasks,
+                pass,
+                task_limit,
+                &tx,
+                input,
+                live,
+                opts,
+                workspace_root,
+                runtime_dir,
+                run_id,
+                snapshot_override_selection,
+                sink,
+                progress.spawn_refusals,
+                intervene,
+                &mut free_slots,
+                &mut next_extra_slot,
+                &mut active_invocation_counts,
+                &mut nonconcurrent_in_flight,
+                &mut workers.handles,
+                identity,
+                &mut inflight,
+            )?;
+            active_worker_count += refill_outcome.spawned;
+            *progress.advanced_any |= refill_outcome.advanced;
+            progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
+            if let Some(loaded) = reading {
+                inflight.note_reading(
+                    &loaded, before, input, live, opts, progress.stalled_tasks, progress.spawn_refusals,
+                    progress.empty_visit_holds,
+                );
+            }
+        }};
+    }
 
     while active_worker_count > 0 {
-        // A provider wait must refill free capacity without waiting for an
-        // unrelated worker to exit. Re-read in bounded slices, as the outer
-        // sleep does, so persisted deadline edits also wake us. §FS-rhei-run.3.3
-        let provider_wait = active_invocation_counts.len() < task_limit
-            && has_pending_provider_wait(&load_run_plan(input)?.rhei, &live.machines.set);
-        // Refused log names are re-read on the same slices, so a move frees one. §FS-rhei-run.3.6.2
-        let message = if provider_wait || refused_plans.any() {
-            workers.rx.recv_timeout(Duration::from_secs(1))
-        } else {
-            workers.rx.recv().map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected)
-        };
-        let completion = match message {
+        // A slot free beside a running worker is refilled within a slice of work becoming
+        // ready, with no exit needed; a full pool waits for one. §FS-rhei-inflight-refill.1
+        let slot_free = active_invocation_counts.len() < task_limit;
+        let completion = match InflightRefill::wait(&workers.rx, slot_free) {
             Ok(ParallelAgentThreadMessage::Completed(completion)) => completion,
             Ok(ParallelAgentThreadMessage::ProgramCompleted(completion)) => {
                 active_worker_count = active_worker_count.saturating_sub(1);
@@ -169,33 +213,7 @@ fn run_agent_worker_pool(
                     progress.stalled_tasks.insert(completed_task_id);
                 }
                 *progress.advanced_any |= effect.advanced;
-                let refill_outcome = refill_parallel_worker_pool(
-                    &mut *progress.unpromptable_tasks,
-                    &*progress.stalled_tasks,
-                    pass,
-                    task_limit,
-                    &tx,
-                    input,
-                    live,
-                    opts,
-                    workspace_root,
-                    runtime_dir,
-                    run_id,
-                    snapshot_override_selection,
-                    sink,
-                    progress.spawn_refusals,
-                    intervene,
-                    &mut free_slots,
-                    &mut next_extra_slot,
-                    &mut active_invocation_counts,
-                    &mut nonconcurrent_in_flight,
-                    &mut workers.handles,
-                    identity,
-                )?;
-                active_worker_count += refill_outcome.spawned;
-                *progress.advanced_any |= refill_outcome.advanced;
-                progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
-                refused_plans.note(&refill_outcome);
+                refill!(false);
                 continue;
             }
             Ok(ParallelAgentThreadMessage::Panicked {
@@ -231,43 +249,16 @@ fn run_agent_worker_pool(
                 continue;
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                // A name still taken refills nothing and prints nothing. §FS-rhei-run.3.6.2
-                let freed = refused_plans.release_freed(
-                    progress.stalled_tasks, input, live, opts, workspace_root, runtime_dir,
-                )?;
-                if !provider_wait && !freed {
-                    continue;
+                // No move, no reload; a move lets in what it released, then refills as an
+                // exit would. A deadline falling due is a move. §FS-rhei-inflight-refill.2
+                // §FS-rhei-inflight-refill.5 §FS-rhei-run.5.1
+                if inflight.moved(progress.empty_visit_holds, current_unix_secs())
+                    && inflight.release(
+                        input, live, opts, progress.stalled_tasks, progress.empty_visit_holds,
+                    )
+                {
+                    refill!(true);
                 }
-                // The ordinary refill preserves capacity, authored readiness,
-                // active workers, and effective poll/provider eligibility.
-                // §FS-rhei-run.3.3 §FS-rhei-run.5.1
-                let refill_outcome = refill_parallel_worker_pool(
-                    &mut *progress.unpromptable_tasks,
-                    &*progress.stalled_tasks,
-                    pass,
-                    task_limit,
-                    &tx,
-                    input,
-                    live,
-                    opts,
-                    workspace_root,
-                    runtime_dir,
-                    run_id,
-                    snapshot_override_selection,
-                    sink,
-                    progress.spawn_refusals,
-                    intervene,
-                    &mut free_slots,
-                    &mut next_extra_slot,
-                    &mut active_invocation_counts,
-                    &mut nonconcurrent_in_flight,
-                    &mut workers.handles,
-                    identity,
-                )?;
-                active_worker_count += refill_outcome.spawned;
-                *progress.advanced_any |= refill_outcome.advanced;
-                progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
-                refused_plans.note(&refill_outcome);
                 continue;
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
@@ -393,33 +384,7 @@ fn run_agent_worker_pool(
             }
         }
 
-        let refill_outcome = refill_parallel_worker_pool(
-            &mut *progress.unpromptable_tasks,
-            &*progress.stalled_tasks,
-            pass,
-            task_limit,
-            &tx,
-            input,
-            live,
-            opts,
-            workspace_root,
-            runtime_dir,
-            run_id,
-            snapshot_override_selection,
-            sink,
-            progress.spawn_refusals,
-            intervene,
-            &mut free_slots,
-            &mut next_extra_slot,
-            &mut active_invocation_counts,
-            &mut nonconcurrent_in_flight,
-            &mut workers.handles,
-            identity,
-        )?;
-        active_worker_count += refill_outcome.spawned;
-        *progress.advanced_any |= refill_outcome.advanced;
-        progress.stalled_tasks.extend(refill_outcome.skipped.iter().cloned());
-        refused_plans.note(&refill_outcome);
+        refill!(false);
     }
 
     // Popped one at a time, so a panic reported below leaves the rest to the drop.

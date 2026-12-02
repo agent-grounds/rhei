@@ -269,7 +269,9 @@ under `schema: 1`.
 
 `agent_output` is a firehose and is **excluded by default** from both the
 stdout stream and `runtime/events.jsonl`. `slot_assigned.log_path` names the
-per-task log, which is the complete durable transcript ([§FS-rhei-run-tui.1.2](rhei-run-tui.spec.md#12-live-agent-traffic));
+per-task log, which is the durable transcript ([§FS-rhei-run-tui.1.2](rhei-run-tui.spec.md#12-live-agent-traffic)), complete
+unless storage refused a write to it: then the log marks the gap, and one
+`message` record of level `warn` says so ([§FS-rhei-agent-log-failure.3](rhei-agent-log-failure.spec.md#3-one-warning-when-it-fails));
 a consumer that wants the traffic reads that file. `--json-agent-output` opts
 into inline delivery for callers that would rather have one stream than one
 stream plus N files.

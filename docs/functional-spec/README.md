@@ -21,6 +21,7 @@ one `FS-<slug>` ID at its H1.
 | [§FS-rhei-configuration-fallbacks](rhei-configuration-fallbacks.spec.md#fs-rhei-configuration-fallbacks-codex-configuration-fallbacks) | When a Codex worker's output reports a configuration fallback, and where Rhei shows it |
 | [§FS-rhei-agent-visit-pairing](rhei-agent-visit-pairing.spec.md#fs-rhei-agent-visit-pairing-finished-work-across-an-in-place-target-edit) | Finished agent work kept across an in-place target edit: orphaned spawn records and their pairing |
 | [§FS-rhei-agent-output-drain](rhei-agent-output-drain.spec.md#fs-rhei-agent-output-drain-agent-output-at-exit) | How much of an agent's output is read at its exit: all of it written before, a descendant's later output best-effort |
+| [§FS-rhei-agent-log-failure](rhei-agent-log-failure.spec.md#fs-rhei-agent-log-failure-an-agent-log-write-that-fails) | A write to an agent's log that fails after the spawn: the pipes stay open, one warning, a gap marker and an incomplete-log note, and the outcome judged as usual |
 | [§FS-rhei-mcp-config-file](rhei-mcp-config-file.spec.md#fs-rhei-mcp-config-file-the-mcp-config-file-an-agent-is-handed) | The MCP config file an `mcp_config_flag` agent is handed: each registry entry in the agent's schema |
 | [§FS-rhei-task-tooling](rhei-task-tooling.spec.md#fs-rhei-task-tooling-tooling-one-task-needs) | MCP servers and skills one task names for its own invocations, and a state that withholds them |
 | [§FS-rhei-programs](rhei-programs.spec.md#fs-rhei-programs-rhei-program-states-specification) | Deterministic program states |

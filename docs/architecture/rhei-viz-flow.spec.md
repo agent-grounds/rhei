@@ -191,6 +191,9 @@ GET /log?task=<id>&state=<state>&from=<byte-offset>
 `/snapshot` continues to carry the small `traffic` preview for running-now chips;
 the full ANSI scrollback comes from `/log`. In the static surface there is no
 `/log`; the terminal shows the representative transcript embedded in the model.
+The durable log holds what storage accepted: where it refused a write, the
+scrollback shows the gap marker in place of the lost lines
+([§FS-rhei-agent-log-failure.4](../functional-spec/rhei-agent-log-failure.spec.md#4-the-gap-marker)).
 
 ## 7. The mutation boundaries: intervene and the human gate
 
@@ -268,7 +271,9 @@ hidden until a profile opts in.
 appended to a durable audit trail at `runtime/interventions.log` — timestamp,
 slot, task id, current state, byte length, and the message — and is echoed into
 the task's durable agent log so it appears inline in the transcript and the live
-terminal. An intervention that cannot be delivered (unsupported agent, closed
+terminal, where storage accepts the write; an echo storage refuses is a gap in
+the log, and the audit trail and the end record still carry the delivery
+([§FS-rhei-agent-log-failure.6](../functional-spec/rhei-agent-log-failure.spec.md#6-the-outcome-is-the-subprocesss)). An intervention that cannot be delivered (unsupported agent, closed
 stdin, write failure) is logged with its failure reason and is not silently lost.
 The audit trail makes the intervene boundary observable after the fact, which
 is what a security review will check; the gate routes' moves are in the
@@ -324,12 +329,14 @@ behavior lands last.
 1. **Intervene is the one mutation boundary, and it is logged.** `/intervene`
    delivers bytes to a single agent's stdin and nothing else; no server path
    reaches plan state. Every intervention (and every delivery failure) is written
-   to `runtime/interventions.log` and mirrored into the task transcript ([§AR-rhei-viz-flow.7](rhei-viz-flow.spec.md#7-the-mutation-boundaries-intervene-and-the-human-gate)).
+   to `runtime/interventions.log` and mirrored into the task transcript ([§AR-rhei-viz-flow.7](rhei-viz-flow.spec.md#7-the-mutation-boundaries-intervene-and-the-human-gate))
+   wherever storage accepts the write ([§FS-rhei-agent-log-failure.6](../functional-spec/rhei-agent-log-failure.spec.md#6-the-outcome-is-the-subprocesss)).
 2. **Keep the model/builder split.** `rhei-viz-model` (pure) vs. `rhei-viz`
    (builder, depends on core+validator) keeps `rhei-tui` free of `rhei-core` and
    `rhei-validator` ([§AR-rhei-viz-flow.3](rhei-viz-flow.spec.md#3-crate-layering)).
 3. **The live terminal sources the full durable log**, via a dedicated `/log`
-   endpoint, not the `SLOT_TRAFFIC_LIMIT` ring ([§AR-rhei-viz-flow.6](rhei-viz-flow.spec.md#6-live-agent-terminal-full-durable-log)).
+   endpoint, not the `SLOT_TRAFFIC_LIMIT` ring ([§AR-rhei-viz-flow.6](rhei-viz-flow.spec.md#6-live-agent-terminal-full-durable-log)); where storage
+   refused a write, that log shows the gap marker ([§FS-rhei-agent-log-failure.4](../functional-spec/rhei-agent-log-failure.spec.md#4-the-gap-marker)).
 4. **The `xtask` prototype is the canonical renderer source** and is promoted into
    `rhei-viz-model`; `dashboard/html.rs` is retired, not extended ([§AR-rhei-viz-flow.1](rhei-viz-flow.spec.md#1-context-two-renderers-one-design), [§AR-rhei-viz-flow.9](rhei-viz-flow.spec.md#9-convergence-plan-ordered-low-risk)).
 

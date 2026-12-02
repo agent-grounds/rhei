@@ -229,7 +229,7 @@ has no variant for: no run emits one, and a frontend that meets one shows and
 re-emits the name it was given rather than the nearest word it knows
 ([§FS-rhei-run-json.2.2](rhei-run-json.spec.md#22-schema-version)).
 
-`AgentOutput` is emitted for live agent subprocess traffic after the slot is assigned and before it is released. The event is line-oriented and identifies stdout vs stderr with `AgentStream`. Lines are ordered per stream; interleaving between stdout and stderr is best-effort because the two streams are read concurrently. The per-task log file remains the complete durable transcript; built-in structured result envelopes are decoded to their human-readable result text on both surfaces. [§FS-rhei-cost-accounting.4](rhei-cost-accounting.spec.md#4-extraction-flow)
+`AgentOutput` is emitted for live agent subprocess traffic after the slot is assigned and before it is released. The event is line-oriented and identifies stdout vs stderr with `AgentStream`. Lines are ordered per stream; interleaving between stdout and stderr is best-effort because the two streams are read concurrently. The per-task log file remains the durable transcript, complete unless storage refused a write to it, which the log marks ([§FS-rhei-agent-log-failure.4](rhei-agent-log-failure.spec.md#4-the-gap-marker)); built-in structured result envelopes are decoded to their human-readable result text on both surfaces. [§FS-rhei-cost-accounting.4](rhei-cost-accounting.spec.md#4-extraction-flow)
 
 `UsageReported` is emitted once for each turn a streaming extractor measures,
 and once more after the `runtime/accounting/invocations/` record is durably
@@ -292,7 +292,7 @@ How each agent's prompt reaches it is stated once, with its profile, in
 [§FS-rhei-agents.2](rhei-agents.spec.md#2-known-agent-profiles).
 Agent-specific behavior belongs only to command construction and prompt delivery. Traffic interception is transport-agnostic once the child process has been spawned.
 
-The TUI keeps a bounded recent traffic buffer per active slot and may drop display events if the render channel is full. Dropped display events do not affect `runtime/logs/*`: the log writer remains the durable sink and receives every captured line unless the filesystem write itself fails. Long or control-sequence-heavy lines may be sanitized and truncated for rendering. The log preserves every captured line, decoding a built-in structured result envelope to its human-readable result text before writing it.
+The TUI keeps a bounded recent traffic buffer per active slot and may drop display events if the render channel is full. Dropped display events do not affect `runtime/logs/*`: the log writer remains the durable sink and receives every captured line unless the filesystem write itself fails. A write that fails costs the log alone: the line is still emitted as `AgentOutput`, and the log marks the gap ([§FS-rhei-agent-log-failure.2](rhei-agent-log-failure.spec.md#2-the-agent-keeps-its-pipes)). Long or control-sequence-heavy lines may be sanitized and truncated for rendering. The log preserves every captured line it could write, decoding a built-in structured result envelope to its human-readable result text before writing it.
 
 ### 1.3. Sink Implementations
 

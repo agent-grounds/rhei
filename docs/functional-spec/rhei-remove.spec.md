@@ -296,8 +296,14 @@ transition-ledger row and fires no callback.
 
 `--dry-run` runs every check in [§FS-rhei-remove.2](rhei-remove.spec.md#2-untouched) and [§FS-rhei-remove.3](rhei-remove.spec.md#3-refusals) and prints the qualified ticket, the
 retirement it would record and every path it would delete, then exits without
-taking a removal record or changing a byte. A dry run that would be refused is
-refused the same way.
+taking a removal record or changing a byte. Before printing that success
+preview, it probes the run lock at every execution root of the loaded project.
+A held lock, a lock whose ownership cannot be verified, or a probe error is
+refused under [§FS-rhei-remove.3.3](rhei-remove.spec.md#33-a-live-run-held-locks-and-guards), with the same diagnostic as a real removal.
+
+Each lock the probe can take is released immediately. A dry run retains no
+lock, writes no pending-removal marker, and leaves every project byte
+unchanged. Every other dry-run refusal is likewise refused the same way.
 
 ## 8. Output
 

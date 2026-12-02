@@ -11,7 +11,7 @@ use super::*;
 
 /// Everything under `dir` that a removal must leave byte-identical when it
 /// refuses: every file's path and contents, `.home` excluded.
-fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+pub(super) fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
         let mut entries: Vec<_> = fs::read_dir(dir).expect("readable dir").flatten().collect();
         entries.sort_by_key(|entry| entry.path());

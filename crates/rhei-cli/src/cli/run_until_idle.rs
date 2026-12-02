@@ -74,6 +74,10 @@ struct IdleBlockerScan<'a> {
     /// Tickets on the current walk, so a prior cycle contributes nothing
     /// rather than recursing forever.
     stack: HashSet<TaskId>,
+    /// Every ticket whose *own* gate, poll or provider hold answered a walk:
+    /// the sources a dependent inherits, which the run's wait rows name.
+    /// §FS-rhei-run-headless.2.2
+    sources: HashMap<TaskId, rhei_tui::IdleBlocker>,
 }
 
 impl<'a> IdleBlockerScan<'a> {
@@ -91,7 +95,14 @@ impl<'a> IdleBlockerScan<'a> {
                 (&task.id, normalized_state_name(task.state.as_str(), machines.for_task(&task.id)))
             })
             .collect();
-        Self { rhei, tasks, index, state_map, machines, spawns, stack: HashSet::new() }
+        let (stack, sources) = (HashSet::new(), HashMap::new());
+        Self { rhei, tasks, index, state_map, machines, spawns, stack, sources }
+    }
+
+    /// Record `task` as the direct source of the wait it answers with.
+    fn source(&mut self, task: &rhei_core::ast::Task, blocker: rhei_tui::IdleBlocker) -> Option<rhei_tui::IdleBlocker> {
+        self.sources.insert(task.id.clone(), blocker);
+        Some(blocker)
     }
 
     fn classify(&mut self, task: &'a rhei_core::ast::Task) -> Option<rhei_tui::IdleBlocker> {
@@ -123,7 +134,7 @@ impl<'a> IdleBlockerScan<'a> {
                 || recorded_supervision_phase(self.rhei.metadata.as_ref(), &task.id)
                     == Some(SupervisionPhase::Held))
         {
-            return Some(rhei_tui::IdleBlocker::Gate);
+            return self.source(task, rhei_tui::IdleBlocker::Gate);
         }
         if task_is_supervising(task, machine) && task.assignee.is_some() {
             return None;
@@ -139,7 +150,7 @@ impl<'a> IdleBlockerScan<'a> {
                 .fold(None, |seen, child| merge_blockers(seen, self.classify(child)));
         }
         if own_gate_pending {
-            return Some(rhei_tui::IdleBlocker::Gate);
+            return self.source(task, rhei_tui::IdleBlocker::Gate);
         }
         // Behind the gate, ahead of the prior: a claim names no idle-compatible
         // wait, and the clock under it would read `waiting on poll; next
@@ -163,7 +174,7 @@ impl<'a> IdleBlockerScan<'a> {
         if let Some(limit) = provider_wait_holding_ticket(self.rhei, self.machines, task, self.spawns)
         {
             // The record's own kind names the wait. §FS-rhei-run-json.2.1
-            return Some(match limit.kind {
+            return self.source(task, match limit.kind {
                 ProviderWaitKind::Limit => rhei_tui::IdleBlocker::ProviderLimit,
                 ProviderWaitKind::Unavailable => rhei_tui::IdleBlocker::ProviderUnavailable,
             });
@@ -171,7 +182,7 @@ impl<'a> IdleBlockerScan<'a> {
         // §FS-rhei-run.5.1: a poll whose bound is spent waits for nothing.
         let since = self.spawns.pending_since();
         if self.spawns.pending_poll_deadline(self.rhei, machine, task, &state, since).is_some() {
-            return Some(rhei_tui::IdleBlocker::Poll);
+            return self.source(task, rhei_tui::IdleBlocker::Poll);
         }
         None
     }

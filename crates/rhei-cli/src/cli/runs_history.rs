@@ -116,6 +116,8 @@ pub(crate) fn runs_history_command(json: bool, query: &RunHistoryQuery) -> Miett
         println!("{} live run{}:", live.len(), if live.len() == 1 { "" } else { "s" });
         for run in &live {
             print_run_history_entry(run);
+            // A live row says what it waits on, as `rhei runs` does. §FS-rhei-run-headless.6.3
+            print_run_activity(run);
         }
     }
     println!();

@@ -161,6 +161,8 @@ fn run_callback_mode(
             find_runnable_tasks_with_options(&loaded.rhei, &machines.set, &spawns, &HashSet::new()),
             &rhei_scope,
         );
+        // Published before the run dispatches, sleeps or parks on a gate. §FS-rhei-run.5.1
+        publish_run_activity(&sink, &loaded.rhei, &machines.set, &rhei_scope, &spawns, !ready.is_empty());
         if ready.is_empty() {
             if !opts.dry_run() {
                 // Callback-only interactive TUI runs use the same human-gate

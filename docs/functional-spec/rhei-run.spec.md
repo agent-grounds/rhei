@@ -263,6 +263,9 @@ action and have that work considered by the enclosing run, while a future
 publication alone cannot keep a run alive indefinitely. Admission and failure
 messages use the existing run-message and event-journal channel on text, TUI,
 headless, and JSONL surfaces; no new output record family is introduced.
+A slice of the worker pool's in-flight wait whose change probe saw a move is
+one more checkpoint moment; the probe is not a scheduling reload, and a slice
+whose reload fails starts nothing and stops nothing ([§FS-rhei-inflight-refill](rhei-inflight-refill.spec.md#fs-rhei-inflight-refill-refilling-a-free-slot-while-workers-run)).
 
 1. Load the state machine and plan. Validate. Errors stop the run; the
    initial report's validation **warnings** ([§FS-rhei-validate.4](rhei-validate.spec.md#4-behavior)) are emitted once,
@@ -1124,14 +1127,17 @@ held**. Three things that look like progress are not, for this ticket:
    beside a pending deadline is no reason to halt, so the run waits the
    deadline out and halts only once nothing else is left.
 
+Nor is a slice of the worker pool's in-flight wait, except for the ledger line
+it observes ([§FS-rhei-inflight-refill.5](rhei-inflight-refill.spec.md#5-what-a-slice-releases)).
+
 So a run whose held supervisor's subtree cannot move spawns the empty visit
 once and halts when nothing else is left, and a run with other work beside it
 spawns the visit again at most once for each advance made after the hold — and
 advances that land between two releases buy one re-spawn between them, not one
 each. The worker pool ([§FS-rhei-run.5](rhei-run.spec.md#5-parallel-execution)) keeps the same rule as the sequential loop. Every
 other stall — a missing output, a spent attempt budget, a refused admission
-([§FS-rhei-run.3.4](rhei-run.spec.md#34-bound-admission)) — keeps the release of the two paragraphs above unchanged, except that a
-deadline sleep does not release a spent bound or a refused log name ([§FS-rhei-run.3.6.1](rhei-run.spec.md#361-a-spent-bound-during-a-deadline-sleep)),
+([§FS-rhei-run.3.4](rhei-run.spec.md#34-bound-admission)) — keeps the release of the two paragraphs above unchanged, except that neither a
+deadline sleep nor an in-flight slice releases a spent bound or a refused log name ([§FS-rhei-run.3.6.1](rhei-run.spec.md#361-a-spent-bound-during-a-deadline-sleep)),
 and a refused log name that a fresh read finds free while the worker pool waits
 on its workers is released then, without waiting for one of them to end
 ([§FS-rhei-run.3.6.2](rhei-run.spec.md#362-a-refused-log-name-during-a-worker-wait)).
@@ -1157,7 +1163,8 @@ refusal is printed once, until a fresh read finds the name free, an advance,
 or the end of the wait releases it. The worker pool
 ([§FS-rhei-run.5](rhei-run.spec.md#5-parallel-execution)) keeps the same rule as the sequential loop, and neither the
 run's exit code nor its halt report (step 9) changes: a run that ends with the
-ticket still spent names it as it does today.
+ticket still spent names it as it does today. The worker pool's in-flight
+wait has the same three releases ([§FS-rhei-inflight-refill.5](rhei-inflight-refill.spec.md#5-what-a-slice-releases)).
 
 #### 3.6.2. A Refused Log Name During a Worker Wait
 
@@ -1165,10 +1172,11 @@ A ticket whose spawn was refused because its log name is taken by a file no
 spawn record accounts for ([§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming)) is stalled like any other, and the
 refusal's help tells the operator to move that file away. The worker pool
 ([§FS-rhei-run.5](rhei-run.spec.md#5-parallel-execution)) acts on that move while it waits: as long as workers are in
-flight and a ticket is held for a refused log name, the pool does not block until
-a worker ends, but reads every such name afresh once a second — the cadence of
-the provider wait of [§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking) — and a read that finds the name free
-releases that ticket from its stall at once. The pool then refills a free slot
+flight and a slot is free, the pool does not block until a worker ends but
+waits in the 1 s slices of [§FS-rhei-inflight-refill.1](rhei-inflight-refill.spec.md#1-the-slice), whose change probe watches the
+log directory of every ticket held for a refused log name
+([§FS-rhei-inflight-refill.2](rhei-inflight-refill.spec.md#2-the-change-probe)), and a fresh read that finds the name free releases
+that ticket from its stall at once ([§FS-rhei-inflight-refill.5.2](rhei-inflight-refill.spec.md#52-a-spent-or-refused-ticket)). The pool then refills a free slot
 with it through the admission checkpoint of [§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop), as it refills one
 after a worker exits, and the visit runs beside the workers still in flight
 rather than after them.
@@ -1182,8 +1190,8 @@ log takes the name that was freed. Should the name be taken again before the
 spawn, the refusal is printed once more and the ticket stalls again, as any
 refusal does.
 
-Only a refused log name is released this way: a missing output, a spent
-attempt budget, a refused admission ([§FS-rhei-run.3.4](rhei-run.spec.md#34-bound-admission)) or a held empty visit
+Beside a refused log name, a slice releases only what
+[§FS-rhei-inflight-refill.5](rhei-inflight-refill.spec.md#5-what-a-slice-releases) names; a missing output or a refused admission ([§FS-rhei-run.3.4](rhei-run.spec.md#34-bound-admission))
 keeps the release of [§FS-rhei-run.3.6](rhei-run.spec.md#36-stall-release) unchanged, so it still waits for a worker
 to end. The sequential loop has no worker in flight while it holds a stall, so
 it has no wait to re-read during, and it keeps the releases it has. Neither the
@@ -1362,7 +1370,8 @@ behind it, so its own post-exit reload restores its region ([§FS-rhei-run.3.7.3
 it ([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)). Then the run reloads and processes the held completions in the
 order the workers exited, against the restored plan. A culprit that has gone to
 a gate or parked holds no process and so is never waited on: a break in its
-region is the third case of [§FS-rhei-run.3.7.2](rhei-run.spec.md#372-which-case-a-failed-reload-is).
+region is the third case of [§FS-rhei-run.3.7.2](rhei-run.spec.md#372-which-case-a-failed-reload-is). A slice of the
+worker pool's in-flight wait does not wait ([§FS-rhei-inflight-refill.4](rhei-inflight-refill.spec.md#4-a-failed-slice-reload)).
 
 #### 3.7.6. Stopping, Attributed
 
@@ -1581,9 +1590,9 @@ invocation its state resolves to; `N` counts tasks, not subprocesses
   selected during that refill is resolved from its reloaded task metadata with
   the normal execution precedence, including the full task `**Target:**`
   override defined by [§FS-rhei-plan-language.3.11](rhei-plan-language.spec.md#311-task-execution-overrides).
-- Re-reads, while workers are in flight, every log name a spawn was refused
-  over, and refills a free slot with the refused ticket once its name is free,
-  without waiting for a worker to exit ([§FS-rhei-run.3.6.2](rhei-run.spec.md#362-a-refused-log-name-during-a-worker-wait)).
+- Refills a free slot while other workers still run, without waiting for an
+  exit, once work becomes ready by other means ([§FS-rhei-inflight-refill](rhei-inflight-refill.spec.md#fs-rhei-inflight-refill-refilling-a-free-slot-while-workers-run)), a refused
+  log name found free included ([§FS-rhei-run.3.6.2](rhei-run.spec.md#362-a-refused-log-name-during-a-worker-wait)).
 
 Tasks whose transitions would race on the same task node are never scheduled in
 parallel: scheduling is driven by the ready set, which excludes tasks already in
@@ -1603,7 +1612,8 @@ States that declare a [`poll:`](rhei-states.spec.md#2-polling-states) block are 
 - Releases the `--parallel` slot so other ready tasks may run.
 - Does not hold a timer thread; the next pass re-scans and picks the task up again only once `pollNextAttemptAt` is in the past.
 
-If, at the end of a pass, every remaining non-terminal task is either in a gating state, blocked behind a gating dependency, or blocked by a pending `pollNextAttemptAt`, `rhei run` sleeps until the earliest `pollNextAttemptAt` among the poll tasks that deadline alone holds ([§FS-rhei-run.5.1.1](rhei-run.spec.md#511-a-blocker-no-clock-releases)), in every mode the run executes in (bounded below by 1 s to avoid busy-looping) and then begins a new pass. If no poll deadline is pending and only gating remains, the run exits as it does today. A poll whose reverted attempts have spent `poll.max_attempts` is not blocked by its `pollNextAttemptAt`, because no attempt follows it ([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)).
+If, at the end of a pass, every remaining non-terminal task is either in a gating state, blocked behind a gating dependency, or blocked by a pending `pollNextAttemptAt`, `rhei run` sleeps until the earliest `pollNextAttemptAt` among the poll tasks that deadline alone holds ([§FS-rhei-run.5.1.1](rhei-run.spec.md#511-a-blocker-no-clock-releases)), in every mode the run executes in (bounded below by 1 s to avoid busy-looping) and then begins a new pass. If no poll deadline is pending and only gating remains, the run exits as it does today. A poll whose reverted attempts have spent `poll.max_attempts` is not blocked by its `pollNextAttemptAt`, because no attempt follows it ([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)). A deadline falling due while workers run starts
+within a slice of it, not at the next exit ([§FS-rhei-inflight-refill.3](rhei-inflight-refill.spec.md#3-the-refill)).
 
 Provider-limit waits join this same deadline scan. For one task, eligibility is
 the later of its applicable poll deadline and provider-limit deadline. A task's

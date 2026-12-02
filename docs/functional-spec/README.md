@@ -32,6 +32,7 @@ one `FS-<slug>` ID at its H1.
 | [§FS-rhei-render](rhei-render.spec.md#fs-rhei-render-rhei-render) | `rhei render` command behavior |
 | [§FS-rhei-states-cmd](rhei-states-cmd.spec.md#fs-rhei-states-cmd-rhei-states) | `rhei states` command behavior |
 | [§FS-rhei-run](rhei-run.spec.md#fs-rhei-run-rhei-run) | `rhei run` command behavior |
+| [§FS-rhei-inflight-refill](rhei-inflight-refill.spec.md#fs-rhei-inflight-refill-refilling-a-free-slot-while-workers-run) | How a free `--parallel` slot takes work made ready while other workers run |
 | [§FS-rhei-run-report](rhei-run-report.spec.md#fs-rhei-run-report-per-run-report) | Durable per-run Markdown report and dashboard affordance |
 | [§FS-rhei-session-reports](rhei-session-reports.spec.md#fs-rhei-session-reports-per-session-reports) | Readable Markdown report rendered from each agent session log |
 | [§FS-rhei-metrics](rhei-metrics.spec.md#fs-rhei-metrics-declared-metrics) | Declared metrics: iteration-bound measurement records and their presentation |

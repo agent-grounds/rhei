@@ -386,8 +386,10 @@ behalf: submitting it blank sends no message, and the server refuses a terminal
 release that has neither a message nor a result already on disk, with the
 rejection reason naming `rhei transition <id> --from <state> --to <state>
 --result "<why>"`. A blank or whitespace-only field is the same as no field at
-all. The rejection is rendered in the block, and the run is unaffected either
-way: it picks up an applied transition on its next pass.
+all. The rejection is rendered in the block, and the run is otherwise
+unaffected either way. An applied release is picked up at once: a free slot
+takes the released ticket within about a second, even while other workers are
+still running ([§FS-rhei-inflight-refill](rhei-inflight-refill.spec.md#fs-rhei-inflight-refill-refilling-a-free-slot-while-workers-run)).
 
 That field is the brief's synthesized `reason`, held to the release's rule and
 not to the question's required mark, which is why the block shows no such

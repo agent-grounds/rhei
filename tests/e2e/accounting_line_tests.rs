@@ -294,8 +294,6 @@ const FIRST_TURN_JOURNAL_COST: &str = "9.625000";
 // §FS-rhei-run-tui.1.7 §FS-rhei-cost-accounting.7.1
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #776: the journal writes a usage line for each streamed report; \
-            implement removes this"]
 fn the_journal_writes_one_usage_line_carrying_the_invocations_final_cost() {
     let (dir, plan, machine, prices) = two_turn_workspace("accounting-line-journal");
     let prices_arg = prices.to_string_lossy().into_owned();

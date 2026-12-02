@@ -59,14 +59,13 @@ impl InvocationOutcome for AgentSpawnOutcome {
     }
 }
 
-fn with_agent_log<T>(
-    log_file: &Arc<Mutex<fs::File>>,
-    write: impl FnOnce(&mut fs::File) -> std::io::Result<T>,
-) -> std::io::Result<T> {
-    let mut guard = log_file
-        .lock()
-        .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "agent log lock poisoned"))?;
-    write(&mut guard)
+/// Writes to the log before its subprocess starts, where a failure still fails
+/// the spawn rather than costing the log alone. §FS-rhei-agent-log-failure.7
+fn write_unstarted_log(
+    file: &mut fs::File,
+    write: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    write(file)
 }
 
 fn agent_stream_label(stream: rhei_tui::AgentStream) -> &'static str {
@@ -124,9 +123,8 @@ fn spawn_and_wait_agent(
     // Never truncated: the plan refused a taken name, and this is the race-free
     // half of that refusal. §FS-rhei-agents.8.1
     let mut unstarted = UnstartedLog::new(log_path);
-    let log_file = Arc::new(Mutex::new(
-        create_log_exclusively(log_path, task_id, plan.reset.as_ref(), agent_log_help())?,
-    ));
+    let mut log_file =
+        create_log_exclusively(log_path, task_id, plan.reset.as_ref(), agent_log_help())?;
     unstarted.created();
     // §FS-rhei-session-reports.1: a report at this fresh stem is an orphan.
     if let Some(line) = rename_orphan_session_report(log_path) {
@@ -138,7 +136,7 @@ fn spawn_and_wait_agent(
     // Write log header. The `v1` suffix is the structural-format version:
     // any future change to the header/footer layout must bump it.
     let started_wall = std::time::SystemTime::now();
-    with_agent_log(&log_file, |f| {
+    write_unstarted_log(&mut log_file, |f| {
         writeln!(f, "=== rhei agent log v1 ===")?;
         writeln!(f, "agent: {}", resolved.agent.id())?;
         // §FS-rhei-agents.8.2: written only when it differs, so its absence
@@ -187,9 +185,12 @@ fn spawn_and_wait_agent(
     // Emit spawn-time warnings for tooling the agent profile cannot wire.
     // §FS-rhei-agents.1.1.5 §FS-rhei-agents.6: Spawn-time tooling warnings.
     for warning in collect_unsupported_tooling_warnings(resolved, tooling) {
-        let _ = with_agent_log(&log_file, |f| writeln!(f, "{warning}"));
+        let _ = writeln!(log_file, "{warning}");
         diag_warn!("{warning}");
     }
+    // From here every write is the invocation's one writer's, and a refused
+    // one costs the log alone. §FS-rhei-agents.8.5 §FS-rhei-agent-log-failure.1
+    let log = Arc::new(AgentLog::new(log_file, log_path, task_id));
 
     // §FS-rhei-cost-accounting.4: Usage capture is declared before the agent starts.
     let usage_capture_path =
@@ -305,7 +306,7 @@ fn spawn_and_wait_agent(
         spawn_agent_output_reader(
             stdout,
             rhei_tui::AgentStream::Stdout,
-            log_file.clone(),
+            log.clone(),
             sink.clone(),
             slot,
             task_id.to_string(),
@@ -317,7 +318,7 @@ fn spawn_and_wait_agent(
         spawn_agent_output_reader(
             stderr,
             rhei_tui::AgentStream::Stderr,
-            log_file.clone(),
+            log.clone(),
             sink.clone(),
             slot,
             task_id.to_string(),
@@ -350,7 +351,7 @@ fn spawn_and_wait_agent(
                         task_id,
                         slot,
                         state_name,
-                        log_file.clone(),
+                        log.clone(),
                         stdin,
                         stdin_format,
                     );
@@ -368,7 +369,7 @@ fn spawn_and_wait_agent(
                         task_id,
                         slot,
                         state_name,
-                        log_file.clone(),
+                        log.clone(),
                         stdin,
                         stdin_format,
                     );
@@ -381,7 +382,7 @@ fn spawn_and_wait_agent(
         if let Some(stdin) = child.stdin.take() {
             // Close unused intervention stdin when the live surface is absent. §FS-rhei-agents.1.1.2
             if let Some(registry) = intervene {
-                registry.register(task_id, slot, state_name, log_file.clone(), stdin, stdin_format);
+                registry.register(task_id, slot, state_name, log.clone(), stdin, stdin_format);
                 registered_intervene = true;
             } else {
                 drop(stdin);
@@ -423,13 +424,6 @@ fn spawn_and_wait_agent(
         drain_agent_output_reader(reader, rhei_tui::AgentStream::Stderr)?;
     }
 
-    // Write log footer. The `ended:` ISO timestamp and human-readable
-    // `duration:` mirror the header. When the engine
-    // killed the agent for exceeding its timeout, we emit the spec-required
-    // `agent timed out after {duration}` line so operators see the cause
-    // without inferring it from the exit code alone.
-
-    // §FS-rhei-agents.8: Agent log footer, timeout and interruption causes.
     let elapsed = start.elapsed();
     let duration = format_duration_human(elapsed.as_secs());
     let ended_wall = std::time::SystemTime::now();
@@ -456,53 +450,57 @@ fn spawn_and_wait_agent(
         .unwrap_or_default();
     let timeout_message =
         if timed_out { resolved.timeout_secs.map(format_duration_human) } else { None };
-    // The spawn ran. Say so where the next pass, the next run, and the engine's
-    // own account of this state will all read it. §FS-rhei-agents.8.4
     let ending = spawn_ending(provider_limit.is_some(), timed_out, interrupted);
-    plan.record_spawn(SpawnEnding {
-        task_id,
-        state_name,
-        kind: "agent",
-        worker: resolved.agent.id(),
-        started: &format_iso8601_utc(started_wall),
-        ended: &format_iso8601_utc(ended_wall),
-        duration: &duration,
-        code: status.code(),
-        ending,
-    });
-    with_agent_log(&log_file, |f| {
-        if let Some(limit) = &provider_limit {
-            writeln!(f, "\nagent provider-limited until {}", limit.next_attempt_at)?;
-        } else if let Some(duration) = &timeout_message {
-            writeln!(f, "\nagent timed out after {duration}")?;
-        } else if interrupted {
-            // The run was shutting down, not the agent failing. §FS-rhei-run.3.2
-            writeln!(f, "\nagent interrupted by run shutdown after {duration}")?;
-        }
-        writeln!(f, "\n=== exit ===")?;
-        writeln!(f, "code: {}", status.code().unwrap_or(-1))?;
-        writeln!(f, "duration: {duration}")?;
-        writeln!(f, "ended: {}", format_iso8601_utc(ended_wall))?;
-        if timed_out {
-            writeln!(f, "timed_out: true")?;
-        }
-        if interrupted {
-            writeln!(f, "interrupted: true")?;
-        }
-        if provider_limit.is_some() {
-            writeln!(f, "provider_limited: true")?;
-        }
-        writeln!(f, "===")?;
-        f.flush()
-    })
-    .map_err(|e| miette!(
-        help = agent_log_help(),
-        "failed to append to log file '{}': {e}", log_path.display()
-    ))?;
-    // The footer is the log's last byte now. §FS-rhei-evidence.4
-    if let Some(evidence) = evidence {
-        evidence.finish(status.code(), ending, Some(log_path), Some(interventions));
+
+    // Write log footer. The `ended:` ISO timestamp and human-readable
+    // `duration:` mirror the header. When the engine
+    // killed the agent for exceeding its timeout, we emit the spec-required
+    // `agent timed out after {duration}` line so operators see the cause
+    // without inferring it from the exit code alone.
+
+    // §FS-rhei-agents.8: Agent log footer, timeout and interruption causes.
+    let mut footer = String::new();
+    if let Some(limit) = &provider_limit {
+        footer += &format!("\nagent provider-limited until {}\n", limit.next_attempt_at);
+    } else if let Some(duration) = &timeout_message {
+        footer += &format!("\nagent timed out after {duration}\n");
+    } else if interrupted {
+        // The run was shutting down, not the agent failing. §FS-rhei-run.3.2
+        footer += &format!("\nagent interrupted by run shutdown after {duration}\n");
     }
+    footer += &format!(
+        "\n=== exit ===\ncode: {}\nduration: {duration}\nended: {}\n",
+        status.code().unwrap_or(-1),
+        format_iso8601_utc(ended_wall)
+    );
+    if timed_out {
+        footer += "timed_out: true\n";
+    }
+    if interrupted {
+        footer += "interrupted: true\n";
+    }
+    if provider_limit.is_some() {
+        footer += "provider_limited: true\n";
+    }
+    footer += "===\n";
+    close_agent_invocation(
+        &log,
+        plan,
+        SpawnEnding {
+            task_id,
+            state_name,
+            kind: "agent",
+            worker: resolved.agent.id(),
+            started: &format_iso8601_utc(started_wall),
+            ended: &format_iso8601_utc(ended_wall),
+            duration: &duration,
+            code: status.code(),
+            ending,
+        },
+        &footer,
+        evidence,
+        interventions,
+    );
 
     let cli_session = cli_session_capture
         .and_then(|capture| capture.lock().ok().and_then(|observed| observed.clone()));

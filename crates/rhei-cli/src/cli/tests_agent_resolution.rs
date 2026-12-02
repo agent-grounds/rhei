@@ -607,7 +607,8 @@
     fn output_reader_logs_and_emits_complete_and_partial_lines() {
         let dir = tempfile::tempdir().expect("tmpdir");
         let log_path = dir.path().join("agent.log");
-        let log_file = Arc::new(Mutex::new(fs::File::create(&log_path).expect("log file")));
+        let log_file =
+            Arc::new(AgentLog::new(fs::File::create(&log_path).expect("log file"), &log_path, "task-live"));
         let recorder = Arc::new(RecordingSink::default());
         let sink: Arc<dyn rhei_tui::EventSink> = recorder.clone();
 
@@ -651,7 +652,8 @@
         let dir = tempfile::tempdir().expect("tmpdir");
         let log_path = dir.path().join("agent.log");
         let capture_path = dir.path().join("usage.jsonl");
-        let log_file = Arc::new(Mutex::new(fs::File::create(&log_path).expect("log file")));
+        let log_file =
+            Arc::new(AgentLog::new(fs::File::create(&log_path).expect("log file"), &log_path, "task-live"));
         let recorder = Arc::new(RecordingSink::default());
         let sink: Arc<dyn rhei_tui::EventSink> = recorder.clone();
         let capture = AgentUsageCapture {

@@ -10,6 +10,8 @@
 // through output written before the exit, and recognition read a prefix of it.
 
 // §FS-rhei-agent-output-drain
+// A log write storage refuses ends no reader: the writer loses it to the log
+// alone, and the reader goes on draining the pipe. §FS-rhei-agent-log-failure.2
 
 /// How long each captured stream may keep draining once everything it held at
 /// the direct agent's exit is captured, before its reader is detached
@@ -195,15 +197,27 @@ impl Drop for CapturedWhenDropped {
     }
 }
 
+/// A read from the agent's pipe that failed: the one error a reader ends on. A
+/// refused log write is the writer's and never reaches here, so neither can be
+/// taken for the other. §FS-rhei-agent-log-failure.7
+#[derive(Debug)]
+struct AgentPipeReadError(std::io::Error);
+
+impl From<std::io::Error> for AgentPipeReadError {
+    fn from(err: std::io::Error) -> Self {
+        Self(err)
+    }
+}
+
 /// A stream's reader thread and the drain it shares with the spawn.
 struct AgentOutputReader {
-    handle: std::thread::JoinHandle<std::io::Result<()>>,
+    handle: std::thread::JoinHandle<Result<(), AgentPipeReadError>>,
     drain: Arc<AgentOutputDrain>,
 }
 
 impl AgentOutputReader {
     /// Waits for the thread to end, as [`std::thread::JoinHandle::join`].
-    fn join(self) -> std::thread::Result<std::io::Result<()>> {
+    fn join(self) -> std::thread::Result<Result<(), AgentPipeReadError>> {
         self.handle.join()
     }
 }
@@ -211,7 +225,7 @@ impl AgentOutputReader {
 /// Everything one stream's lines go to, and the work done on each of them.
 struct AgentOutputLines {
     stream: rhei_tui::AgentStream,
-    log_file: Arc<Mutex<fs::File>>,
+    log: Arc<AgentLog>,
     sink: Arc<dyn rhei_tui::EventSink>,
     slot: rhei_tui::Slot,
     task_id: String,
@@ -223,7 +237,10 @@ impl AgentOutputLines {
     /// One logical line, `buf` with its newline if it had one. Capture the raw
     /// line with its stream so provider recognition can interpret stdout
     /// independently of usage parsing and display. §FS-rhei-agents.2.3
-    fn take(&self, buf: &[u8]) -> std::io::Result<()> {
+    /// The log write cannot fail it: whatever storage does, the line still
+    /// reaches recognition, the usage capture and the live events.
+    /// §FS-rhei-agent-log-failure.2
+    fn take(&self, buf: &[u8]) {
         let stream = self.stream;
         let usage_capture = self.usage_capture.as_ref();
         let raw_line = output_line(buf);
@@ -234,19 +251,17 @@ impl AgentOutputLines {
         let is_claude_result = stream == rhei_tui::AgentStream::Stdout
             && usage_capture.is_some_and(|capture| capture.extractor == AgentUsageExtractor::Claude)
             && matches!(parse_claude_result_line(&raw_line), ClaudeResultLine::Result(_));
-        with_agent_log(&self.log_file, |f| {
-            if is_claude_result {
-                if let Some(line) = display_line.as_deref() {
-                    f.write_all(line.as_bytes())?;
-                    if buf.ends_with(b"\n") && !line.ends_with('\n') {
-                        f.write_all(b"\n")?;
-                    }
+        if is_claude_result {
+            if let Some(line) = display_line.as_deref() {
+                let mut logged = line.as_bytes().to_vec();
+                if buf.ends_with(b"\n") && !line.ends_with('\n') {
+                    logged.push(b'\n');
                 }
-            } else {
-                f.write_all(buf)?;
+                self.log.write(&logged);
             }
-            f.flush()
-        })?;
+        } else {
+            self.log.write(buf);
+        }
 
         capture_agent_output_usage(usage_capture, stream, &raw_line, &self.sink);
         if let Some(line) = display_line {
@@ -260,29 +275,26 @@ impl AgentOutputLines {
                 });
             }
         }
-        Ok(())
     }
 
     /// Takes every complete line at the front of `pending` and leaves the rest.
-    fn take_complete(&self, pending: &mut Vec<u8>) -> std::io::Result<()> {
+    fn take_complete(&self, pending: &mut Vec<u8>) {
         let mut start = 0;
         while let Some(offset) = pending[start..].iter().position(|&byte| byte == b'\n') {
             let end = start + offset + 1;
-            self.take(&pending[start..end])?;
+            self.take(&pending[start..end]);
             start = end;
         }
         pending.drain(..start);
-        Ok(())
     }
 
     /// Takes what is left of `pending` as a line of its own: an unterminated
     /// last line (§FS-rhei-agent-output-drain.1).
-    fn take_rest(&self, pending: &mut Vec<u8>) -> std::io::Result<()> {
+    fn take_rest(&self, pending: &mut Vec<u8>) {
         if !pending.is_empty() {
-            self.take(pending)?;
+            self.take(pending);
             pending.clear();
         }
-        Ok(())
     }
 }
 
@@ -303,12 +315,13 @@ enum AgentOutputCapture {
 /// reader itself counts what its pipe holds, reads exactly that, takes every
 /// line of it with any unterminated tail, and only then marks the drain
 /// captured (§FS-rhei-agent-output-drain.1). Counting on this thread, between
-/// its own reads, is what keeps a read in flight out of the count.
+/// its own reads, is what keeps a read in flight out of the count. Only the
+/// pipe can end it early (§FS-rhei-agent-log-failure.7); the log cannot.
 fn read_agent_output<R: AgentOutputSource>(
     mut source: R,
     lines: &AgentOutputLines,
     drain: &AgentOutputDrain,
-) -> std::io::Result<()> {
+) -> Result<(), AgentPipeReadError> {
     let mut chunk = vec![0; AGENT_OUTPUT_CHUNK];
     let mut pending = Vec::new();
     let mut capture = AgentOutputCapture::Live;
@@ -329,7 +342,7 @@ fn read_agent_output<R: AgentOutputSource>(
                 chunk.len()
             }
             AgentOutputCapture::Owed(0) => {
-                lines.take_rest(&mut pending)?;
+                lines.take_rest(&mut pending);
                 drain.mark_captured();
                 capture = AgentOutputCapture::Trailing;
                 continue;
@@ -344,15 +357,16 @@ fn read_agent_output<R: AgentOutputSource>(
             Ok(0) => break,
             Ok(read) => read,
             Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(err) => return Err(err),
+            Err(err) => return Err(err.into()),
         };
         if let AgentOutputCapture::Owed(owed) = &mut capture {
             *owed -= read as u64;
         }
         pending.extend_from_slice(&chunk[..read]);
-        lines.take_complete(&mut pending)?;
+        lines.take_complete(&mut pending);
     }
-    lines.take_rest(&mut pending)
+    lines.take_rest(&mut pending);
+    Ok(())
 }
 
 /// Keep the thread's independently owned inputs explicit, as in `spawn_and_wait_agent`.
@@ -360,7 +374,7 @@ fn read_agent_output<R: AgentOutputSource>(
 fn spawn_agent_output_reader<R>(
     source: R,
     stream: rhei_tui::AgentStream,
-    log_file: Arc<Mutex<fs::File>>,
+    log: Arc<AgentLog>,
     sink: Arc<dyn rhei_tui::EventSink>,
     slot: rhei_tui::Slot,
     task_id: String,
@@ -371,7 +385,7 @@ where
     R: AgentOutputSource,
 {
     let lines =
-        AgentOutputLines { stream, log_file, sink, slot, task_id, usage_capture, captured_lines };
+        AgentOutputLines { stream, log, sink, slot, task_id, usage_capture, captured_lines };
     let drain = Arc::new(AgentOutputDrain::default());
     let captured = CapturedWhenDropped(Arc::clone(&drain));
     let handle = std::thread::spawn(move || {
@@ -408,10 +422,12 @@ fn drain_agent_output_reader(
 
     match reader.join() {
         Ok(Ok(())) => Ok(()),
-        Ok(Err(err)) => {
+        // A pipe that could not be read; a refused log write ended no reader.
+        // §FS-rhei-agent-log-failure.7
+        Ok(Err(AgentPipeReadError(err))) => {
             Err(miette!(
                 help = agent_command_help(),
-                "failed to capture agent {}: {err}", agent_stream_label(stream)
+                "failed to read agent {}: {err}", agent_stream_label(stream)
             ))
         }
         Err(_) => Err(miette!(

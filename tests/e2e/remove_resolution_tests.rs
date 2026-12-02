@@ -169,3 +169,40 @@ fn refuses_while_a_run_or_a_writer_holds_the_project() {
     assert!(!dir.join(".rhei/pending-removal.json").exists(), "no marker is left");
     assert_success(&new_run(&["remove", "auth.1"], &dir));
 }
+
+/// §FS-rhei-remove.3.3, §FS-rhei-remove.7: a dry run probes the run lock
+/// before its success preview, reports the real removal's refusal, and writes nothing.
+#[test]
+#[ignore = "red until #787: dry run skips a held run lock and previews success; implement removes this"]
+fn a_dry_run_refuses_while_a_run_holds_the_project() {
+    let dir = project_with_rhei("remove-dry-run-locked");
+    assert_success(&new_run(&["new", "Mistake", "--under", "auth"], &dir));
+
+    let run = super::summary_repricing_support::hold_run_lock(&dir, "another-run");
+    let before = super::remove_tests::snapshot(&dir);
+    let result = new_run(&["remove", "auth.1", "--dry-run"], &dir);
+    let said = flattened_output(&result);
+
+    assert!(
+        !result.status.success(),
+        "dry run must refuse a held run lock\nstdout:\n{}\nstderr:\n{}",
+        result.stdout,
+        result.stderr
+    );
+    assert!(
+        said.contains("a run is already live") && said.contains(".rhei/run.lock"),
+        "shares the real removal's run-lock refusal; got:\n{said}"
+    );
+    assert!(
+        !result.stdout.contains("Would remove")
+            && !result.stdout.contains("Dry run — nothing was changed."),
+        "a refusal has no success preview; got:\n{}",
+        result.stdout
+    );
+    assert_eq!(super::remove_tests::snapshot(&dir), before, "a refusal changes no project byte");
+    assert!(!dir.join(".rhei/pending-removal.json").exists(), "no marker is written");
+
+    drop(run);
+    let reacquired = super::summary_repricing_support::hold_run_lock(&dir, "after-dry-run");
+    drop(reacquired);
+}

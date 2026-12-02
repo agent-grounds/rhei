@@ -382,6 +382,7 @@ mod run_target_cli_override_tests;
 mod run_target_cli_timeout_tests;
 mod run_tests;
 mod runs_history_tests;
+mod runs_waiting_tests;
 mod seal_command_tests;
 mod self_advancing_agent_tests;
 mod session_continuation_selection_tests;

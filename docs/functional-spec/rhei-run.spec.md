@@ -1712,6 +1712,17 @@ This adds no wait and moves no deadline. How long the run sleeps is not such a
 judgement: it is measured from the clock when the sleep begins, under the 1 s
 floor above.
 
+**The run publishes what it waits on.** The same reading that decides whether
+the run sleeps also decides the activity the run publishes in its descriptor
+([§FS-rhei-run-headless.2.1](rhei-run-headless.spec.md#21-run-activity)): a run about to sleep because every open ticket is
+held by a gate or a future `pollNextAttemptAt` publishes `phase: waiting` with
+one wait row per gate and poll that holds a ticket directly, each poll row's
+next attempt read from the persisted `pollNextAttemptAt`, before the sleep
+begins; work that becomes ready or starts publishes `phase: active` before it
+is dispatched. This is a report on the reading, not a second scheduler: no
+deadline, attempt, slot or exit status moves, and the precedence of
+[§FS-rhei-run.5.1.1](rhei-run.spec.md#511-a-blocker-no-clock-releases) decides which tickets are held by a gate or a poll at all.
+
 While `stateVisits.<state-name>` is below `poll.max_attempts`, a matching, applicable self-loop is selected ahead of any non-self-loop rule that matches the same exit at the same specificity, whatever order the two are declared in, so the retry and the exhaustion edge are told apart by the attempt budget and never by line order ([§FS-rhei-programs.8.2](rhei-programs.spec.md#82-transition-level)). Specificity still comes first: an exact `exit_code` edge beats a `"nonzero"` self-loop ([§FS-rhei-programs.3.2](rhei-programs.spec.md#32-evaluation-order)). Once `stateVisits.<state-name>` reaches `poll.max_attempts`, the engine refuses to select a self-loop transition and picks the first matching non-self-loop instead. If no non-self-loop transition matches, the run halts that task with a "polling exhausted with no matching non-self-loop transition" error — `--continue-on-error` applies as with any other task failure. A non-self-loop exit at any attempt clears both `pollNextAttemptAt.<state-name>` and `stateVisits.<state-name>`.
 
 **What the spent budget's entry says.** When the spent budget selects that edge and the last attempt exited non-zero, the budget ended the state and the exit chose nothing, so the result entry the engine owes ([§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop)) names the budget in the form of [§FS-rhei-errors.1.5](rhei-errors.spec.md#15-the-subject-a-check-measured) and then the last exit, which may still be a crash:

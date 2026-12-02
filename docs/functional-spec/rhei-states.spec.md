@@ -455,8 +455,11 @@ waiting on a human being as live work.
   report what a run is doing, so a self-resuming person wait is legible as one:
   `rhei states` ([§FS-rhei-states-cmd.4](rhei-states-cmd.spec.md#4-text-output), [§FS-rhei-states-cmd.5](rhei-states-cmd.spec.md#5-json-output)), `rhei list`
   ([§FS-rhei-list.4](rhei-list.spec.md#4-output)), the end-of-run summary and report
-  ([§FS-rhei-run-report.3.1](rhei-run-report.spec.md#31-layout), [§FS-rhei-run-report.4](rhei-run-report.spec.md#4-transition-ledger)), and the visual surfaces
-  ([§FS-rhei-viz.1.1](rhei-viz.spec.md#11-state-category-and-glyph)).
+  ([§FS-rhei-run-report.3.1](rhei-run-report.spec.md#31-layout), [§FS-rhei-run-report.4](rhei-run-report.spec.md#4-transition-ledger)), the visual surfaces
+  ([§FS-rhei-viz.1.1](rhei-viz.spec.md#11-state-category-and-glyph)), and the run-level listing and
+  descriptor: a live run's `waits` rows and `rhei runs`
+  ([§FS-rhei-run-headless.2.2](rhei-run-headless.spec.md#22-wait-rows), [§FS-rhei-run-headless.6.3](rhei-run-headless.spec.md#63-a-waiting-run)), so a run whose
+  every open ticket waits is not listed as plain `running`.
 - **Nothing about exit status moves.** Whether a run ends non-zero is still the
   judgment in [§FS-rhei-run.4](rhei-run.spec.md#4-dry-run), unchanged: a person-waiting poll is a poll, and a
   poll inside its backoff window already counted as deliberate waiting there.

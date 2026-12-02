@@ -220,7 +220,10 @@ fn format_duration(millis: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rhei_tui::event::{EventSink, RunEvent, TaskOutcome};
+    use crate::rhei_tui::event::{
+        DimensionSummary, EventSink, PricingStatus, RunEvent, TaskOutcome, UsageCoverage,
+        UsageReport, UsageStatus, UsageSummary,
+    };
     use std::time::{Duration, Instant, SystemTime};
 
     fn fixed_time() -> SystemTime {
@@ -333,5 +336,149 @@ mod tests {
         assert!(contents.contains("outcome=provider_limited"), "{contents}");
         assert!(contents.contains("provider=openai"), "{contents}");
         assert!(contents.contains("next_attempt_at=2026-09-16T20:21:00Z"), "{contents}");
+    }
+
+    const INVOCATION: &str =
+        "plan.1::work::codex-openai-gpt-5.6-luna::visit-1::run-4c5985::move-0::attempt-1";
+
+    fn usage(
+        cost_micro: Option<u64>,
+        coverage: UsageCoverage,
+        status: UsageStatus,
+        pricing_status: PricingStatus,
+    ) -> UsageSummary {
+        UsageSummary {
+            invocation_id: INVOCATION.to_string(),
+            state: "work".to_string(),
+            agent: "codex".to_string(),
+            provider: Some("openai".to_string()),
+            model: Some("gpt-5.6-luna".to_string()),
+            total: DimensionSummary::default(),
+            input_total: DimensionSummary::default(),
+            input_cached_read: DimensionSummary::default(),
+            input_cache_write: DimensionSummary::default(),
+            output_total: DimensionSummary::default(),
+            output_cached_read: DimensionSummary::default(),
+            output_cache_write: DimensionSummary::default(),
+            cost_micro,
+            priced_cost_micro: cost_micro,
+            currency: Some("USD".to_string()),
+            coverage,
+            status,
+            pricing_status,
+        }
+    }
+
+    fn priced(cost_micro: u64) -> UsageSummary {
+        usage(
+            Some(cost_micro),
+            UsageCoverage::Complete,
+            UsageStatus::Measured,
+            PricingStatus::Priced,
+        )
+    }
+
+    fn report(sink: &JournalSink, report: UsageReport, usage: UsageSummary) {
+        sink.emit(RunEvent::UsageReported {
+            slot: None,
+            task: "plan.1".to_string(),
+            invocation_id: INVOCATION.to_string(),
+            report,
+            usage,
+        });
+    }
+
+    /// Every `usage` line the journal holds, less its timestamp column.
+    fn usage_lines(sink: &JournalSink) -> Vec<String> {
+        std::fs::read_to_string(sink.path())
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.split_once("  ").map(|(_, rest)| rest.to_string()))
+            .filter(|rest| rest.split("  ").nth(1) == Some("usage"))
+            .collect()
+    }
+
+    /// The line one invocation of this module's fixture owes, given its tail.
+    fn usage_line(cost_and_coverage: &str) -> String {
+        format!("plan.1  usage  invocation={INVOCATION} agent=codex {cost_and_coverage}")
+    }
+
+    /// A streamed report is a running total that reads low until the last turn
+    /// is in, so the one line is the final report's. §FS-rhei-run-tui.1.7
+    // §FS-rhei-cost-accounting.7.1
+    #[test]
+    #[ignore = "red until #776: a streamed report still writes its running total as a usage line; \
+                implement removes this"]
+    fn a_streamed_then_final_report_writes_one_line_with_the_final_cost() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sink = JournalSink::open(tmp.path()).unwrap();
+        report(&sink, UsageReport::Streamed, priced(9_625_000));
+        report(&sink, UsageReport::Final, priced(11_550_000));
+
+        assert_eq!(usage_lines(&sink), vec![usage_line("cost=11.550000 coverage=Complete")]);
+    }
+
+    /// The Codex shape of #776: one running total per turn, the last of them
+    /// already equal to the final figure, then the final report. Counting these
+    /// lines counted the invocation four times. §FS-rhei-run-tui.1.7
+    // §FS-rhei-cost-accounting.7.1
+    #[test]
+    #[ignore = "red until #776: several streamed totals write one usage line each; \
+                implement removes this"]
+    fn several_streamed_totals_then_final_write_one_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sink = JournalSink::open(tmp.path()).unwrap();
+        for running_total in [4_000_000, 9_625_000, 11_550_000] {
+            report(&sink, UsageReport::Streamed, priced(running_total));
+        }
+        report(&sink, UsageReport::Final, priced(11_550_000));
+
+        assert_eq!(usage_lines(&sink), vec![usage_line("cost=11.550000 coverage=Complete")]);
+    }
+
+    /// An invocation that ends before its durable record is written has no final
+    /// report, and so no line. §FS-rhei-cost-accounting.7.1
+    // §FS-rhei-run-tui.1.7
+    #[test]
+    #[ignore = "red until #776: a streamed report with no final one still writes a usage line; \
+                implement removes this"]
+    fn a_streamed_report_alone_writes_no_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sink = JournalSink::open(tmp.path()).unwrap();
+        report(&sink, UsageReport::Streamed, priced(9_625_000));
+
+        assert_eq!(usage_lines(&sink), Vec::<String>::new());
+    }
+
+    /// Guard: the journal does not take stdout's priced-only rule, so a measured
+    /// invocation no price book prices still has its line. §FS-rhei-cost-accounting.7.1
+    // §FS-rhei-run-tui.1.7
+    #[test]
+    fn a_final_measured_unpriced_report_writes_one_unpriced_line() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sink = JournalSink::open(tmp.path()).unwrap();
+        let unpriced =
+            usage(None, UsageCoverage::Unpriced, UsageStatus::Measured, PricingStatus::Unpriced);
+        report(&sink, UsageReport::Final, unpriced);
+
+        assert_eq!(usage_lines(&sink), vec![usage_line("cost=unpriced coverage=Unpriced")]);
+    }
+
+    /// Guard: an invocation that measured nothing still ran and still has its
+    /// line, so counting lines counts every recorded invocation. §FS-rhei-cost-accounting.7.1
+    // §FS-rhei-run-tui.1.7
+    #[test]
+    fn a_final_unmeasured_report_writes_one_line_with_no_coverage() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sink = JournalSink::open(tmp.path()).unwrap();
+        let unmeasured = usage(
+            None,
+            UsageCoverage::None,
+            UsageStatus::NoUsageEmitted,
+            PricingStatus::NotApplicable,
+        );
+        report(&sink, UsageReport::Final, unmeasured);
+
+        assert_eq!(usage_lines(&sink), vec![usage_line("cost=unpriced coverage=None")]);
     }
 }

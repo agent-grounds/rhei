@@ -23,8 +23,9 @@ waits for a worker's exit in slices of 1 s, never without bound. When every slot
 is busy there is nothing to fill, and the pool blocks on its workers. A run with
 no worker in flight keeps its existing gate and deadline waits unchanged. A
 pending provider wait is one instance of this rule rather than a separate one.
-`--parallel 1` never has a slot free beside a running worker, so it never
-slices. An interrupted run refills nothing, in a slice or otherwise
+Under `--parallel N > 1` every pass runs in the pool, a pass with only one
+ready ticket included, so its free slot is watched; `--parallel 1` stays
+sequential, never has a slot free beside a running worker, and never slices. An interrupted run refills nothing, in a slice or otherwise
 ([§FS-rhei-run.3.2](rhei-run.spec.md#32-interruption-and-process-ownership)).
 
 The slice is bounded and reads no change notifications, so it is neither the
@@ -40,12 +41,17 @@ inputs, each a file stat or a clock comparison, with no parsing:
 1. The length of each execution root's `runtime/state-transitions.log`. Every
    `rhei transition`, dashboard or TUI gate release, and cancel lands there.
 2. The length and modification time of every plan file the last strict reading
-   loaded, and the modification time of the project root, so a new member is
-   noticed. `rhei retry` writes no ledger line; this is the input that sees it.
+   loaded and of the directories those files sit in, of the input, and of the
+   workspace root, so an edited plan file and a new member are both noticed.
 3. The clock against the earliest poll or provider-limit deadline the last
    reading computed. A passed deadline counts as a move.
-4. Whether the log name of each spawn refused because its name was taken
-   ([§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming)) is now free.
+4. The length and modification time of the `runtime/logs` and `runtime/spawns`
+   directories of each stall kept as halted, in the run's runtime and in the
+   ticket's own execution root. A log name refused because it was taken
+   ([§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming)) and then moved away changes the first; a `rhei retry`,
+   which writes no ledger line and no plan file, rewrites the spawn record and
+   changes the second. The probe stats the directories, not the exact names, so
+   an unrelated write there is a move too, and the refill it causes decides.
 
 When nothing moved, the slice ends there. The probe is not a scheduling reload:
 it admits nothing, validates nothing and starts nothing.

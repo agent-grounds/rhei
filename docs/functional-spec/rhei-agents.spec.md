@@ -2567,9 +2567,10 @@ including independent CLI overrides ([§FS-rhei-agents.1.4](rhei-agents.spec.md#
 ## 8. Log Capture
 
 All agent stdout and stderr are captured to log files in the `runtime/logs/` directory relative to the workspace or plan root.
-The one exception is output a descendant writes after the agent itself has
-exited and its drain grace has run out: that is captured best-effort
-([§FS-rhei-agent-output-drain.2](rhei-agent-output-drain.spec.md#2-output-written-after-the-exit-is-best-effort)).
+Two exceptions: output a descendant writes after the agent itself has exited
+and its drain grace has run out is captured best-effort
+([§FS-rhei-agent-output-drain.2](rhei-agent-output-drain.spec.md#2-output-written-after-the-exit-is-best-effort)), and output read while storage refuses
+the log's write is lost from the log alone, which marks where ([§FS-rhei-agents.8.5](rhei-agents.spec.md#85-a-log-write-that-fails)).
 
 Token and cost accounting is captured separately under `runtime/accounting/`.
 Agent logs remain human-readable transcripts; accounting extractors must use
@@ -2734,7 +2735,7 @@ ended: 2026-04-20T10:34:23Z
 ===
 ```
 
-The header and footer are added by `rhei run`. The `v1` suffix is the log format version — increment it when the header/footer structure changes. The body is the raw, unmodified output of the agent process except that a built-in structured result envelope is represented by its human-readable `result` text.
+The header and footer are added by `rhei run`. The `v1` suffix is the log format version — increment it when the header/footer structure changes. The body is the raw, unmodified output of the agent process except that a built-in structured result envelope is represented by its human-readable `result` text, and that a log which lost output carries the gap marker and the incomplete-log note of [§FS-rhei-agents.8.5](rhei-agents.spec.md#85-a-log-write-that-fails), neither of which moves the format version.
 
 An invocation the engine ended early says so in the footer, above `=== exit ===`
 and again as a machine-readable flag inside it:
@@ -2904,6 +2905,13 @@ state's transcript, worker, and duration to its neighbour.
 
 `runtime/spawns/` is created on demand and, like `runtime/logs/`, is removed by
 `rhei reset`.
+
+### 8.5. A Log Write That Fails
+
+A write to the log that fails after the subprocess has started costs the log
+alone: the agent keeps its pipes, the run warns once while it happens, the log
+marks the gap and notes in its footer that it is incomplete, and the invocation
+is judged and recorded by its exit and its outputs as if nothing had failed ([§FS-rhei-agent-log-failure](rhei-agent-log-failure.spec.md#fs-rhei-agent-log-failure-an-agent-log-write-that-fails)).
 
 ## 9. Dry-Run Output
 

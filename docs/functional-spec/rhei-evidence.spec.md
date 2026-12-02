@@ -198,6 +198,9 @@ started is gone.
 `rhei.evidence.invocation.v1` with `phase: "end"`, the same key and id. It is
 written after the log's footer, which is the log's last byte: late descendant
 output has already been detached ([§FS-rhei-agent-output-drain.2](rhei-agent-output-drain.spec.md#2-output-written-after-the-exit-is-best-effort)).
+A footer that storage refuses does not hold it back: it follows the footer's
+attempt, and `log` hashes the bytes the log does hold, which say themselves
+that the log is incomplete where they can ([§FS-rhei-agent-log-failure.6](rhei-agent-log-failure.spec.md#6-the-outcome-is-the-subprocesss)).
 
 | Field | agent | program | callback |
 |---|---|---|---|
@@ -267,7 +270,9 @@ Each live message delivered to the agent ([§FS-rhei-viz.5](rhei-viz.spec.md#5-r
 with `at` and `outcome` to the end record's `interventions`, in delivery order.
 Its bytes are the message as the operator sent it, without the newline rhei
 adds when it writes the message to the agent's stdin.
-The message is also mirrored into the log, so the log hash covers it too.
+The message is also mirrored into the log, so the log hash covers it too. A
+mirror that storage refuses leaves a gap in the log, and the delivery is still
+delivered and retained here ([§FS-rhei-agent-log-failure.6](rhei-agent-log-failure.spec.md#6-the-outcome-is-the-subprocesss)).
 If the agent exits immediately after receiving a live message, that successful
 delivery still belongs in its invocation's end record. Before finalizing that
 record and its log hash, rhei accounts for deliveries already in progress and

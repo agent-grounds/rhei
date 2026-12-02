@@ -14,7 +14,9 @@ what a descendant writes after it is read only if it arrives in time.
 Everything the streams already held when the subprocess exited is captured
 whole before anything reads it. Every line of it reaches provider-limit
 recognition, the usage capture, and the log ahead of its exit footer, and an
-unterminated last line is read as a line of its own. No timer cuts that capture
+unterminated last line is read as a line of its own. Only the log can lose a
+line, to storage that refuses the write, and then it marks the gap; the line
+still reaches everything else ([§FS-rhei-agent-log-failure](rhei-agent-log-failure.spec.md#fs-rhei-agent-log-failure-an-agent-log-write-that-fails)). No timer cuts that capture
 short. It is rhei's own work on bytes already written, so a slow machine can
 delay it but never shorten it.
 

@@ -152,6 +152,9 @@ Every non-dry run — detached or not — publishes `runtime/run.json`:
   "log": "/home/u/proj/panta/auth/runtime/run.log",
   "events": "/home/u/proj/panta/auth/runtime/events.jsonl",
   "exit_code": null,
+  "phase": "active",
+  "activity_observed_at": "2026-08-22T14:03:23Z",
+  "waits": [],
   "rhei_build": { "version": "0.6.4-dev", "commit": "d0446a7aa9…", "dirty": false },
   "checkout_head_at_start": { "repo": "agent-grounds/rhei", "commit": "a1b2c3d4e5…" }
 }
@@ -215,6 +218,71 @@ shape of [§FS-rhei-run-headless.5.3](rhei-run-headless.spec.md#53---json) is bu
 exists is useless. Entries are removed only when the workspace no longer names
 the run: superseded by a later run, or the workspace descriptor gone from disk.
 At most 100 ended entries are kept, newest first.
+
+### 2.1. Run Activity
+
+`status` says whether the run is alive; it does not say whether the run is
+doing anything. A live run whose every open ticket sleeps between poll attempts
+or stands at a gate is still `running`, and a surface that reads only `status`
+shows a run held for days on a release tag as live work ([§FS-rhei-states.2.5](rhei-states.spec.md#25-waiting-on-a-person)).
+So the descriptor carries the run's **activity** beside its status, in three
+fields that are **always present** on a descriptor this build writes:
+
+- **`phase`** is `"active"`, `"waiting"`, or `null`.
+  - `"waiting"` when the run has open in-scope work, none of it executing, ready
+    or due, and every open ticket is held only by a gate or by a poll whose next
+    attempt is still in the future — the same reading under which the run sleeps
+    or, under `--until-idle`, returns idle ([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)).
+  - `"active"` when any ticket is executing, ready, or due: in-flight or
+    immediately runnable work forces `"active"` whatever else waits beside it.
+  - `null` before the run's first reading, when no open work is in scope, when
+    something other than a gate or a poll holds the open work, and on every
+    terminal descriptor. A provider-limit park is not classified here.
+- **`activity_observed_at`** is the RFC 3339 UTC instant of the reading the
+  activity was taken from, or `null` with a `null` phase. It is when the run
+  last observed its work, not a heartbeat: a run that failed to republish makes
+  no promise of freshness, and liveness is still the run lock's
+  ([§FS-rhei-run-headless.3](rhei-run-headless.spec.md#3-run-identity-and-liveness)).
+- **`waits`** is the array of [§FS-rhei-run-headless.2.2](rhei-run-headless.spec.md#22-wait-rows), empty when nothing
+  waits.
+
+`status` and its rules above are unchanged, so a consumer that reads only
+`status` keeps working. The run rewrites both copies — `runtime/run.json` and
+its registry entry — whenever its activity changes: before it sleeps, after a
+transition or reload, and before it dispatches. A reader that finds both
+prefers the workspace descriptor of the same run, so an older registry copy
+never wins. The terminal rewrite clears activity to `null`, `null` and `[]`.
+A descriptor written before these fields existed decodes to those same
+defaults.
+
+### 2.2. Wait Rows
+
+Each row of `waits` names one ticket a gate or a poll holds directly, by the
+ticket's qualified id and the state it is in, even beside active work. A ticket
+that waits only on another ticket's gate or poll — a `**Prior:**`, a held
+subtree — is not a row of its own: the row is the source, so no timer is copied
+onto a dependent. Every row carries all five keys:
+
+```json
+{
+  "task_id": "plan.1",
+  "state": "holding",
+  "kind": "poll",
+  "waiting_on": "a release tag",
+  "next_attempt_at": "2026-11-28T13:58:27Z"
+}
+```
+
+- `kind` is `"poll"` or `"gate"`.
+- `waiting_on` is the state's declared `poll.waiting_on` label
+  ([§FS-rhei-states.2.5](rhei-states.spec.md#25-waiting-on-a-person)), and `null` for a poll that declares none and for a
+  gate.
+- `next_attempt_at` is the ticket's persisted
+  `pollNextAttemptAt.<state>` formatted as an RFC 3339 UTC instant — never
+  `now + interval` — and `null` for a gate, which has no timed retry.
+
+With several polls every row keeps its own deadline; the run's next attempt is
+the earliest of them.
 
 ## 3. Run Identity and Liveness
 
@@ -556,6 +624,31 @@ naming the cap and the earliest start still held; `--json` fills `truncated`
 with the same two facts in place of `null`. A total summed over a silently
 shortened window is the misleadingly cheap number this surface exists to
 prevent. [§FS-rhei-cost-accounting.6.2](rhei-cost-accounting.spec.md#62-coverage-of-a-selection)
+
+### 6.3. A Waiting Run
+
+The listing reads the activity of [§FS-rhei-run-headless.2.1](rhei-run-headless.spec.md#21-run-activity) rather than
+reconstructing scheduling. A live run whose `phase` is `waiting` shows
+`waiting` in the status column where any other live run shows `running`, and
+beneath its existing lines prints, when any row is a poll, the run's next
+attempt — the earliest `next_attempt_at` — and then one line per wait row
+([§FS-rhei-run-headless.2.2](rhei-run-headless.spec.md#22-wait-rows)):
+
+```text
+  67d8b4  waiting   headless   pid 3642752 parallel 1  /work/plan.rhei.md
+      started 2026-11-28T13:28:27Z  /work
+      control   http://127.0.0.1:35835
+      next attempt 2026-11-28T13:58:27Z
+      plan.1 holding: waiting on a release tag; next attempt 2026-11-28T13:58:27Z
+```
+
+A row reads `<task> <state>: <reason>`, where the reason is
+`waiting on <label>; next attempt <instant>` for a labelled poll,
+`poll backoff; next attempt <instant>` for a poll with no label, and
+`gate; no timed retry` for a gate. An active run keeps `running` and still
+prints the rows of whatever waits beside its work. `--json` carries the same
+answer as the descriptor fields themselves, so the text and the array never
+disagree.
 
 ## 7. `rhei stop`
 

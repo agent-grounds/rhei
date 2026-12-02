@@ -247,6 +247,9 @@ impl Fixture {
         self.dir.join("runtime/logs/task-plan.1-work.log")
     }
 
+    // Only the Linux tests call this, `end_record` and `judgment`; every platform
+    // compiles them, and its clippy refuses dead code. §REQ-cross-platform.3
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn spawn_record(&self) -> Option<serde_json::Value> {
         let path = self.dir.join("runtime/spawns/task-plan.1-work.json");
         let text = fs::read_to_string(path).ok()?;
@@ -254,6 +257,7 @@ impl Fixture {
     }
 
     /// The evidence end record of the agent's one invocation, if it was written.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn end_record(&self) -> Option<serde_json::Value> {
         let evidence = self.dir.join("runtime/evidence");
         let start = records(&evidence, "start").into_iter().find(|r| r["kind"] == "agent")?;
@@ -282,6 +286,7 @@ impl Fixture {
     /// How the run judged the invocation: its exit status, where the ticket
     /// went, what the spawn record says of it, the verdict the run printed, and
     /// the ticket's row under the run report's Attention.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn judgment(&self, outcome: &Outcome) -> serde_json::Value {
         let record = self.spawn_record();
         let verdict: Vec<&str> = outcome

@@ -10,7 +10,7 @@ use super::new_tests::{
 use super::*;
 
 /// Everything under `dir` that a removal must leave byte-identical when it
-/// refuses: every file's path and contents, `.home` excluded.
+/// refuses: every file's path and contents, `.home` and the held run lock excluded.
 pub(super) fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
         let mut entries: Vec<_> = fs::read_dir(dir).expect("readable dir").flatten().collect();
@@ -21,6 +21,12 @@ pub(super) fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
                 continue;
             }
             let relative = path.strip_prefix(root).expect("under root").to_path_buf();
+            // Windows does not permit reading a file while another process
+            // holds its byte-range lock. The held run lock is external
+            // coordination state, not a removal-owned project byte.
+            if relative == Path::new(".rhei").join("run.lock") {
+                continue;
+            }
             if path.is_dir() {
                 out.push((relative, Vec::new()));
                 walk(root, &path, out);

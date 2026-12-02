@@ -275,9 +275,9 @@ impl rhei_tui::InterveneSink for RunInterveneSink {
 
             // Mirror into the durable transcript so the message appears inline
             // in the agent log and the live terminal (§FS-rhei-viz.5, item 1 of §AR-rhei-viz-flow.10).
-            // A mirror storage refuses leaves a gap; the delivery stands. §FS-rhei-agent-log-failure.6
+            // A refused one leaves a gap, warns off this thread, and the delivery stands. §FS-rhei-agent-log-failure.6
             let at = format_iso8601_utc(std::time::SystemTime::now());
-            log.write(format!("[intervene {at}] {message}\n").as_bytes());
+            log.write_mirror(format!("[intervene {at}] {message}\n").as_bytes());
             self.audit(&task_id, Some(slot), &state, message, "delivered");
             received.push(DeliveredIntervention {
                 at: format_iso8601_utc(std::time::SystemTime::now()),

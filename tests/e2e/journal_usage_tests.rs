@@ -173,8 +173,8 @@ fn cost_of_run(ws: &Workspace, run_id: &str) -> serde_json::Value {
     serde_json::from_str(&stdout(&out)).expect("rhei cost --json emits JSON")
 }
 
-/// Count and sum one run's journal lines and hold them to every other place
-/// that run's accounting is read from.
+/// Count and sum one run's journal lines and hold them to that run's own
+/// figures, as `rhei cost --run --json` and `runtime/run-report.md` give them.
 ///
 /// The repeated-invocation assertion is first because it is the one #776
 /// fails: each measured invocation had a second line, identical to the first
@@ -200,23 +200,32 @@ fn assert_journal_reconciles_with_the_run(ws: &Workspace, run_id: &str) {
         );
     }
 
-    let summary: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(ws.root.join("runtime/accounting/summary.json")).expect("summary"),
-    )
-    .expect("summary.json parses");
+    // The run's own figures, `run(id)`, are what its journal lines reconcile with.
+    // §FS-rhei-cost-accounting.6
     let by_run = cost_of_run(ws, run_id);
-    for (source, figures) in
-        [("summary.json", &summary["summary"]), ("cost --run", &by_run["summary"])]
-    {
-        assert_eq!(figures["invocation_count"], INVOCATIONS as u64, "{source}: {figures:#}");
-        assert_eq!(figures["priced_cost_micro"], RUN_COST_MICRO, "{source}: {figures:#}");
-    }
+    let run_figures = &by_run["summary"];
+    assert_eq!(run_figures["invocation_count"], INVOCATIONS as u64, "cost --run: {run_figures:#}");
+    assert_eq!(run_figures["priced_cost_micro"], RUN_COST_MICRO, "cost --run: {run_figures:#}");
     let report = fs::read_to_string(ws.root.join("runtime/run-report.md")).expect("run report");
     assert!(report.contains(&format!("| cost | {RUN_COST} |")), "run report:\n{report}");
     assert!(
         report.contains(&format!("| agent invocations | {INVOCATIONS} |")),
         "run report:\n{report}"
     );
+    // summary.json is `workspace_total`, the workspace's lifetime, not this run.
+    // It equals `run(id)` here only because this workspace has held one run.
+    let summary: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(ws.root.join("runtime/accounting/summary.json")).expect("summary"),
+    )
+    .expect("summary.json parses");
+    for figure in ["invocation_count", "priced_cost_micro"] {
+        assert_eq!(
+            summary["summary"][figure], run_figures[figure],
+            "on a workspace that has held one run, summary.json's lifetime {figure} \
+             equals the run's: {:#}",
+            summary["summary"]
+        );
+    }
 
     assert_eq!(
         lines.len(),

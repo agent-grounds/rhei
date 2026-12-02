@@ -619,7 +619,7 @@ lightweight. [§FS-rhei-cost-accounting](rhei-cost-accounting.spec.md#fs-rhei-co
 
 ### 1.7. Journal Format
 
-`runtime/transitions.log` is a UTF-8, append-only, newline-delimited text file. Each line is one run event. Columns are space-separated; columns 1–3 are fixed-width, column 4 is a path — except on a `usage` line, below — and optional trailing fields are comma-separated key=value pairs.
+`runtime/transitions.log` is a UTF-8, append-only, newline-delimited text file. Each line is one run event. Columns are space-separated; columns 1–3 are fixed-width, column 4 is a path — except on a `usage` line, below — and a `SlotReleased` line's optional trailing fields are comma-separated key=value pairs.
 
 ```
 2026-04-21T14:03:22Z  task-plan.042  start@pending           runtime/logs/task-plan.042-pending.log
@@ -632,7 +632,7 @@ Rules:
 - Timestamps are UTC, RFC 3339, second precision.
 - The event column uses `start@<state>` for `SlotAssigned`, `end@<state>` for `SlotReleased`, and `usage` for an invocation's `Final` usage report.
 - Paths are workspace-relative if inside the workspace, otherwise absolute.
-- Trailing metadata is only added on `SlotReleased` events (`exit`, `duration`, `outcome`, and the keys the rules below add: `provider`, `next_attempt_at`, `reverted`).
+- Comma-separated trailing metadata is only added on `SlotReleased` events (`exit`, `duration`, `outcome`, and the keys the rules below add: `provider`, `next_attempt_at`, `reverted`).
 - `outcome` is one of `completed`, `failed`, `waiting`, `provider_limited`, `provider_unavailable`, `cancelled`, `timeout`, `interrupted` — the vocabulary [§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records) serializes.
 - A provider-limited release, and a provider-unavailable one that wrote a wait ([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking)), adds `provider` and `next_attempt_at`; its task column is the reporting task. The TUI renders that slot as a calm wait carrying the same provider and deadline, never as failed attention.
 - A released invocation whose selected transition is a poll state's self-loop records `outcome=waiting`, whatever its exit code: the machine declared that exit as "not done yet", so the attempt is neither a failure nor a finished state ([§FS-rhei-states.2.2](rhei-states.spec.md#22-semantics)). The third line above is one — exit `75` matched a declared self-loop, so the attempt reads as the wait it was. The attempt that *leaves* the state, including by the exhaustion edge, keeps the outcome its own exit earns.

@@ -237,26 +237,36 @@ fn refill_parallel_worker_pool(
     nonconcurrent_in_flight: &mut NonConcurrentInFlight,
     handles: &mut Vec<std::thread::JoinHandle<()>>,
     identity: &RunIdentity,
-) -> MietteResult<ParallelScheduleOutcome> {
+    inflight: &mut InflightRefill,
+) -> MietteResult<(ParallelScheduleOutcome, Option<LoadedPlan>)> {
     // A freed slot is not refilled once the run is interrupted: the shutdown
     // drains what is in flight, it does not start more. §FS-rhei-run.3.2
     if interrupt_requested() {
-        return Ok(ParallelScheduleOutcome::none());
+        return Ok((ParallelScheduleOutcome::none(), None));
     }
     // Program and agent work share live capacity.
-    // Each completion reloads the ready set. §FS-rhei-run.3 §FS-rhei-programs.6.3
+    // Each completion, and each slice that saw a move, reloads the ready set.
+    // §FS-rhei-run.3 §FS-rhei-programs.6.3 §FS-rhei-inflight-refill.3
     let task_capacity = if task_limit == usize::MAX {
         usize::MAX
     } else {
         task_limit.saturating_sub(active_invocation_counts.len())
     };
     if task_capacity == 0 {
-        return Ok(ParallelScheduleOutcome::none());
+        return Ok((ParallelScheduleOutcome::none(), None));
     }
 
     // Refresh and initialize new members before reusing a freed slot;
     // admission never enlarges the pool. §FS-rhei-run.3 §FS-rhei-run.5
-    let (reloaded, admitted) = live.checkpoint(input, workspace_root, opts, identity)?;
+    let checked = inflight
+        .load(input)
+        .and_then(|loaded| live.checkpoint_loaded(loaded, input, workspace_root, opts, identity));
+    let (reloaded, admitted) = match checked {
+        Ok(checked) => checked,
+        // A slice starts, stops, restores and prints nothing. §FS-rhei-inflight-refill.4
+        Err(_) if inflight.slicing => return Ok((ParallelScheduleOutcome::none(), None)),
+        Err(err) => return Err(err),
+    };
     if !admitted.is_empty() {
         emit_run_message(
             sink,
@@ -281,18 +291,7 @@ fn refill_parallel_worker_pool(
     // "ready", so refilling from the ready set alone re-spawns it forever.
     // §FS-rhei-run.3
     program_items.retain(|item| !stalled.contains(&item.task_id_str));
-    if !program_deferred.is_empty() {
-        emit_run_message(
-            sink,
-            rhei_tui::MessageLevel::Info,
-            format!(
-                "Deferred {} task(s) in non-concurrent states to a later pass: {}",
-                program_deferred.len(),
-                program_deferred.join(", ")
-            ),
-        );
-        sink.emit(rhei_tui::RunEvent::TasksDeferred { pass, tasks: program_deferred });
-    }
+    inflight.report_deferred(true, program_deferred, pass, sink);
 
     let program_outcome = schedule_program_work_items(
         program_items,
@@ -317,10 +316,15 @@ fn refill_parallel_worker_pool(
         task_limit.saturating_sub(active_invocation_counts.len())
     };
     if task_capacity == 0 {
-        return Ok(program_outcome);
+        return Ok((program_outcome, Some(reloaded)));
     }
 
-    let reloaded = load_run_plan(input)?;
+    let reloaded = match inflight.load(input) {
+        Ok(reloaded) => reloaded,
+        // What the programs above started is still counted. §FS-rhei-inflight-refill.4
+        Err(_) if inflight.slicing => return Ok((program_outcome, None)),
+        Err(err) => return Err(err),
+    };
     let active_task_ids = active_invocation_counts.keys().cloned().collect::<HashSet<_>>();
     let (mut agent_items, agent_deferred) = collect_ready_agent_work_items(
         &reloaded,
@@ -334,18 +338,7 @@ fn refill_parallel_worker_pool(
         sink,
     )?;
     agent_items.retain(|item| !stalled.contains(&item.task_id_str));
-    if !agent_deferred.is_empty() {
-        emit_run_message(
-            sink,
-            rhei_tui::MessageLevel::Info,
-            format!(
-                "Deferred {} task(s) in non-concurrent states to a later pass: {}",
-                agent_deferred.len(),
-                agent_deferred.join(", ")
-            ),
-        );
-        sink.emit(rhei_tui::RunEvent::TasksDeferred { pass, tasks: agent_deferred });
-    }
+    inflight.report_deferred(false, agent_deferred, pass, sink);
 
     // Refills share the run's binding, including whether preload consumed it.
     // §FS-rhei-snapshot-operations.2
@@ -377,12 +370,13 @@ fn refill_parallel_worker_pool(
     skipped.extend(agent_outcome.skipped);
     let mut plan_refused = program_outcome.plan_refused;
     plan_refused.extend(agent_outcome.plan_refused);
-    Ok(ParallelScheduleOutcome {
+    let outcome = ParallelScheduleOutcome {
         spawned: program_outcome.spawned + agent_outcome.spawned,
         advanced: program_outcome.advanced || agent_outcome.advanced,
         skipped,
         plan_refused,
-    })
+    };
+    Ok((outcome, Some(reloaded)))
 }
 
 

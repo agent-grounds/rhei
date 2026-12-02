@@ -462,23 +462,6 @@ fn provider_limit_resumed(
         })
 }
 
-/// Keep a pool with free capacity responsive to durable provider waits, even
-/// after their deadline expires. The refill applies poll and identity readiness.
-/// Stale-state records do not add a timer. §FS-rhei-run.3.3 §FS-rhei-run.5.1
-fn has_pending_provider_wait(
-    rhei: &rhei_core::ast::Rhei,
-    machines: &rhei_validator::MachineSet,
-) -> bool {
-    let mut tasks = Vec::new();
-    visit_tasks(&rhei.tasks, &mut tasks);
-    tasks.into_iter().any(|task| {
-        !is_terminal_state(task.state.as_str(), machines.for_task(&task.id))
-            && task_provider_limit(rhei, machines, task)
-                .and_then(|limit| limit.deadline_epoch())
-                .is_some()
-    })
-}
-
 fn visit_tasks<'a>(tasks: &'a [rhei_core::ast::Task], out: &mut Vec<&'a rhei_core::ast::Task>) {
     for task in tasks {
         out.push(task);

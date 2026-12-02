@@ -94,6 +94,13 @@ impl SpawnRefusals {
         });
     }
 
+    /// Whether an allocation of `task`'s, such as its log name, was refused and
+    /// has not since succeeded: the stall a slice keeps out until a fresh read
+    /// finds it lifted. §FS-rhei-inflight-refill.5.2
+    fn refused_allocation(&self, task: &str) -> bool {
+        self.entries.iter().any(|entry| entry.task == task)
+    }
+
     /// Say and retain an actual scheduling refusal, never a hypothetical poll
     /// eligibility check. A later successful allocation clears that invocation's
     /// earlier refusal without clearing a fan-out sibling's. §FS-rhei-run.3

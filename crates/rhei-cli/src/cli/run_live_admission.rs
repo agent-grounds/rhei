@@ -46,7 +46,19 @@ impl LiveRunContext {
         opts: &RunOptions,
         identity: &RunIdentity,
     ) -> MietteResult<(LoadedPlan, Vec<String>)> {
-        let loaded = load_run_plan(input)?;
+        self.checkpoint_loaded(load_run_plan(input)?, input, workspace_root, opts, identity)
+    }
+
+    /// [`Self::checkpoint`] on a plan its caller read: a slice reads it without
+    /// waiting on a worker that broke it. §FS-rhei-inflight-refill.4
+    fn checkpoint_loaded(
+        &mut self,
+        loaded: LoadedPlan,
+        input: &Path,
+        workspace_root: &Path,
+        opts: &RunOptions,
+        identity: &RunIdentity,
+    ) -> MietteResult<(LoadedPlan, Vec<String>)> {
         let current: BTreeSet<String> = loaded.rhei_ids.iter().cloned().collect();
         let admitted: Vec<String> = current.difference(&self.initialized_rheis).cloned().collect();
 

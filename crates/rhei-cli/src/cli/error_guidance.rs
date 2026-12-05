@@ -195,16 +195,21 @@ fn parse_error_help(path: Option<&Path>, err: &rhei_core::parser::ParseError) ->
 fn parse_errors_help<'a>(
     errors: impl IntoIterator<Item = (Option<&'a Path>, &'a rhei_core::parser::ParseError)>,
 ) -> String {
-    let edits: Vec<_> = errors.into_iter().filter_map(|(path, err)| parse_error_edit(path, err)).collect();
+    let mut rendering_retry = None;
+    let edits: Vec<_> = errors.into_iter().filter_map(|(path, err)| {
+        let edit = parse_error_edit(path, err)?;
+        rendering_retry = rendering_retry.or_else(|| rendering_retry_help_for(err.file.as_deref().or(path)));
+        Some(edit)
+    }).collect();
     if edits.is_empty() {
         return plan_authoring_help();
     }
     let edits = edits.join("; ");
-    // A discarded rendering holds nothing to retry on disk. §FS-rhei-errors.4.1
-    if let Some(retry) = rendering_retry_help() {
+    // A discarded source rendering holds nothing to retry on disk. §FS-rhei-errors.4.1
+    if let Some(retry) = rendering_retry {
         return format!("{edits} {retry}");
     }
-    let retry = current_help_target().and_then(|target| target.retry.clone())
+    let retry = current_help_target().and_then(|target| target.retry_command())
         .unwrap_or_else(|| help_command("validate"));
     format!("{edits}, then re-run: {retry}")
 }

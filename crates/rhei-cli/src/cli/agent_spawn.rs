@@ -21,9 +21,10 @@ struct AgentSpawnOutcome {
     /// A strict provider refusal recognized after output drain and before the
     /// generic non-zero completion paths run. §FS-rhei-agents.2.3
     provider_limit: Option<ProviderLimit>,
-    /// The family's verdict that its retries gave up on the provider: pi's is the
-    /// ending only once the output check finds a required output missing,
-    /// Claude Code's settles its non-zero exit. §FS-rhei-provider-unavailability
+    /// The family's verdict that its retries gave up on the provider, or that
+    /// Codex was turned away at capacity: pi's is the ending only once the output
+    /// check finds a required output missing, Claude Code's and Codex's settle
+    /// their non-zero exit. §FS-rhei-provider-unavailability
     provider_unavailable: Option<ProviderUnavailable>,
     /// The Codex configuration fallbacks this invocation's own output carried,
     /// distinct and in the order first seen. §FS-rhei-configuration-fallbacks

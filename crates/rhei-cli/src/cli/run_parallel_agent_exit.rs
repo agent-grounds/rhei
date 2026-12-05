@@ -143,7 +143,7 @@ fn handle_parallel_agent_exit(
         budget_settle_visit(workspace_root, &task_id_str, arm, sink);
         return Ok(());
     }
-    // A recognized give-up settles next, through the single worker's own path,
+    // A recognized unavailability settles next, through the single worker's own path,
     // naming what the output check finds unwritten. §FS-rhei-agents.3.2.1 §FS-rhei-agents.5.2.2
     let give_up = provider_unavailable.as_ref().filter(|_| !status.success());
     if let (Some(_), Some(task_for_check)) = (give_up, task_after) {

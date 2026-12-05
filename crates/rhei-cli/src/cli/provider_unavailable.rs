@@ -1,11 +1,11 @@
 // What an agent's own stream says about a provider that stopped answering, and
-// the wait that verdict earns: pi's events or Claude Code's, each read by its
-// own parser.
+// the wait that verdict earns: pi's events, Claude Code's or Codex's, each read
+// by its own parser.
 //
 // Its own part because it is the refusal's sibling, not one of its grammars: no
 // reset instant is printed, and the verdict is the family's own count of its
-// retries rather than a whole line. Nothing here decides a charge or prints a
-// line; the exit handling does.
+// retries, or Codex's one fixed sentence for an overload it never retries.
+// Nothing here decides a charge or prints a line; the exit handling does.
 
 // §FS-rhei-agents.2.5 §FS-rhei-agents.3.2.3 §FS-rhei-run.3.3
 
@@ -43,17 +43,18 @@ impl ProviderWaitKind {
     }
 }
 
-/// A family's verdict that its own retries gave up on the provider, with what
-/// the wait is keyed on. A `pi` verdict decides nothing until the output check
-/// finds a required output missing; a `claude-code` one settles its non-zero
-/// exit. §FS-rhei-agents.2.5
+/// A family's verdict that its own retries gave up on the provider, or that
+/// Codex was turned away at capacity, with what the wait is keyed on. A `pi`
+/// verdict decides nothing until the output check finds a required output
+/// missing; a `claude-code` or `codex` one settles its non-zero exit.
+/// §FS-rhei-agents.2.5
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProviderUnavailable {
     identity: ProviderIdentity,
-    /// The resolved family whose verdict this is, `pi` or `claude-code`.
+    /// The resolved family whose verdict this is, `pi`, `claude-code` or `codex`.
     /// §FS-rhei-agents.3.2.1
     family: &'static str,
-    /// The family's own give-up text. §FS-rhei-agents.8.4
+    /// The family's own give-up text, or Codex's capacity sentence. §FS-rhei-agents.8.4
     signal: String,
     /// Whether the provider answered anything in the session, as the family
     /// counts an answer, so the worker had begun the work.
@@ -65,9 +66,10 @@ struct ProviderUnavailable {
 
 /// Recognize a session whose family's own retries gave up on its provider: pi's
 /// from everything but the missing output, which only the output check knows,
-/// and Claude Code's from its non-zero exit. The family is tested and the
-/// registry id never is; an invocation with no provider to key the wait on is
-/// not recognized, and a timeout or interruption is classified first.
+/// and Claude Code's from its non-zero exit; and a Codex session turned away at
+/// capacity, from its non-zero exit. The family is tested and the registry id
+/// never is; an invocation with no provider to key the wait on is not
+/// recognized, and a timeout or interruption is classified first.
 /// §FS-rhei-provider-unavailability
 fn classify_provider_unavailable(
     resolved: &ResolvedAgent,
@@ -80,15 +82,16 @@ fn classify_provider_unavailable(
     if timed_out || interrupted {
         return None;
     }
-    // pi exits 0 on a give-up; Claude Code exits non-zero. §FS-rhei-provider-unavailability.1
-    // §FS-rhei-provider-unavailability.2
+    // pi exits 0 on a give-up; Claude Code and Codex exit non-zero. §FS-rhei-provider-unavailability.1
+    // §FS-rhei-provider-unavailability.2 §FS-rhei-provider-unavailability.4
     let family = match (resolved.family(), status.success()) {
         ("pi", true) => "pi",
         ("claude-code", false) => "claude-code",
+        ("codex", false) => "codex",
         _ => return None,
     };
-    // Resolved, or derived from pi's model reference; never for Claude Code.
-    // §FS-rhei-provider-unavailability.2
+    // Resolved, or derived from pi's model reference; never for Claude Code or Codex.
+    // §FS-rhei-provider-unavailability.2 §FS-rhei-provider-unavailability.4
     let identity = resolved_provider_identity(resolved)?;
     // Stderr and non-JSON stdout contribute nothing. §FS-rhei-provider-unavailability
     let events = captured_lines
@@ -97,6 +100,7 @@ fn classify_provider_unavailable(
         .filter_map(|(_, line)| serde_json::from_str::<serde_json::Value>(line).ok());
     let (signal, answered) = match family {
         "pi" => pi_gave_up_retrying(events)?,
+        "codex" => codex_model_at_capacity(events.collect())?,
         _ => claude_code_gave_up_retrying(events.collect())?,
     };
     Some(ProviderUnavailable { identity, family, signal, answered, observed })
@@ -146,6 +150,33 @@ fn claude_code_gave_up_retrying(events: Vec<serde_json::Value>) -> Option<(Strin
         .collect();
     let signal = if text.is_empty() { "no error message".to_string() } else { text.join(" ") };
     Some((signal, answered))
+}
+
+/// Codex's fixed text for its typed `ServerOverloaded` error, which it never
+/// retries: the one sentence any recognition reads. §FS-rhei-provider-unavailability.4
+const CODEX_AT_CAPACITY: &str = "Selected model is at capacity. Please try a different model.";
+
+/// Codex's own verdict: the last `error` event's message, decoded as the
+/// usage-limit refusal's is, is exactly and wholly its capacity sentence, and
+/// no item the model produced completed after it. Returns the sentence and
+/// whether the model produced any item in the session; an `error` item is
+/// Codex's own notice and never counts. `turn.failed` is not read.
+/// §FS-rhei-provider-unavailability.4 §FS-rhei-provider-unavailability.3
+fn codex_model_at_capacity(events: Vec<serde_json::Value>) -> Option<(String, bool)> {
+    let answers = |event: &serde_json::Value| {
+        event["type"] == "item.completed" && event["item"]["type"] != "error"
+    };
+    let last_error = events.iter().rposition(|event| event["type"] == "error")?;
+    // One line, the whole of it; a second line or any text around it is not the sentence.
+    let mut lines = codex_error_message(&events[last_error])?.lines();
+    if lines.next() != Some(CODEX_AT_CAPACITY) || lines.next().is_some() {
+        return None;
+    }
+    // Condition 5: the model produced something after the notice, so it did not end the session.
+    if events[last_error + 1..].iter().any(answers) {
+        return None;
+    }
+    Some((CODEX_AT_CAPACITY.to_string(), events.iter().any(answers)))
 }
 
 /// The last `auto_retry_end` failed at the `maxAttempts` of the last
@@ -206,6 +237,16 @@ fn unavailable_backoff_minutes(n: u64) -> i64 {
 }
 
 impl ProviderUnavailable {
+    /// The warning's `{verdict}`, the family's own: a give-up for `pi` and
+    /// `claude-code`, and for `codex`, which never retries an overload, the
+    /// turning-away. §FS-rhei-agents.3.2.1
+    fn verdict(&self) -> String {
+        match self.family {
+            "codex" => format!("codex reported the model at capacity ({})", self.signal),
+            family => format!("{family} gave up retrying ({})", self.signal),
+        }
+    }
+
     /// The wait the visit's `n`-th unavailable ending writes, keyed as a
     /// refusal's is and read by everything that reads one. §FS-rhei-run.3.3
     fn wait(&self, n: u64) -> Option<ProviderLimit> {

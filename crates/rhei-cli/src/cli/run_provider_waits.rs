@@ -1,7 +1,7 @@
 // What an agent's exit does when its provider made a wait of it: a refusal
 // parks the ticket until its reset, and a session whose own retries gave up on
-// its provider has its spawn record rewritten and waits out a backoff, or halts
-// a spent visit.
+// its provider, or that Codex turned away at capacity, has its spawn record
+// rewritten and waits out a backoff, or halts a spent visit.
 //
 // Its own part because both ways an agent exit is judged — the single worker
 // and the pool — reach the same decisions and must say the same thing there,
@@ -60,7 +60,8 @@ struct AgentStall<'a> {
     verdict: Option<&'a ProviderUnavailable>,
 }
 
-/// Settle a recognized give-up on a non-zero exit before any routing, with or
+/// Settle a recognized unavailability on a non-zero exit — a `claude-code`
+/// give-up or a `codex` model at capacity — before any routing, with or
 /// without `--continue-on-error`, the one way for the single worker and the
 /// pool; `stall.missing` is the output check's list, run as on exit `0`. Whether
 /// it settled: a record that cannot be rewritten stays `exited` and charged and
@@ -123,12 +124,10 @@ fn settle_provider_unavailable(
     }
     let warn = |text: String| emit_run_message(sink, rhei_tui::MessageLevel::Warn, text);
     warn(format!(
-        "  warning: the provider was unavailable for task {} in state '{}': {} gave up \
-         retrying ({}); {}",
+        "  warning: the provider was unavailable for task {} in state '{}': {}; {}",
         stall.task_id,
         stall.state,
-        verdict.family,
-        verdict.signal,
+        verdict.verdict(),
         unavailable_charge(record, verdict)
     ));
     if record.attempt_charged && !matches!(stall.outlook, RetryOutlook::AttemptsLeft) {

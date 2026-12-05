@@ -160,34 +160,6 @@ fn unique_safe_boundary_with_resolver(
     resolve(&boundary)
 }
 
-/// Expose Claude stdout result and Codex error.message logical lines.
-/// Keep other physical lines and independent signals intact. §FS-rhei-agents.2.3
-fn provider_limit_output_lines(
-    family: &str,
-    captured_lines: &[(rhei_tui::AgentStream, String)],
-) -> Vec<String> {
-    let mut lines = Vec::new();
-    for (stream, raw_line) in captured_lines {
-        if *stream == rhei_tui::AgentStream::Stdout {
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(raw_line) {
-                let field = match (family, value.get("type").and_then(serde_json::Value::as_str)) {
-                    ("claude-code", Some("result")) => Some("result"),
-                    ("codex", Some("error")) => Some("message"),
-                    _ => None,
-                };
-                if let Some(field) = field {
-                    if let Some(text) = value.get(field).and_then(serde_json::Value::as_str) {
-                        lines.extend(text.lines().map(str::to_owned));
-                        continue;
-                    }
-                }
-            }
-        }
-        lines.push(raw_line.clone());
-    }
-    lines
-}
-
 /// Recognize the reset signal of a provider in `RECOGNIZED_PROVIDERS` and turn
 /// its local minute into the first safe UTC instant after that minute. Dated
 /// Codex signals retain one native resolver and reject non-unique results.

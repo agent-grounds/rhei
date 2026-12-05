@@ -109,31 +109,47 @@ pub fn setup_supervision(
 }
 
 /// [`setup_supervision`] with the agent body given whole, for a scenario whose
-/// supervisor does something other than write a brief per child.
+/// supervisor does something other than write a brief per child. §FS-rhei-supervision.7
 pub fn setup_supervision_with_agent(
     prefix: &str,
     plan: &str,
     machine: &str,
     script: &str,
 ) -> (TestDir, PathBuf, PathBuf) {
+    setup_supervision_with_agent_timeout(prefix, plan, machine, script, "30s")
+}
+
+/// Configure execution margins without changing other supervision scenarios. §REQ-cross-platform.8
+pub fn setup_supervision_with_agent_timeout(
+    prefix: &str,
+    plan: &str,
+    machine: &str,
+    script: &str,
+    timeout: &str,
+) -> (TestDir, PathBuf, PathBuf) {
     let dir = unique_temp_dir(prefix);
     let plan_path = write_fixture_file(&dir, "plan.rhei.md", plan);
     let machine_path = write_fixture_file(&dir, "states.yaml", machine);
     let script = write_python_agent(&dir, "mock-agent.py", script);
-    let settings_dir = dir.join(".agent-grounds/rhei");
+    write_supervision_agent_settings(&dir, &script, timeout);
+    (dir, plan_path, machine_path)
+}
+
+/// The profile and fallback must use the same execution margin. §REQ-cross-platform.8
+pub fn write_supervision_agent_settings(root: &Path, script: &Path, timeout: &str) {
+    let settings_dir = root.join(".agent-grounds/rhei");
     fs::create_dir_all(&settings_dir).expect("create settings dir");
-    let command = fixture_command(&script);
+    let command = fixture_command(script);
     fs::write(
         settings_dir.join("settings.json"),
         format!(
             r#"{{
-  "defaults": {{ "agent": "mock", "agent_timeout": "30s" }},
-  "agents": {{ "mock": {{ "command": {command}, "prompt_flag": "--prompt", "timeout": "30s" }} }}
+  "defaults": {{ "agent": "mock", "agent_timeout": "{timeout}" }},
+  "agents": {{ "mock": {{ "command": {command}, "prompt_flag": "--prompt", "timeout": "{timeout}" }} }}
 }}"#
         ),
     )
     .expect("write settings");
-    (dir, plan_path, machine_path)
 }
 
 /// The `<task> <state> <visit>` lines the mock agent logged, in order.

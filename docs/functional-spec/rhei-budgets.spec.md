@@ -675,7 +675,8 @@ The condition is the whole of what `rhei budget forget` is
 door where that residual already is rather than opening a second one: it
 **refuses** every account whose journal is still there and is this root's own,
 verifying or damaged, so no working balance is ever reset by it and no journal
-that is this project's own is given up instead of restored. The one present
+that is this project's own is given up instead of reconciled. A journal ahead
+of its witness requires the deliberate choice of [§FS-rhei-budgets.5.4.4](rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness), never silent adoption or rollback. The one present
 journal it retires is a copy's claim on an account another root still holds,
 and that retirement touches neither the witness nor the index, which are the
 holder's ([§FS-rhei-budgets.5.4.1](rhei-budgets.spec.md#541-a-second-root-presenting-the-account)). It keeps the receipts rather than unlinking
@@ -721,7 +722,8 @@ it reports any absent account ([§FS-rhei-budgets.10](rhei-budgets.spec.md#10-rh
 **Damaged** — a witness exists for this root but the journal is absent,
 truncated, or its hash chain does not verify; or the account this root presents
 is held by another root; or the witness's tail was written from another root;
-or the witness ends mid-receipt.
+or the witness ends mid-receipt; or a valid journal strictly extends its
+nonempty, whole-receipt witness ([§FS-rhei-budgets.5.4.4](rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness)).
 New work is **refused**, naming both paths. This includes program states in
 both sequential execution and the worker pool: account trust is verified before
 creating the subprocess or recording an attempt start. It also comes before a
@@ -740,17 +742,18 @@ This is a check before starting work, not a lock held for the subprocess's
 lifetime or a guarantee against damage occurring after verification.
 
 A damaged account is never repaired
-in place; what a refusal offers depends on which of six sub-cases it is,
+automatically; what a refusal offers depends on which of seven sub-cases it is,
 because they are not the same accident:
 
 | sub-case | what is true | what the refusal offers |
 |---|---|---|
 | `journal_absent` | the journal file is not there at all | both readings, and one runnable command for each |
 | `journal_truncated` | a journal exists but holds fewer receipts than the witness | restore it by copying the witness back |
-| `chain_broken` | a journal exists and its identity, sequence or hash chain does not verify | restore it by copying the witness back |
+| `chain_broken` | a journal's identity, sequence or hash chain does not verify, or two replay-valid histories diverge | restore it by copying the witness back |
 | `held_elsewhere` | the uuid this root presents is bound to another root that still holds it | both roots, and `rhei budget forget` for this one ([§FS-rhei-budgets.5.4.1](rhei-budgets.spec.md#541-a-second-root-presenting-the-account)) |
 | `foreign_tail` | the witness runs past the journal and that tail names another root | the other root, and setting the witness aside; never the copy ([§FS-rhei-budgets.5.4.2](rhei-budgets.spec.md#542-a-tail-written-from-another-root)) |
 | `witness_torn` | the witness ends in bytes after its last newline, the fragment of an append cut short | keeping the witness and trimming it to its last whole receipt; never the copy ([§FS-rhei-budgets.5.4.3](rhei-budgets.spec.md#543-a-witness-that-ends-mid-receipt)) |
+| `journal_ahead` | a replay-valid journal strictly extends a nonempty whole-receipt byte-prefix witness | inspect the unwitnessed tail, then deliberately accept or discard it; neither is a default ([§FS-rhei-budgets.5.4.4](rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness)) |
 
 The copy is offered only where the witness ends in a whole receipt. A witness
 that ends in a fragment carries it into whatever it is copied over, and the
@@ -772,9 +775,14 @@ with `budget show` continues to report the same damaged sub-case and remedies
 The names are the vocabulary a machine reader gets
 ([§FS-rhei-budgets.10](rhei-budgets.spec.md#10-rhei-budget)) and the reason the
 split exists. Where a journal is present **and its uuid is bound to this root,
-or to no root that still holds it**, it **is** this project's journal and its
-tail is what was lost, so copying the witness over it restores this project's
-own history and is the remedy. Where either half fails, the journal or the tail
+or to no root that still holds it**, it **is** this project's journal. Only
+when it is truncated or its chain is broken is restoration the remedy. A valid
+extension is unwitnessed history requiring a choice, not evidence of a lost
+journal tail. Two replay-valid histories diverge when neither is a byte prefix
+of the other: `chain_broken` retains copy-back recovery, but text, account-open
+refusals and JSON report both receipt counts and `diverges_at`, the sequence of
+the first unequal receipt. Invalid chains retain their verification errors.
+Where either ownership half fails, the journal or the tail
 belongs to someone else, and the copy would import it.
 
 Where the journal is **wholly absent**, that inference does not hold, because
@@ -936,11 +944,82 @@ fragment is the one record that a disk filled or a machine died mid-write.
 
 After the trim the account is read again and answered as whatever it then is:
 verified where the journal was the witness less the fragment, and otherwise
-the sub-case the whole receipts make — `journal_truncated` or `chain_broken`
+the sub-case the whole receipts make — `journal_ahead` with both deliberate
+choices ([§FS-rhei-budgets.5.4.4](rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness)), `journal_truncated` or `chain_broken`
 with the copy, which is then safe, or `journal_absent` with both readings. The
 report says so. Where the journal is wholly absent, `rhei budget forget` is
 offered beside the trim, because retiring keeps every byte, fragment included
 ([§FS-rhei-budgets.10](rhei-budgets.spec.md#10-rhei-budget)).
+
+#### 5.4.4. A journal ahead of its witness
+
+`journal_ahead` means the journal replays successfully and strictly extends a
+**nonempty**, whole-receipt byte-prefix witness. Its extra receipts are
+**unwitnessed**: a valid chain alone does not authorize committing them.
+`held_elsewhere` wins before reading the journal, followed by `foreign_tail`
+and `witness_torn`, before this comparison. A whole-receipt witness prefix
+followed by a fragment is therefore `witness_torn`, offering only trim, and
+becomes `journal_ahead` after trimming. A witness equal to the journal plus a
+fragment trims to verified. Equal histories, missing/empty-witness adoption,
+absent accounts, journal truncation and invalid chains keep their existing rules.
+Unknown receipt kinds keep their existing read-only handling.
+
+`budget show` in text and JSON reports both counts and the full ordered tail,
+each receipt's sequence, kind and ticket. A ticket is its recorded display id,
+otherwise its ticket identity, otherwise null (shown as no ticket in text).
+The report warns precisely which range copying the witness back would discard,
+and that discarding does **not undo task state**. It describes the tail's
+charges: applied transitions per ticket, invocations and spend, in the units
+and applicable lifetime/day windows of their bounds. Discard returns that
+capacity; accepting commits those charges. Explicitly name tail `adjust` and
+`release` receipts that raise headroom, and `identity` receipts whose recorded
+`source_path` lies outside the resolved root, using the same containment test
+as [§FS-rhei-budgets.5.4.2](rhei-budgets.spec.md#542-a-tail-written-from-another-root).
+
+Run/account-opening refusals stay concise: both counts, the unwitnessed range,
+counts by kind and the tickets involved, a receipt-loss warning, and a pointer
+to `rhei budget show` for the full list. Do not enumerate each receipt in that
+refusal; repeated receipts for a ticket must not grow it linearly. The full
+details and both external recovery choices belong in inspection and refused
+`forget`. Neither inspection nor refusal writes history, index or task bytes.
+All classifier consumers share this decision: opening, retirement/forget,
+init, adjust, manual transitions, removal's account check, and sequential/pool
+agent or program admission. Bounds, settings, reset, retry and selection offer
+no bypass; neither work nor forget silently accepts or resets this history.
+
+Tell the operator to stop account writers, inspect the tail, choose **accept**
+(journal over witness) or **discard** (`restore`, witness over journal), and
+rerun `budget show`. Neither choice is a default or automatic repair. Each
+offered remedy is one complete platform-quoted command, preserving **both**
+original histories under distinct stamped kept names beside the witness,
+through the existing kept-file mechanism, before replacing either live file.
+Print those kept locations. Join every backup and replacement with `&&` so a
+failed backup stops replacement. Existing kept originals must not be clobbered:
+a collision must preserve them, by another kept name or refusal. Kept files
+are outside `budgets/<uuid>/`; losing the journal and subsequently forgetting
+the account must keep them through authority retirement.
+
+The command shapes below use resolved paths and the platform's own quoting;
+`<kept-journal>` and `<kept-witness>` are distinct stamped names beside
+`<witness>`, never a journal-local recovery directory:
+
+```text
+test ! -e '<kept-journal>' && test ! -e '<kept-witness>' && cp '<journal>' '<kept-journal>' && cp '<witness>' '<kept-witness>' && cp '<journal>' '<witness>'
+test ! -e '<kept-journal>' && test ! -e '<kept-witness>' && cp '<journal>' '<kept-journal>' && cp '<witness>' '<kept-witness>' && cp '<witness>' '<journal>'
+if exist "<kept-journal>" (exit /b 1)
+if exist "<kept-witness>" (exit /b 1)
+copy /B /Y "<journal>" "<kept-journal>" && copy /B /Y "<witness>" "<kept-witness>" && copy /B /Y "<journal>" "<witness>"
+copy /B /Y "<journal>" "<kept-journal>" && copy /B /Y "<witness>" "<kept-witness>" && copy /B /Y "<witness>" "<journal>"
+```
+
+The two Windows collision guards precede either Windows copy chain on the same
+offered command line, joined with `&&`; a renderer may instead select fresh kept
+names while preserving the same collision guarantee. These are external,
+deliberate copies, not transactional repairs. Accepting
+commits everything in the tail, including changes beyond charges; discarding
+can remove real charges while transitioned task files remain as they are.
+Retaining both originals permits a later reconciliation. No repair subcommand,
+receipt format or automatic adoption is added.
 
 ### 5.5. One currency per account
 
@@ -1630,7 +1709,7 @@ fails *and* writes outside the path it named.
 The account's `health` is a closed vocabulary of two values, `verified` and
 `damaged`. Where it is `damaged` the report additionally carries the `damage`
 sub-case — one of `journal_absent`, `journal_truncated`, `chain_broken`,
-`held_elsewhere`, `foreign_tail`, `witness_torn`, the six of [§FS-rhei-budgets.5.4](rhei-budgets.spec.md#54-absent-damaged-adopted) — and where it is `verified` there is no `damage`
+`held_elsewhere`, `foreign_tail`, `witness_torn`, `journal_ahead`, the seven of [§FS-rhei-budgets.5.4](rhei-budgets.spec.md#54-absent-damaged-adopted) — and where it is `verified` there is no `damage`
 to carry. A reader may depend on both: neither gains a value without this
 section gaining it too.
 
@@ -1654,6 +1733,19 @@ cannot parse — and `project_id` and `account` mean there exactly what they mea
 in a verified report, the identity and the account **directory**, whether or not
 that directory is there.
 
+For `journal_ahead`, `receipts` remains the witness's whole-receipt count;
+`journal_receipts` is the journal count and `unwitnessed_receipts` is the full
+ordered array of `{sequence, kind, ticket}` described in
+[§FS-rhei-budgets.5.4.4](rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness).
+`accept` carries the complete journal-over-witness command; `restore` keeps its
+witness-over-journal meaning and includes the backups, with the receipt-loss
+warning in message/help. There is no `forget` or `trim` in this sub-case.
+True divergence adds `journal_receipts` and `diverges_at` while retaining
+`chain_broken` and `restore`. Existing members never change meaning. Text and
+JSON carry the same charge/headroom/foreign-identity facts, without prescribing
+additional JSON member names. Output routing, nonzero exit, read-only
+inspection and `show --rhei` narrowing display only remain unchanged.
+
 So does `project_root`, and its spelling is fixed for both health states: it is
 the target as the operator spelled it, which is what the text report's
 `Project:` line prints beside the identity. Everything that names where bytes are
@@ -1667,12 +1759,13 @@ to the same root the witness index is keyed by, and it is that key a retirement 
 
 `forget` retires a **root** rather than repairing an account: it is how an
 operator says that the path was reused, or the root is a copy, and the recorded
-account was not this project's. Eight cases, and three act:
+account was not this project's. Nine cases, and three act:
 
 | the account at this path | `forget` |
 |---|---|
 | journal present and verifying | **refuses**, exits non-zero, writes nothing, and names `adjust` as what changes an allowance |
 | journal present and damaged (`journal_truncated`, `chain_broken`) | **refuses**, exits non-zero, writes nothing, and names the restore of [§FS-rhei-budgets.5.4](rhei-budgets.spec.md#54-absent-damaged-adopted) |
+| journal present and ahead of its witness (`journal_ahead`) | **refuses**, exits non-zero, writes nothing, and offers inspection and both deliberate choices of [§FS-rhei-budgets.5.4.4](rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness) |
 | journal present and its tail from another root (`foreign_tail`) | **refuses**, exits non-zero, writes nothing, and names setting the witness aside ([§FS-rhei-budgets.5.4.2](rhei-budgets.spec.md#542-a-tail-written-from-another-root)) |
 | journal present and the witness ends mid-receipt (`witness_torn`) | **refuses**, exits non-zero, writes nothing, and names the trim ([§FS-rhei-budgets.5.4.3](rhei-budgets.spec.md#543-a-witness-that-ends-mid-receipt)) |
 | no witness claims this root | **refuses**, exits non-zero, naming the path — the lawful **absent** state has nothing to retire, and a path with no record is far more often a typo |
@@ -1687,11 +1780,11 @@ it.
 
 The refusal where a journal is **present** follows from
 [§FS-rhei-budgets.5.4](rhei-budgets.spec.md#54-absent-damaged-adopted) rather than adding to it: a journal that is there and bound
-to this root **is** this project's, so the remedy is to restore its tail, and retiring the root
+to this root **is** this project's, so the remedy is to reconcile its history, and retiring the root
 would discard a real account while leaving that journal exactly as unverifiable
 as it was — an operator left worse off than before they ran the command. Nothing
 is lost by narrowing, because a witness and a journal both present always have
-restore as their answer, or the trim first where the witness ends mid-receipt. A
+restoration, a deliberate accept/discard choice, or the trim first where the witness ends mid-receipt. A
 damaged report never offers `forget` in those
 sub-cases either; this says what happens when it is asked for anyway. A copy's
 journal is the one present journal that is not this root's: the account is the
@@ -1713,7 +1806,7 @@ identity is `ticket:<project-uuid>:<…>` ([§FS-rhei-budgets.5.2](rhei-budgets.
 recorded against the retired account is not in the new one. On a reused path
 there is no such key to lose, the plan files being a fresh copy. Anywhere else
 that is a reason to restore rather than to forget, which is why `forget` refuses
-a sound account and why a damaged report puts restore first.
+a sound account and why a damaged report offers the recovery its shape admits.
 
 ### 10.1. A target is recognized before anything is read
 

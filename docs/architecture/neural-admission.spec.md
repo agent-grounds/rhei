@@ -90,6 +90,18 @@ proceed. If any arm refuses, nothing is appended.
 
 ## 4. The chain and the witness
 
+The shared `budget::classify` diagnosis is used by ordinary opening,
+missing-directory opening and retirement, and carried to refusal and inspection
+renderers. After held-elsewhere, foreign-tail and torn-witness precedence, a
+replay-valid journal strictly extending a nonempty whole-receipt witness is
+`journal_ahead` ([§FS-rhei-budgets.5.4.4](../functional-spec/rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness)), never automatic adoption or rollback.
+The diagnosis carries both counts and ordered unwitnessed receipt metadata,
+charge/headroom context and both deliberate recovery commands. A true
+divergence retains `chain_broken`, carrying both counts and the first unequal
+sequence. Invalid chains retain verification errors. All account consumers,
+including forget, share the refusal; no append or lock order changes. Kept
+original histories live beside the witness and move with authority retirement.
+
 Each append writes the same bytes twice — to the witness first, then to the
 project journal — and syncs both. A crash between the two leaves the witness
 ahead, which is the **damaged** state of [§FS-rhei-budgets.5.4](../functional-spec/rhei-budgets.spec.md#54-absent-damaged-adopted) and refuses new

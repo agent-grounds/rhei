@@ -204,6 +204,7 @@ mod instantiate_project_validation_tests;
 mod instantiate_stop_point_tests;
 mod precise_parse_help_support;
 mod precise_parse_help_tests;
+mod precise_parse_remedy_regression_tests;
 // The reading takes a template path by its `/` spelling. §FS-rhei-errors.4.1
 #[cfg(unix)]
 mod instantiate_rendered_refusal_routes_tests;

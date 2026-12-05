@@ -95,6 +95,7 @@ struct PlanBreak {
     file: PathBuf,
     line: usize,
     message: String,
+    kind: rhei_core::parser::ParseErrorKind,
 }
 
 /// The run's in-flight regions and the restores it refused, behind one lock so
@@ -178,6 +179,7 @@ fn locate_plan_break(input: &Path) -> Option<PlanBreak> {
         file: err.file.unwrap_or_else(|| input.to_path_buf()),
         line: err.line?,
         message: err.message,
+        kind: err.kind,
     })
 }
 
@@ -251,13 +253,19 @@ impl WorkerRegions {
     }
 
     /// Stop the run on a break no exited worker answers for. §FS-rhei-run.3.7.6
+    #[cfg(test)]
     fn stop_on(&mut self, at: &PlanBreak) -> Report {
+        self.stop_on_with_loader(at, None)
+    }
+
+    /// Keep the loader's precise help when attributing an outside break. §FS-rhei-errors.1.2
+    fn stop_on_with_loader(&mut self, at: &PlanBreak, loader: Option<&Report>) -> Report {
         self.stop();
-        self.attributed_stop(at)
+        self.attributed_stop(at, loader)
     }
 
     /// The break no exited worker answers for, as the run stops on it. §FS-rhei-run.3.7.6
-    fn attributed_stop(&self, at: &PlanBreak) -> Report {
+    fn attributed_stop(&self, at: &PlanBreak, loader: Option<&Report>) -> Report {
         let place = format!("{}:{}", display_in_workspace(self.root.as_deref(), &at.file), at.line);
         // The plan no longer loads: read the file as the last load did. §FS-rhei-plan-language.2.1
         let role = self.last_loaded.as_ref().map(|load| load.document_role(&at.file));
@@ -271,11 +279,15 @@ impl WorkerRegions {
             Some(task) => format!("Task {task}'s text broke the plan at {place}"),
             None => format!("the plan broke at {place}"),
         };
-        // Text under a task's heading is text a worker could have written; any other
-        // line, a task file's first line included, gets the loader's help. §FS-rhei-run.3.7.6
+        // A parser's precise remedy survives attribution. §FS-rhei-errors.1.2
+        // Plain task-body errors retain worker guidance. §FS-rhei-run.3.7.6
         let help = match &owner {
-            Some(_) => format!("{}. Fix or remove that text, then re-run.", worker_edit_help()),
-            None => plan_authoring_help(),
+            Some(_) if !at.kind.has_specific_remedy() => {
+                format!("{}. Fix or remove that text, then re-run.", worker_edit_help())
+            }
+            // Reuse the loader's remedy and retry, including source provenance. §FS-rhei-errors.1.2
+            _ => loader.and_then(|err| err.help()).map(|help| help.to_string())
+                .unwrap_or_else(plan_authoring_help),
         };
         miette!(help = help, "{head} ({}).{refused}", at.message)
     }
@@ -309,20 +321,23 @@ fn load_run_plan(input: &Path) -> MietteResult<LoadedPlan> {
         let at = locate_plan_break(input);
         // The stop is decided once: a reload after it restores nothing and waits on nobody.
         if regions.stopped {
-            return Err(at.map_or(err, |at| regions.attributed_stop(&at)));
+            return Err(match at {
+                Some(at) => regions.attributed_stop(&at, Some(&err)),
+                None => err,
+            });
         }
         if let (Some(record), Some(at)) = (regions.held_holding(at.as_ref()), at.as_ref()) {
             let mut held = regions.held.remove(&record).expect("held exit found above");
             match restore_exited(&mut regions, &held, &record, at) {
                 Some(revert) => held.revert = Some(revert),
-                None => return Err(regions.stop_on(at)),
+                None => return Err(regions.stop_on_with_loader(at, Some(&err))),
             }
             regions.held.insert(record, held);
             continue;
         }
         if regions.classify(None, at.as_ref()) == BreakClass::Outside {
             return Err(match at {
-                Some(at) => regions.stop_on(&at),
+                Some(at) => regions.stop_on_with_loader(&at, Some(&err)),
                 None => {
                     regions.stop();
                     err
@@ -363,7 +378,7 @@ fn run_plan_as_last_loaded(input: &Path, err: Report) -> MietteResult<LoadedPlan
 fn attribute_startup_break(input: &Path, err: Report) -> Report {
     let regions = worker_regions();
     match (regions.armed, locate_plan_break(input)) {
-        (true, Some(at)) => regions.attributed_stop(&at),
+        (true, Some(at)) => regions.attributed_stop(&at, Some(&err)),
         _ => err,
     }
 }

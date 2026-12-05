@@ -184,14 +184,57 @@ fn io_error_help(path: &Path, kind: std::io::ErrorKind) -> String {
 }
 
 /// Help for a plan's parse error: the edit its kind names where it names one, and
-/// the plan-authoring help otherwise. §FS-rhei-errors.1.7
-fn parse_error_help(err: &rhei_core::parser::ParseError) -> String {
-    match err.kind {
-        rhei_core::parser::ParseErrorKind::TaskHeadingAboveTasks { tasks_section_follows } => {
-            task_heading_above_tasks_help(err.line, tasks_section_follows)
-        }
-        rhei_core::parser::ParseErrorKind::Plain => plan_authoring_help(),
+/// the plan-authoring help otherwise. Source provenance is independent of the
+/// invocation repeated after the edit. §FS-rhei-errors.1.2
+fn parse_error_help(path: Option<&Path>, err: &rhei_core::parser::ParseError) -> String {
+    parse_errors_help(std::iter::once((path, err)))
+}
+
+/// Keep every precise edit with its source, followed by one caller retry, even
+/// when errors come from several workspace files. §FS-rhei-errors.1.2
+fn parse_errors_help<'a>(
+    errors: impl IntoIterator<Item = (Option<&'a Path>, &'a rhei_core::parser::ParseError)>,
+) -> String {
+    let edits: Vec<_> = errors.into_iter().filter_map(|(path, err)| parse_error_edit(path, err)).collect();
+    if edits.is_empty() {
+        return plan_authoring_help();
     }
+    let edits = edits.join("; ");
+    // A discarded rendering holds nothing to retry on disk. §FS-rhei-errors.4.1
+    if let Some(retry) = rendering_retry_help() {
+        return format!("{edits} {retry}");
+    }
+    let retry = current_help_target().and_then(|target| target.retry.clone())
+        .unwrap_or_else(|| help_command("validate"));
+    format!("{edits}, then re-run: {retry}")
+}
+
+/// The source edit carried by the parser kind, independent of the invocation.
+/// §FS-rhei-errors.1.2
+fn parse_error_edit(path: Option<&Path>, err: &rhei_core::parser::ParseError) -> Option<String> {
+    let source = err.file.as_deref().or(path).map(diagnostic_location);
+    Some(match err.kind {
+        // The edit names the document holding the retired line. §FS-rhei-plan-language.2.2
+        rhei_core::parser::ParseErrorKind::RetiredStatesLine => {
+            let line = err.line.map_or_else(
+                || "the retired `**States:**` line".to_string(),
+                |n| format!("line {n}"),
+            );
+            match source {
+                Some(source) => format!("delete {line} of {source}"),
+                None => format!("delete {line}"),
+            }
+        }
+        // Both heading remedies share the retry policy. §FS-rhei-errors.1.7
+        rhei_core::parser::ParseErrorKind::TaskHeadingAboveTasks { tasks_section_follows } => {
+            let edit = task_heading_above_tasks_edit(err.line, tasks_section_follows);
+            match source {
+                Some(source) => format!("{edit} in {source}"),
+                None => edit,
+            }
+        }
+        rhei_core::parser::ParseErrorKind::Plain => return None,
+    })
 }
 
 /// The project root `--local` writes into, or the diagnostic for its absence.

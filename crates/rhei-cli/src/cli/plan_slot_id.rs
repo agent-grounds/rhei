@@ -11,21 +11,29 @@
 /// [`Cli::try_parse`], keeping each subcommand it matched (`list`, `budget init`)
 /// with the arguments it was given there, so a refusal can ask the definition what
 /// that subcommand takes and repeat what the user typed. §FS-rhei-errors.1.2.1.1
-fn parse_cli() -> Result<(Cli, Vec<InvokedLevel>), clap::Error> {
+fn parse_cli() -> Result<(Cli, Invocation), clap::Error> {
     use clap::FromArgMatches;
     let root = cli_command();
     let mut matches = root.clone().try_get_matches()?;
-    let mut invoked = Vec::new();
+    let mut invoked = Invocation { before: given_arguments(&root, &matches), ..Invocation::default() };
     let (mut command, mut level) = (&root, matches.subcommand());
     while let Some((name, sub)) = level {
         let Some(found) = command.find_subcommand(name) else { break };
         command = found;
-        invoked.push(InvokedLevel { name: name.to_string(), given: given_arguments(command, sub) });
+        invoked.levels.push(InvokedLevel { name: name.to_string(), given: given_arguments(command, sub) });
         level = sub.subcommand();
     }
     let cli =
         Cli::from_arg_matches_mut(&mut matches).map_err(|err| err.format(&mut cli_command()))?;
     Ok((cli, invoked))
+}
+
+/// Parsed invocation metadata, including arguments before the first subcommand.
+/// §FS-rhei-errors.1.2
+#[derive(Default)]
+struct Invocation {
+    before: Vec<GivenArgument>,
+    levels: Vec<InvokedLevel>,
 }
 
 /// One subcommand of the invocation, with what the command line gave it.
@@ -36,15 +44,21 @@ struct InvokedLevel {
 
 /// One argument given on the command line, already spelled as shell words.
 struct GivenArgument {
+    /// The clap slot, independent of its value or spelling.
+    id: String,
     /// Its `--long` name, so a refusal can leave out what it replaces.
     long: Option<String>,
     /// The raw value of a positional, so the token itself can be left out.
     positional: Option<String>,
+    /// The raw single value, for context-dependent path spelling.
+    value: Option<String>,
     words: Vec<String>,
+    /// The parser's order within this command, including repeated occurrences.
+    order: usize,
 }
 
 /// What `matches` holds from the command line for `command`'s own arguments, in
-/// definition order: a default or an environment value was not typed, and is
+/// invocation order: a default or an environment value was not typed, and is
 /// not repeated. §FS-rhei-errors.1.2.1.1
 fn given_arguments(command: &clap::Command, matches: &clap::ArgMatches) -> Vec<GivenArgument> {
     use clap::ArgAction;
@@ -69,32 +83,42 @@ fn given_arguments(command: &clap::Command, matches: &clap::ArgMatches) -> Vec<G
                     .collect()
             })
             .unwrap_or_default();
+        let mut indices = matches.indices_of(id).into_iter().flatten();
         if arg.is_positional() {
             for value in occurrences.into_iter().flatten() {
                 let words = vec![shell_quote(&value)];
-                given.push(GivenArgument { long: None, positional: Some(value), words });
+                given.push(GivenArgument { id: id.into(), long: None, value: Some(value.clone()), positional: Some(value), words,
+                    order: indices.next().unwrap_or(usize::MAX) });
             }
             continue;
         }
-        let words = match arg.get_action() {
-            ArgAction::Count => vec![flag; usize::from(matches.get_count(id))],
-            action if !action.takes_values() => vec![flag],
-            _ => occurrences
-                .iter()
-                .flat_map(|values| {
+        match arg.get_action() {
+            action if !action.takes_values() => {
+                let count = if matches!(action, ArgAction::Count) { usize::from(matches.get_count(id)) } else { 1 };
+                for _ in 0..count {
+                    given.push(GivenArgument { id: id.into(), long: long.clone(), positional: None, value: None,
+                        words: vec![flag.clone()], order: indices.next().unwrap_or(usize::MAX) });
+                }
+            }
+            _ => {
+                for values in &occurrences {
+                    let order = indices.next().unwrap_or(usize::MAX);
+                    for _ in 1..values.len() { indices.next(); }
                     // A value that reads as a flag is only taken attached to its own.
                     let attached = values.first().is_some_and(|v| v.starts_with('-'));
-                    match (attached, values.as_slice()) {
+                    let words = match (attached, values.as_slice()) {
                         (true, [value]) => vec![format!("{flag}={}", shell_quote(value))],
                         _ => std::iter::once(flag.clone())
                             .chain(values.iter().map(|v| shell_quote(v)))
                             .collect(),
-                    }
-                })
-                .collect(),
-        };
-        given.push(GivenArgument { long, positional: None, words });
+                    };
+                    given.push(GivenArgument { id: id.into(), long: long.clone(), positional: None,
+                        value: values.first().cloned(), words, order });
+                }
+            }
+        }
     }
+    given.sort_by_key(|argument| argument.order);
     given
 }
 
@@ -247,7 +271,7 @@ fn spelled_from_cwd(path: &Path) -> String {
 fn id_in_plan_slot_refusal(token: &Path) -> Report {
     let id = token.display().to_string();
     let subcommand =
-        current_help_target().and_then(|holder| PlanSlotSubcommand::of(&holder.invoked, &id));
+        current_help_target().and_then(|holder| PlanSlotSubcommand::of(&holder.invoked.levels, &id));
     if let Some(rhei) = project_rhei_named(&id) {
         let path = spelled_from_cwd(&rhei.entry);
         return match subcommand {

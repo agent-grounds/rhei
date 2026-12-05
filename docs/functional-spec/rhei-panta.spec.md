@@ -411,10 +411,10 @@ Admitted <N> new rhei member(s): <ids>
 
 A run narrowed with `--rhei` admits nothing: its candidate set stays the one
 resolved at startup ([§FS-rhei-run.2.5](rhei-run.spec.md#25-project-scope---rhei)), so it never schedules a ticket
-of a new member, but it still takes the member's run lock and keeps it in strict
-validation ([§FS-rhei-run.2.6](rhei-run.spec.md#26-run-lock)). Where that point says the lock is taken
-"before admitting the member", a narrowed run takes it and stops there. Such a
-run never reports the member as admitted. It reports it on a line of its own
+of a new member. It still takes the member's run lock ([§FS-rhei-run.2.6](rhei-run.spec.md#26-run-lock)) and
+keeps the member in strict validation ([§FS-rhei-run.2.5](rhei-run.spec.md#25-project-scope---rhei), [§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop)), but the
+member never becomes a candidate. Such a run never reports the member as
+admitted. It reports it on a line of its own
 that names the member and says the run locked it and will not schedule it
 because it lies outside the `--rhei` scope, for example:
 

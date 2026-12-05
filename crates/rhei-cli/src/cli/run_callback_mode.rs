@@ -147,7 +147,9 @@ fn run_callback_mode(
         // no-work decision. §FS-rhei-panta.6.2 §FS-rhei-run.3
         let (loaded, admitted) = live.checkpoint(input, &workspace_root, opts, identity)?;
         if !admitted.is_empty() {
-            run_info!("Admitted {} new rhei member(s): {}", admitted.len(), admitted.join(", "));
+            for line in admission_checkpoint_lines(&admitted, &rhei_scope) {
+                run_info!("{line}");
+            }
             report_guard.machines = live.machines.clone();
         }
         let (machines, settings) = (&live.machines, &live.settings);

@@ -158,6 +158,29 @@ impl LiveRunContext {
     }
 }
 
+/// The journal lines an admission checkpoint prints for the members it found.
+/// An in-scope member is admitted; one a `--rhei` narrowing keeps out is only
+/// locked and never scheduled, so it is never called admitted. Every caller
+/// prints through this, each on its own sink. §FS-rhei-panta.6.2.1
+fn admission_checkpoint_lines(admitted: &[String], scope: &RheiScope) -> Vec<String> {
+    let (in_scope, out_of_scope): (Vec<&str>, Vec<&str>) = admitted
+        .iter()
+        .map(String::as_str)
+        .partition(|id| scope.as_ref().is_none_or(|scope| scope.contains(*id)));
+    let mut lines = Vec::new();
+    if !in_scope.is_empty() {
+        lines.push(format!("Admitted {} new rhei member(s): {}", in_scope.len(), in_scope.join(", ")));
+    }
+    if !out_of_scope.is_empty() {
+        lines.push(format!(
+            "Locked {} new rhei member(s) outside the --rhei scope (not scheduled): {}",
+            out_of_scope.len(),
+            out_of_scope.join(", ")
+        ));
+    }
+    lines
+}
+
 /// Acquire a sorted root delta with the same foreground wait and detached-child
 /// refusal as startup acquisition. §FS-rhei-run.2.6
 fn acquire_run_locks_for_roots<'a>(

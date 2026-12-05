@@ -272,12 +272,9 @@ fn refill_parallel_worker_pool(
         Err(_) if inflight.slicing => return Ok((ParallelScheduleOutcome::none(), None)),
         Err(err) => return Err(err),
     };
-    if !admitted.is_empty() {
-        emit_run_message(
-            sink,
-            rhei_tui::MessageLevel::Info,
-            format!("Admitted {} new rhei member(s): {}", admitted.len(), admitted.join(", ")),
-        );
+    // The scope the ready set is narrowed by decides what the line calls them. §FS-rhei-panta.6.2.1
+    for line in admission_checkpoint_lines(&admitted, &rhei_scope_set(opts.rhei_scope())) {
+        emit_run_message(sink, rhei_tui::MessageLevel::Info, line);
     }
     let machines = &live.machines;
     let settings = &live.settings;

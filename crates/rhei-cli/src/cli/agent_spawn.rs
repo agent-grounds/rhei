@@ -29,6 +29,8 @@ struct AgentSpawnOutcome {
     /// The Codex configuration fallbacks this invocation's own output carried,
     /// distinct and in the order first seen. §FS-rhei-configuration-fallbacks
     configuration_fallbacks: Vec<String>,
+    /// The stream's last error text, for an unrecognized exit. §FS-rhei-run.3.9
+    error_text: Option<String>,
 }
 
 /// How a spawn ended when its log closed: the one spelling the spawn record, the
@@ -293,6 +295,7 @@ fn spawn_and_wait_agent_with_environment(
                 provider_limit: None,
                 provider_unavailable: None,
                 configuration_fallbacks: Vec::new(),
+                error_text: None,
             });
         }
         // A command line too large to hand over fails here exactly as a missing
@@ -453,6 +456,9 @@ fn spawn_and_wait_agent_with_environment(
         .lock()
         .map(|lines| codex_configuration_fallbacks(resolved.family(), &lines))
         .unwrap_or_default();
+    // Quoted only, never matched. §FS-rhei-run.3.9
+    let error_text =
+        captured_lines.lock().ok().and_then(|l| agent_stream_error_text(resolved.family(), &l));
     let timeout_message =
         if timed_out { resolved.timeout_secs.map(format_duration_human) } else { None };
     let ending = spawn_ending(provider_limit.is_some(), timed_out, interrupted);
@@ -519,5 +525,6 @@ fn spawn_and_wait_agent_with_environment(
         provider_limit,
         provider_unavailable,
         configuration_fallbacks,
+        error_text,
     })
 }

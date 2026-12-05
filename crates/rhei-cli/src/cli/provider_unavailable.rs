@@ -142,13 +142,8 @@ fn claude_code_gave_up_retrying(events: Vec<serde_json::Value>) -> Option<(Strin
         .iter()
         .rev()
         .find(|event| is_assistant(event) && event["is_api_error_message"] == true)?;
-    let text: Vec<&str> = give_up["message"]["content"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|block| block["text"].as_str())
-        .collect();
-    let signal = if text.is_empty() { "no error message".to_string() } else { text.join(" ") };
+    let signal = claude_code_api_error_text(give_up)
+        .unwrap_or_else(|| "no error message".to_string());
     Some((signal, answered))
 }
 

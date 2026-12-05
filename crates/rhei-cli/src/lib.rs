@@ -118,6 +118,7 @@ include!("cli/provider_limit_grammar.rs");
 include!("cli/provider_limits.rs");
 include!("cli/provider_event_text.rs");
 include!("cli/provider_unavailable.rs");
+include!("cli/agent_stream_error_text.rs");
 include!("cli/codex_config_fallbacks.rs");
 include!("cli/subtree_supervision.rs");
 include!("cli/subtree_supervision_owner.rs");

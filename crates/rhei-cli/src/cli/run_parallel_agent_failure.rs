@@ -21,6 +21,8 @@ struct ParallelAgentFailure<'a> {
     /// §FS-rhei-transitions.4.4
     exit_route: Option<&'a ProgramExitRoute>,
     spawn_record: &'a Path,
+    /// The last error text the agent's stream carried. §FS-rhei-run.3.9
+    error_text: Option<&'a str>,
 }
 
 fn route_parallel_agent_failure(
@@ -55,7 +57,11 @@ fn route_parallel_agent_failure(
         emit_run_message(
             sink,
             MessageLevel::Error,
-            format!("  error: agent exited with code {code} for task {task_id_str}"),
+            // Quote the stream's own error text, if any. §FS-rhei-run.3.9
+            format!(
+                "  error: agent exited with code {code} for task {task_id_str}{}",
+                stream_error_suffix(failure.error_text)
+            ),
         );
         failure.exit_route.map(|exit_route| {
             fire_agent_exit_transition(
@@ -97,11 +103,14 @@ fn route_parallel_agent_failure(
             // time out again, once per free slot, for the whole pass.
             progress.stalled_tasks.insert(task_id_str.to_string());
         }
+        // The abort says why where the stream did. §FS-rhei-run.3.9
         None if !opts.continue_on_error() => {
             return Err(miette!(
                 help = run_report_help(),
-                "agent exited with code {code} for Task {task_id_str}. \
-                 Use --continue-on-error to skip failures."
+                "agent exited with code {code} for Task {task_id_str}{}{}\
+                 Use --continue-on-error to skip failures.",
+                stream_error_suffix(failure.error_text),
+                stream_error_advice_separator(failure.error_text)
             ));
         }
         // `--continue-on-error` skips the failure; it must not turn it into an

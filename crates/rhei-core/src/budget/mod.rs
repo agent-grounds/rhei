@@ -54,6 +54,8 @@ mod index_refusal_tests;
 #[cfg(test)]
 mod index_refusals;
 #[cfg(test)]
+mod journal_ahead_tests;
+#[cfg(test)]
 mod ledger_tests;
 #[cfg(test)]
 mod nonstart_tests;

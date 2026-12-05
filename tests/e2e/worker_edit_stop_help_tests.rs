@@ -100,7 +100,11 @@ fn assert_loader_help(dir: &TestDir, plan: &Path, head: &str, message: &str) {
 fn a_retired_states_line_stops_the_run_with_the_loaders_help() {
     let dir = unique_temp_dir("stop-help-states-line");
     let index = "# Rhei: demo\n**States:** x\n\n### Task 1: One\n**State:** pending\n\nBody.\n";
-    let plan = directory_plan(&dir, "states-line", index, &[]);
+    // Match the child's resolved cwd when macOS aliases /var to /private/var,
+    // so the source edit stays relative while the retry keeps its absolute target.
+    let plan =
+        rhei_core::platform::canonical_path(&directory_plan(&dir, "states-line", index, &[]))
+            .expect("the workspace path should resolve");
     let edit = "delete line 2 of states-line/index.rhei.md";
     let validate = rhei(&dir, &["validate"], &plan);
     assert!(!validate.status.success(), "validate refuses it too\n{}", validate.stderr);

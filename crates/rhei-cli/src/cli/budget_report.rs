@@ -76,8 +76,9 @@ fn budget_report_damaged(
 
 /// The next action, by sub-case.
 ///
-/// Where a journal is present it **is** this project's and its tail is what
-/// was lost, so the next action is the restore. Where it is wholly absent the
+/// A present own journal requires reconciliation: journal-ahead offers both
+/// deliberate choices, while lost or divergent history offers restore.
+/// §FS-rhei-budgets.5.4.4 Where the journal is wholly absent the
 /// tool does not know whose history this is, so the next action is the one
 /// command that lets the operator say — and never the copy, which succeeds and
 /// charges a new project for the spend of the one that used the path before
@@ -89,6 +90,10 @@ fn budget_report_damaged(
 /// is offered the copy of the witness. §FS-rhei-budgets.5.4.1
 /// §FS-rhei-budgets.5.4.2 §FS-rhei-budgets.5.4.3
 fn budget_damaged_help(diagnosis: &Diagnosis) -> String {
+    if diagnosis.unwitnessed.is_some() {
+        return format!("stop account writers, inspect the unwitnessed tail, choose accept or discard, then rerun {}",
+            help_subcommand_or_bare("budget show", "", ""));
+    }
     let offered = budget_offered_forget(diagnosis);
     if let Some(set_aside) = diagnosis.set_aside_command() {
         return format!("{SET_ASIDE_LEAD_IN}{set_aside}");
@@ -125,7 +130,7 @@ fn budget_offered_forget(diagnosis: &Diagnosis) -> Option<String> {
 /// The same facts as named members, for a harness that reads a damaged
 /// account. The vocabulary is the closed one of §FS-rhei-budgets.10: `health`
 /// is `damaged` here and `verified` nowhere else, and `damage` is one of the
-/// six sub-cases. `held_by` and `foreign_root` name the other root under the
+/// seven sub-cases. `held_by` and `foreign_root` name the other root under the
 /// two sub-cases that have one, `restore` is absent where the witness is not
 /// this root's to restore from, and `trim` is present under `witness_torn` and
 /// nowhere else, because a cut of the witness under `restore`'s name would give
@@ -152,6 +157,22 @@ fn budget_damaged_details(
     details.insert("witness".into(), serde_json::json!(diagnosis.witness));
     details.insert("receipts".into(), diagnosis.history.receipts.into());
     details.insert("invocations".into(), diagnosis.history.invocations.into());
+    // §FS-rhei-budgets.10 §FS-rhei-budgets.5.4.4
+    if let Some(count) = diagnosis.journal_receipts {
+        details.insert("journal_receipts".into(), count.into());
+    }
+    if let Some(sequence) = diagnosis.diverges_at {
+        details.insert("diverges_at".into(), sequence.into());
+    }
+    if let Some(tail) = &diagnosis.unwitnessed {
+        details.insert("unwitnessed_receipts".into(), serde_json::json!(tail.receipts));
+        details.insert("unwitnessed_charges".into(), serde_json::json!(tail.charges));
+        details.insert("unwitnessed_headroom".into(), serde_json::json!(tail.headroom));
+        details.insert("unwitnessed_foreign_identities".into(), serde_json::json!(tail.foreign_identities));
+    }
+    if let Some(accept) = diagnosis.accept_command() {
+        details.insert("accept".into(), accept.into());
+    }
     if let Some(restore) = diagnosis.restore_command() {
         details.insert("restore".into(), restore.into());
     }
@@ -219,9 +240,14 @@ fn budget_damaged_lines(diagnosis: &Diagnosis, target: &Path) -> Vec<String> {
     if let Some(trim) = diagnosis.trim_command() {
         return budget_torn_lines(diagnosis, &trim, lines);
     }
+    // §FS-rhei-budgets.5.4.4
+    if diagnosis.unwitnessed.is_some() {
+        lines.extend(budget_ahead_lines(diagnosis));
+        return lines;
+    }
     let Some(forget) = budget_offered_forget(diagnosis) else {
         lines.push(
-            "This journal is this project's own and its tail is what was lost — restore it:"
+            "This journal is this project's own; restore its committed history:"
                 .into(),
         );
         lines.push(format!("  {}", diagnosis.restore_command().unwrap_or_default()));

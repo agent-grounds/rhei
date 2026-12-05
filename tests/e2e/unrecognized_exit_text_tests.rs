@@ -14,8 +14,7 @@ use serde_json::{json, Value};
 const CAPACITY: &str = "Selected model is at capacity. Please try a different model.";
 
 /// The text of `STATUS_401`'s `is_api_error_message` event.
-const UNAUTHORIZED: &str =
-    "Failed to authenticate. API Error: 401 Invalid authentication credentials";
+const UNAUTHORIZED: &str = "Failed to authenticate. API Error: 401 fake status 401";
 
 /// A Codex stream with an unrelated error item first, then the top-level
 /// `error` event and the `turn.failed` that carries the same message.
@@ -127,7 +126,6 @@ fn an_unrecognized_codex_exit_quotes_the_streams_error_text() {
 /// the lines quote its `is_api_error_message` text.
 // §FS-rhei-run.3.9
 #[test]
-#[ignore = "red until #795: UNAUTHORIZED names a text status-401.jsonl does not carry; the supervisor decides"]
 fn an_unrecognized_claude_code_exit_quotes_the_streams_error_text() {
     assert_every_mode_quotes("401-quoted", || Outage::claude(STATUS_401), UNAUTHORIZED);
 }

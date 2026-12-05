@@ -444,3 +444,46 @@ fn operator_an_interrupted_lock_open_is_retried_rather_than_degraded() {
     assert!(guard.0.file.is_some(), "the retry produced a real lock");
     assert!(guard_lock(&base, &root).is_file());
 }
+
+/// The lever is never named alone: the state directory it moves also holds the
+/// project's budget witness, so the message says to set it for every call on the
+/// project, or following it forks the account (agent-grounds/rhei#797).
+/// §FS-rhei-recover.4.1
+fn assert_names_the_witness(message: &str) {
+    for phrase in ["XDG_STATE_HOME", "budget witness", "every rhei call on this project"] {
+        assert!(message.contains(phrase), "the message should say {phrase:?}:\n{message}");
+    }
+}
+
+/// The exclusive refusal, in its text and in the help a diagnostic renders from
+/// it, says what else `XDG_STATE_HOME` moves. §FS-rhei-recover.4.1
+#[test]
+#[ignore = "red until #797: the lever names the budget witness and every call; implement removes this"]
+fn operator_exclusive_refusal_says_the_lever_also_moves_the_budget_witness() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = execution_root(dir.path(), "root");
+    lock_base(Some(&unwritable_base(dir.path())));
+    let refusal = RootAccessGuard::exclusive(&root).unwrap_err();
+    lock_base(None);
+    assert_names_the_witness(&refusal.to_string());
+    assert_names_the_witness(refusal_help(&refusal).expect("the refusal carries its remedy"));
+}
+
+/// The degradation warning is the message a sandboxed caller acts on without
+/// asking, so it says the same. §FS-rhei-recover.4.1
+#[test]
+#[ignore = "red until #797: the lever names the budget witness and every call; implement removes this"]
+fn operator_degradation_warning_says_the_lever_also_moves_the_budget_witness() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = execution_root(dir.path(), "witness");
+    let captured = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = Arc::clone(&captured);
+    let _overrides = Overrides;
+    set_warning_sink(Some(Box::new(move |text| sink.lock().unwrap().push(text.to_owned()))));
+    lock_base(Some(&unwritable_base(dir.path())));
+    drop(RootAccessGuard::shared(&root).expect("degraded hold"));
+    let lines = captured.lock().unwrap().clone();
+    let root = root.display().to_string();
+    let warning = lines.iter().find(|line| line.contains(&root)).expect("one warning");
+    assert_names_the_witness(warning);
+}

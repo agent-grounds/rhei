@@ -1009,8 +1009,11 @@ side proof that no process could have started. That proof is the **absence of a
 start record** for a reservation whose owning run is gone — established by
 acquiring that run's execution-root lock. A reservation found outstanding with
 no start record and a free execution-root lock is released by the next admission
-on the same account, with `proof: "no_start_record"`. A reservation with a start
-record is settled consumed, ambiguous or not, forever.
+on the same account, with `proof: "no_start_record"`. An execution-root lock that
+exists but cannot be opened, or whose try-acquisition fails for any reason other
+than another holder, was **not acquired and proves nothing**: the reservation
+stays outstanding, and its spend reserve is not marked `unsettled` (below). A
+reservation with a start record is settled consumed, ambiguous or not, forever.
 
 Recovery therefore needs no command and no new lock: it is one step inside an
 admission that already holds the account exclusively.

@@ -376,11 +376,29 @@ fn operator_exclusive_refusal_names_the_lock_the_root_and_the_lever() {
     assert!(probe.is_err(), "a nonblocking probe returns the failure, never Ok(None)");
 }
 
-/// The two overrides the warning case installs, put back from a drop: every
+/// Held by every case that installs the process-wide warning sink: two at once
+/// would replace or clear each other's sink, and the one that lost captures
+/// nothing. §FS-rhei-recover.4.1
+static SINK_HOLDER: Mutex<()> = Mutex::new(());
+
+/// The two overrides the warning cases install, put back from a drop: every
 /// assertion between them can panic, and a warning sink left behind is
 /// process-wide, so it would swallow the rest of the binary's warnings into a
-/// vector nobody reads. §FS-rhei-recover.4.1
-struct Overrides;
+/// vector nobody reads. It holds `SINK_HOLDER` from before the sink is set until
+/// after the drop clears it, since a field drops after `drop` runs; a poisoned
+/// hold is taken over, so one failing case does not fail the other.
+/// §FS-rhei-recover.4.1
+struct Overrides {
+    _holder: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Overrides {
+    fn install(sink: WarningSink) -> Self {
+        let _holder = SINK_HOLDER.lock().unwrap_or_else(|poison| poison.into_inner());
+        set_warning_sink(Some(sink));
+        Self { _holder }
+    }
+}
 
 impl Drop for Overrides {
     fn drop(&mut self) {
@@ -401,10 +419,9 @@ fn operator_degradation_warns_once_per_root() {
 
     let captured = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let sink = Arc::clone(&captured);
-    let _overrides = Overrides;
-    set_warning_sink(Some(Box::new(move |text| {
+    let _overrides = Overrides::install(Box::new(move |text| {
         sink.lock().unwrap().push(text.to_owned());
-    })));
+    }));
     lock_base(Some(&unwritable_base(dir.path())));
     for root in [&first, &first, &second] {
         drop(RootAccessGuard::shared(root).expect("degraded hold"));
@@ -445,7 +462,7 @@ fn operator_an_interrupted_lock_open_is_retried_rather_than_degraded() {
     assert!(guard_lock(&base, &root).is_file());
 }
 
-/// The lever is never named alone: the state directory it moves also holds the
+/// The lever is never named alone: the variable it names also places the
 /// project's budget witness, so the message says to set it for every call on the
 /// project, or following it forks the account (agent-grounds/rhei#797).
 /// §FS-rhei-recover.4.1
@@ -476,8 +493,8 @@ fn operator_degradation_warning_says_the_lever_also_moves_the_budget_witness() {
     let root = execution_root(dir.path(), "witness");
     let captured = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let sink = Arc::clone(&captured);
-    let _overrides = Overrides;
-    set_warning_sink(Some(Box::new(move |text| sink.lock().unwrap().push(text.to_owned()))));
+    let _overrides =
+        Overrides::install(Box::new(move |text| sink.lock().unwrap().push(text.to_owned())));
     lock_base(Some(&unwritable_base(dir.path())));
     drop(RootAccessGuard::shared(&root).expect("degraded hold"));
     let lines = captured.lock().unwrap().clone();

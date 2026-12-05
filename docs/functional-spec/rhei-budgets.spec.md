@@ -653,8 +653,9 @@ the bound one still holds it
 so on one machine a uuid has at most one live root and one root writes its
 history.
 
-Where that directory is, is the operator's, but it is one directory for the
-project: root guards live under the same base
+Where that directory is, is the operator's, but once it is set through
+`XDG_STATE_HOME` it must be the same for every call on the project: that
+variable also places the root guards
 ([§FS-rhei-recover.4.1](rhei-recover.spec.md#41-when-the-account-cannot-hold-a-lock)), and a call that moves it alone finds
 no witness and adopts the journal. The one place the witness may **not**
 be is inside the account it witnesses — a chain verifying against itself

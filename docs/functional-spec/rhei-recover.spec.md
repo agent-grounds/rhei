@@ -260,16 +260,17 @@ not create, the execution root it was for, the underlying error, and
 named when a shared acquisition degrades, as one warning on stderr per
 canonical root per process; stdout and the exit status are unchanged.
 
-The lever is never named alone. The same state directory holds the project's
-budget witness ([§FS-rhei-budgets.5.3](rhei-budgets.spec.md#53-the-witness)), and a call that finds no witness
-under it adopts the journal and writes a second one
+The lever is never named alone. Set to an absolute directory, `XDG_STATE_HOME`
+places the project's budget witness as well as the root guards
+([§FS-rhei-budgets.5.3](rhei-budgets.spec.md#53-the-witness)), and a call that finds no witness under the
+directory it names adopts the journal and writes a second one
 ([§FS-rhei-budgets.5.4](rhei-budgets.spec.md#54-absent-damaged-adopted)), so redirecting `XDG_STATE_HOME` for one call
 forks the project's budget account and the next call under the original
 directory refuses the journal. Wherever the lever is named - the refusal, the
 warning, and the refusal when no account state directory can be located at
-all - the message says that the directory holds the root guards **and** the
-budget witness, and that the variable must be set to the same writable
-directory for every rhei call on the project, not for one call alone.
+all - the message says that the variable places the root guards **and** the
+budget witness, and that it must be set to the same writable absolute directory
+for every rhei call on the project, not for one call alone.
 
 A hold is uniformly guarded or uniformly unguarded. A root already held is
 reused without re-probing the lock, so every nested load under one operation

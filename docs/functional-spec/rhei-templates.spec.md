@@ -478,6 +478,27 @@ what it requires of instantiation:
 - Where no unclosed opener can be identified, the message falls back to the
   position the underlying parser reported, and quotes that parser's own words
   rather than contradicting them.
+- An **unsafe input placement** into a YAML block scalar is refused before
+  the invalid rendered file is written, including with `--keep-on-error`. This
+  applies when interpolating an input's text makes the YAML invalid because a
+  carried line break leaves the scalar's indentation, or a carried character
+  is forbidden by YAML. It includes U+2028 LINE SEPARATOR, U+2029 PARAGRAPH
+  SEPARATOR, U+0085 NEXT LINE, U+000A LINE FEED and U+FFFE in that unsafe
+  placement; it is not a blanket ban on those characters or on multiline input.
+  The refusal identifies the original input name, the one-based item number
+  for a list item (also when emitted through a loop variable), the offending
+  `U+` code and its character name where assigned, and the destination template
+  file and block-scalar placement. The diagnostic or its help names the source
+  values file when supplied by `--values`; for other input sources it identifies
+  the supplying argument, file or manifest default. Help directs the reader to
+  correct that value for the named placement and retry instantiation, rather
+  than suggesting a template syntax error or validation of a rendered file.
+  This attribution follows the effective value through the supported input
+  resolution paths, not an overridden value's source. Unused and overridden
+  values are not refused for characters they never place. Currently successful
+  placements retain their bytes: ordinary Unicode text, text/script output,
+  valid multiline YAML placements and the input sentinel round trip
+  ([§FS-rhei-templates.5.4](rhei-templates.spec.md#54-reserved-code-points)). No quoting filter or value rewriting is implied.
 
 The `<path>` of every message and warning in this section is written in the
 platform's own spelling, so the file a Unix reader is sent to as

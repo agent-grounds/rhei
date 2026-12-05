@@ -1,0 +1,9 @@
+name: conventions-template
+version: 1.0.0
+description: Project conventions in instructions
+inputs:
+  - name: conventions
+    description: Project conventions
+    type: array
+    items:
+      type: string

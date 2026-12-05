@@ -133,7 +133,9 @@ Raise it.
         let dir = tempfile::tempdir().expect("tmpdir");
         let file = dir.path().join("plan.rhei.md");
         fs::write(&file, PLAN).expect("plan");
-        let at = |line| PlanBreak { file: file.clone(), line, message: "Malformed".into() };
+        let at = |line| PlanBreak {
+            file: file.clone(), line, message: "Malformed".into(), kind: Default::default(),
+        };
         let own = region(&file, Plan, PLAN, "1", 0);
         let mut registry = empty_registry();
         registry.in_flight.insert("plan.2".into(), region(&file, Plan, PLAN, "2", 1));
@@ -182,7 +184,9 @@ Raise it.
 
         let own = region(&task_file, TaskFile, &read_region_text(&task_file).expect("text"), "1", 0);
         assert_eq!(own.snapshot.heading, "### Task 1: Raise coverage");
-        let at = PlanBreak { file: task_file.clone(), line: 3, message: "Malformed".into() };
+        let at = PlanBreak {
+            file: task_file.clone(), line: 3, message: "Malformed".into(), kind: Default::default(),
+        };
         assert_eq!(empty_registry().classify(Some(&own), Some(&at)), BreakClass::Own);
         assert_eq!(task_owning_line(&task_file, TaskFile, 4).as_deref(), Some("ws.1"));
 

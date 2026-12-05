@@ -333,21 +333,21 @@ fn record_poll_self_loop(
 /// than this function's, because the budget's identity guard reads the same
 /// files and the two must not disagree about where a ticket's metadata lives.
 /// What is left here is how each form's failure is reported.
-/// §FS-rhei-panta.6
+/// Precise parse remedies survive this boundary. §FS-rhei-errors.1.2 §FS-rhei-panta.6
 fn parse_metadata_from_raw(path: &Path, raw: &str) -> MietteResult<Option<Metadata>> {
     rhei_core::metadata::parse_metadata_file(path, raw).map_err(|failed| match failed.form {
         MetadataForm::PantaManifest => miette!(
-            help = plan_authoring_help(),
+            help = parse_error_help(Some(path), &failed.error),
             "failed to parse Panta manifest for transition metadata: {}",
             failed.error.message
         ),
         MetadataForm::WorkspaceIndex => miette!(
-            help = plan_authoring_help(),
+            help = parse_error_help(Some(path), &failed.error),
             "failed to parse workspace index for transition metadata: {}",
             failed.error.message
         ),
         MetadataForm::Plan => {
-            miette!(help = plan_authoring_help(), "{}: {}", path.display(), failed.error.message)
+            miette!(help = parse_error_help(Some(path), &failed.error), "{}: {}", path.display(), failed.error.message)
         }
     })
 }
@@ -361,11 +361,12 @@ struct MetadataManifest {
 /// Parse the manifest that owns a ticket's runtime metadata, dispatching on
 /// which index form `path` names. A Panta manifest reaches here only for basin
 /// tickets, which have no index of their own. §FS-rhei-panta.6
+/// Its parse failures retain their precise remedies. §FS-rhei-errors.1.2
 fn parse_metadata_manifest(path: &Path, raw: &str) -> MietteResult<MetadataManifest> {
     if MetadataForm::of(path) == MetadataForm::PantaManifest {
         let manifest = rhei_core::parser::parse_panta_manifest(raw).map_err(|err| {
             miette!(
-                help = plan_authoring_help(),
+                help = parse_error_help(Some(path), &err),
                 "failed to parse Panta manifest for transition metadata: {}",
                 err.message
             )
@@ -377,7 +378,7 @@ fn parse_metadata_manifest(path: &Path, raw: &str) -> MietteResult<MetadataManif
     }
     let index = rhei_core::parser::parse_workspace_index(raw).map_err(|err| {
         miette!(
-            help = plan_authoring_help(),
+            help = parse_error_help(Some(path), &err),
             "failed to parse workspace index for transition metadata: {}",
             err.message
         )

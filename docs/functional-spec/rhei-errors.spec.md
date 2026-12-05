@@ -47,6 +47,17 @@ A runnable command reproduces the invocation the user actually typed — the
 arguments they already supplied plus the correction — so it can be pasted
 without re-deriving anything.
 
+When a parse refusal already identifies a precise edit, its closing help carries
+that edit and omits generic advice to check task metadata. Its diagnostic also
+omits the generic `Hint: check the markdown structure` paragraph. A plain parse
+error without a specific remedy retains its fallback guidance. If help offers
+a retry after the edit, it preserves the invoking subcommand and all supplied
+arguments, including flags and the target spelling, with shell-safe values
+under [§FS-rhei-errors.2](rhei-errors.spec.md#2-copy-paste-safety).
+It does not replace `list`, `states`, `render`, `transition`, or `run` with
+`validate`. This applies to human diagnostics and JSON `error.help` alike;
+the error fields and refusal exit behavior stay unchanged.
+
 One correction changes authored dependency text rather than retrying the
 refused read-only command: when an otherwise-valid consumed producer is absent
 from the consumer's direct `**Prior:**`, both `validate` and `run` name the
@@ -518,7 +529,9 @@ refused does not change; only what the refusal says does:
   check the task metadata. With no `## Tasks` in the plan it is to add
   `## Tasks` above line N, the heading's line. With a `## Tasks` later in the
   file the heading sits in a content section, so it is to move the task under
-  `## Tasks`.
+  `## Tasks`. Neither remedy is followed by the generic structural `Hint:`;
+  any offered retry preserves the invoking command and its supplied arguments
+  under [§FS-rhei-errors.1.2](rhei-errors.spec.md#12-help).
 - **One problem.** `rhei validate` reports it once. The missing `## Tasks`
   section is its cause, so it is not listed again beside it as a separate fault.
 

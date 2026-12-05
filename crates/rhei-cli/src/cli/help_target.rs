@@ -32,7 +32,10 @@ struct HelpTarget {
     operator: Option<OperatorInvocation>,
     /// The subcommands as invoked, with what each was given; empty where unknown.
     /// §FS-rhei-errors.1.2.1.1
-    invoked: Vec<InvokedLevel>,
+    invoked: Invocation,
+    /// The inherited shell-safe retry when a nested scope names another source.
+    /// §FS-rhei-errors.1.2
+    retry: Option<String>,
     /// What an omitted target discovers. Looked for once, and only by a help that
     /// prints it, so a command that succeeds never walks the tree for it.
     discovered: std::sync::OnceLock<Option<PathBuf>>,
@@ -47,19 +50,30 @@ impl HelpTarget {
             detached: is_headless_child(),
             ticket: None,
             operator: None,
-            invoked: Vec::new(),
+            invoked: Invocation::default(),
+            retry: None,
             discovered: std::sync::OnceLock::new(),
         }
     }
 
-    /// The same target, printed for the subcommand `invoked` names. §FS-rhei-errors.1.2.1.1
-    fn invoked(self, invoked: Vec<InvokedLevel>) -> Self {
+    /// Keep parsed arguments for retries built lazily in this invocation's context.
+    /// §FS-rhei-errors.1.2 §FS-rhei-errors.1.2.1.1
+    fn invoked(self, invoked: Invocation) -> Self {
         Self { invoked, ..self }
     }
 
     /// A target the command resolved for itself, such as the rhei `--into` named.
+    /// Renaming the repair target retains the caller's retry. §FS-rhei-errors.1.2
     fn naming(target: &Path) -> Self {
-        Self::new(Some(target.to_path_buf()), true, None)
+        let mut retry = current_help_target().and_then(|parent| parent.retry_command());
+        // A kept rendering is repaired and validated in place. §FS-rhei-errors.4.1
+        if rendered_origin(target).is_some_and(|origin| !origin.discarded) {
+            retry = None;
+        }
+        Self {
+            retry,
+            ..Self::new(Some(target.to_path_buf()), true, None)
+        }
     }
 
     /// Read before the command runs, so that what refuses first still knows the

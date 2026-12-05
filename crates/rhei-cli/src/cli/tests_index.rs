@@ -13,6 +13,7 @@ include!("tests_error_guidance.rs");
 include!("tests_diagnostic_coverage.rs");
 include!("tests_help_target_guard.rs");
 include!("tests_help_target_holder.rs");
+include!("tests_parse_remedies.rs");
 include!("tests_offered_command.rs");
 include!("tests_prompt_templates.rs");
 include!("tests_complete_reset_tooling.rs");

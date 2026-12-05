@@ -1,11 +1,11 @@
 //! The `help:` of an attributed stop follows the line that broke: a break under
-//! no task's heading gets the loader's plan-authoring help, and a break in the
-//! text under a task's heading keeps the help about what a task body may hold
-//! (agent-grounds/rhei#522).
+//! no task's heading gets the loader's help, and a plain break in the text under
+//! a task's heading keeps the help about what a task body may hold (#522).
+//! A precise parser remedy survives either attribution. §FS-rhei-errors.1.2
 //!
 //! Every case here is a plan broken before the run starts, so no worker runs:
 //! the startup load is attributed the way a mid-run reload is, and where the
-//! line falls is all that tells the two helps apart.
+//! parser kind and line distinguish the appropriate help.
 // §FS-rhei-run.3.7.6
 
 use std::fs;
@@ -69,7 +69,7 @@ fn assert_run_gives_loader_help(
     head: &str,
     message: &str,
     loader_help: &str,
-) {
+) -> CliRun {
     let run = run_once(dir, plan);
     assert!(run.stderr.contains(head), "the head names the line: `{head}`\n{}", run.stderr);
     assert!(run.stderr.contains(message), "the head carries the loader's message\n{}", run.stderr);
@@ -80,6 +80,7 @@ fn assert_run_gives_loader_help(
         "no task body holds the break, so the help must not send the reader to one: {help}"
     );
     assert!(help.contains(loader_help), "the help is the loader's (`{loader_help}`): {help}");
+    run
 }
 
 /// A header line of the index: there `rhei validate` gives the same parse
@@ -94,17 +95,33 @@ fn assert_loader_help(dir: &TestDir, plan: &Path, head: &str, message: &str) {
 
 /// The report's first fixture: a retired `**States:**` header line, on line 2
 /// of the index, above every task.
+/// §FS-rhei-plan-language.2.2 §FS-rhei-errors.1.2
 #[test]
 fn a_retired_states_line_stops_the_run_with_the_loaders_help() {
     let dir = unique_temp_dir("stop-help-states-line");
     let index = "# Rhei: demo\n**States:** x\n\n### Task 1: One\n**State:** pending\n\nBody.\n";
     let plan = directory_plan(&dir, "states-line", index, &[]);
-    assert_loader_help(
+    let edit = "delete line 2 of states-line/index.rhei.md";
+    let validate = rhei(&dir, &["validate"], &plan);
+    assert!(!validate.status.success(), "validate refuses it too\n{}", validate.stderr);
+    let validate_help = help_of(&validate);
+    let target = rhei_core::platform::shell_quote(&plan.display().to_string()).replace('\\', "/");
+    assert_eq!(validate_help, format!("{edit}, then re-run: rhei validate {target}"));
+    assert!(!validate.stderr.contains(PLAN_AUTHORING_HELP), "{}", validate.stderr);
+    assert!(!validate.stderr.contains("check the markdown structure"), "{}", validate.stderr);
+    let run = assert_run_gives_loader_help(
         &dir,
         &plan,
         "the plan broke at index.rhei.md:2 (",
         "is no longer part of the plan language",
+        edit,
     );
+    assert_eq!(
+        help_of(&run),
+        format!("{edit}, then re-run: rhei run --no-tui --no-dashboard {target}")
+    );
+    assert!(!run.stderr.contains(PLAN_AUTHORING_HELP), "{}", run.stderr);
+    assert!(!run.stderr.contains("check the markdown structure"), "{}", run.stderr);
 }
 
 /// The report's second fixture: a `## Tasks` section in a workspace index.

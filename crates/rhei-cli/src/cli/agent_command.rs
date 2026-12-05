@@ -471,8 +471,12 @@ fn format_required_tooling_error(
 }
 
 /// Format a [`SystemTime`] as an ISO 8601 UTC instant with second
-/// precision (`YYYY-MM-DDThh:mm:ssZ`). Used for the `started:` / `ended:`
-/// lines in the agent log header and footer.
+/// precision (`YYYY-MM-DDThh:mm:ssZ`). This is the crate's one formatter for
+/// an instant a run record writes, so the records cannot disagree about one:
+/// the agent log's `started:` / `ended:` lines (§FS-rhei-agents.8.2) and the
+/// callback context's `transition.timestamp` (§FS-rhei-transitions.1) both
+/// come from it, as do the evidence and accounting records. Call it rather
+/// than converting epoch seconds to a calendar date anywhere else.
 ///
 /// Implemented without a date crate. Howard Hinnant's `civil_from_days`
 /// algorithm converts an epoch-day count to year/month/day; epoch-second

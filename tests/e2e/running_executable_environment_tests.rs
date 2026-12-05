@@ -24,7 +24,7 @@ struct HostilePath {
     entries: Vec<PathBuf>,
 }
 
-fn hostile_path(root: &Path) -> HostilePath {
+fn hostile_path(root: &Path, launcher: Option<&Path>) -> HostilePath {
     let hostile = root.join("old-bin");
     let preserved_a = root.join("preserved-a");
     let preserved_b = root.join("preserved-b");
@@ -50,10 +50,48 @@ fn hostile_path(root: &Path) -> HostilePath {
     fs::set_permissions(&stub, fs::Permissions::from_mode(0o755))
         .expect("make hostile rhei executable");
 
-    let mut entries = vec![hostile, preserved_a, preserved_b];
+    let mut entries = launcher.map(Path::to_path_buf).into_iter().collect::<Vec<_>>();
+    entries.extend([hostile, preserved_a, preserved_b]);
     entries.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
     let value = std::env::join_paths(&entries).expect("join hostile PATH");
     HostilePath { value, entries }
+}
+
+/// A stand-in for a pyenv shim: a `python3` that does to `PATH` only what pyenv
+/// does - prepends its own directories - and then execs the real interpreter
+/// (`sys.executable`) by absolute path, so it never finds itself again. Returns the shim directory,
+/// which the caller puts first on the inherited `PATH`, where rhei resolves the
+/// worker's bare `python3`. A machine's interpreter launcher is shared state the
+/// verdict must not turn on (§REQ-test-isolation), so the test brings its own.
+fn path_editing_python3(root: &Path) -> PathBuf {
+    let interpreter = python_command();
+    // The interpreter itself, never a machine's own shim, so the prefix is only ours.
+    let real = Command::new(interpreter)
+        .args(["-c", "import sys; print(sys.executable)"])
+        .output()
+        .expect("locate the real interpreter");
+    let real = stdout(&real).trim().to_string();
+    assert!(Path::new(&real).is_file(), "`{interpreter}` names its executable: {real:?}");
+    let launcher = root.join("launcher");
+    let shims = launcher.join("shims");
+    let prepended = [launcher.join("versions/stand-in/bin"), launcher.join("libexec")];
+    for dir in prepended.iter().chain([&shims]) {
+        fs::create_dir_all(dir).expect("launcher directory");
+    }
+    let prefix = std::env::join_paths(&prepended).expect("join launcher prefix");
+    let shim = shims.join(interpreter);
+    fs::write(
+        &shim,
+        format!(
+            "#!/bin/sh\nPATH={}:\"$PATH\" exec {} \"$@\"\n",
+            rhei_core::platform::shell_quote(&prefix.to_string_lossy()),
+            rhei_core::platform::shell_quote(&real),
+        ),
+    )
+    .expect("launcher shim");
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o755))
+        .expect("make launcher shim executable");
+    shims
 }
 
 fn expected_version() -> String {
@@ -120,8 +158,23 @@ environment = {
 /// command generated under `Leaving a trail`. §FS-rhei-executable-environment
 #[test]
 fn an_autonomous_agents_prompt_command_uses_the_running_rhei() {
-    let dir = unique_temp_dir("running-rhei-agent");
-    let inherited = hostile_path(&dir);
+    assert_agent_uses_the_running_rhei("running-rhei-agent", false);
+}
+
+/// The same contract when the worker's `python3` is a launcher that prepends its
+/// own `PATH` entries before the interpreter starts, as a pyenv shim does: what
+/// rhei handed over is still pinned exactly, and what the launcher added is not
+/// read as rhei's. §FS-rhei-executable-environment
+#[test]
+#[ignore = "red until #811: a PATH-editing python3 launcher's prepended entries are read as rhei's"]
+fn an_autonomous_agents_prompt_command_uses_the_running_rhei_behind_a_path_editing_python3() {
+    assert_agent_uses_the_running_rhei("running-rhei-agent-launcher", true);
+}
+
+fn assert_agent_uses_the_running_rhei(label: &str, path_editing_launcher: bool) {
+    let dir = unique_temp_dir(label);
+    let launcher = path_editing_launcher.then(|| path_editing_python3(&dir));
+    let inherited = hostile_path(&dir, launcher.as_deref());
     let agent = write_python_agent(
         &dir,
         "agent.py",
@@ -220,8 +273,22 @@ transitions:
 /// with autonomous agents. §FS-rhei-executable-environment
 #[test]
 fn a_program_states_bare_command_uses_the_running_rhei() {
-    let dir = unique_temp_dir("running-rhei-program");
-    let inherited = hostile_path(&dir);
+    assert_program_uses_the_running_rhei("running-rhei-program", false);
+}
+
+/// A program state run by a `PATH`-editing `python3` launcher, as a pyenv shim
+/// is: rhei's run-scoped entry and the inherited order are still pinned, and
+/// the launcher's own prefix is not. §FS-rhei-executable-environment
+#[test]
+#[ignore = "red until #811: a PATH-editing python3 launcher's prepended entries are read as rhei's"]
+fn a_program_states_bare_command_uses_the_running_rhei_behind_a_path_editing_python3() {
+    assert_program_uses_the_running_rhei("running-rhei-program-launcher", true);
+}
+
+fn assert_program_uses_the_running_rhei(label: &str, path_editing_launcher: bool) {
+    let dir = unique_temp_dir(label);
+    let launcher = path_editing_launcher.then(|| path_editing_python3(&dir));
+    let inherited = hostile_path(&dir, launcher.as_deref());
     let program = write_python_agent(
         &dir,
         "program.py",

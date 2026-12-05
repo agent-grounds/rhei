@@ -144,6 +144,14 @@ deadlines remain ordinary failures. Parking preserves the state and records
 deadline spawn no further work with the same agent/provider identity. The
 persisted wait survives restart ([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking)).
 
+Claude Code prints a reset more than a day out with a date and no year:
+`You've hit your weekly limit · resets Dec 1, 1pm (Europe/Zurich)`. Rhei takes
+the one such instant within the period's own length of the observation — 7 days
+for `weekly`, 5 hours for `session` — so observed on 2026-11-26 this line parks
+until `2026-12-01T12:01:00Z`, the minute after the reset, and spends no
+attempt. A dated line with no instant within that bound stays an ordinary
+failure ([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking)).
+
 A `pi` session whose provider becomes unreachable exits `0` once pi's own
 retries give up, because rhei runs it in `--mode json`. When the state's
 required outputs are missing, `rhei run` recognizes that ending

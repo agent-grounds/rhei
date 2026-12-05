@@ -1249,10 +1249,8 @@ Rhei recognizes a provider refusal in addition to a normal process result.
 Recognition requires all of the following:
 
 - the resolved provider is one of `openai` or `anthropic`, matched exactly and
-  case-sensitively. **The resolved agent registry id is not tested**. Only the
-  provider the invocation resolves is tested, never one derived from a `pi`
-  model to key a wait ([§FS-rhei-provider-unavailability.1](rhei-provider-unavailability.spec.md#1-pi)), so `pi:openai/gpt-5` is not
-  recognized and `pi:openai:gpt-5` is;
+  case-sensitively. **The resolved agent registry id is not tested**, and
+  neither is a provider derived from a `pi` model to key a wait ([§FS-rhei-provider-unavailability.1](rhei-provider-unavailability.spec.md#1-pi));
 - the invocation exited non-zero and was neither timed out nor interrupted;
 - after stripping terminal-control decoration and trimming surrounding
   whitespace from each captured logical stdout and stderr line, exactly one line
@@ -1261,12 +1259,14 @@ Recognition requires all of the following:
   rewrite the line.
 
 The time-of-day grammar is
-`You've hit your <period> limit · resets <h>[:<mm>]<am|pm> (<zone>)`, where
-`<period>` is `session` or `weekly`, matched exactly and case-sensitively,
+`You've hit your <period> limit · resets [<Mon> <d>, ]<h>[:<mm>]<am|pm> (<zone>)`,
+where `<period>` is `session` or `weekly`, matched exactly and case-sensitively,
+the optional date's `<Mon>` and `<d>` are spelled as in the Codex grammar below,
 `<h>` is `1` through `12`, `<mm>` — when present — is two digits from `00`
 through `59` and an absent `:<mm>` means `00`, the meridiem is lowercase, and
 `<zone>` is an installed IANA time-zone name whose local time is valid and
-unambiguous.
+unambiguous. Each period word has a maximum, its window's length: `session` 5
+hours and `weekly` 7 days, binding only a dated line; an undated line has none.
 
 The absolute-date Codex grammar is exactly:
 
@@ -1281,8 +1281,7 @@ an unpadded day from `1` through `31`; `<yyyy>` is exactly four digits from
 uppercase `AM` or `PM`. The ordinal suffix must agree with the day: `11`–`13`
 use `th`, otherwise a final digit of `1`, `2`, or `3` uses `st`, `nd`, or `rd`,
 respectively, and all others use `th`. The calendar date must exist, including
-the leap-year rule. The full date has no printed zone and uses OS-local
-timezone rules, with the unique, future safe boundary of [§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking).
+the leap-year rule. It has no printed zone and resolves in OS-local time.
 
 For the resolved `claude-code` family, a stream-json stdout event with
 `type: "result"` and a textual `result` contributes the decoded result text's
@@ -1302,24 +1301,20 @@ Count whole-line signals across both grammars and all plain and decoded lines
 before resolving any date or timezone. Do not deduplicate: two matching lines
 in one decoded text, two matching events, mixed grammars, or a decoded signal
 plus an independently emitted matching plain line remain an ordinary process
-result even if one signal's date cannot be resolved.
+result even if one signal's date cannot be resolved, which includes a dated
+time-of-day line with no instant within its period's maximum.
 
 The match does not search inside prose. An exit of `0`, absent or malformed
 reset information, an absent or invalid required zone, an invalid calendar
-date or ordinal, a nonexistent or ambiguous local time, unavailable local
-resolution, or a second matching line is an ordinary process result. Timeout and
+date or ordinal, a dated reset with no matching instant within its period's
+maximum, a nonexistent or ambiguous local time, unavailable local resolution,
+or a second matching line is an ordinary process result. Timeout and
 interruption are classified first, so their output can never turn them into a
 provider limit ([§FS-rhei-agents.7.3](rhei-agents.spec.md#73-timeout-behavior), [§FS-rhei-run.3.2](rhei-run.spec.md#32-interruption-and-process-ownership)). The recognized result is
 the provider-limited ending of [§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking), whose durable record carries
 the resolved agent registry id alongside the provider.
 
-The provider set and time-of-day period vocabulary are closed; extending them
-requires a specification change. Neither grammar is configurable through
-project settings. Unknown period words and yearless Claude dated resets such
-as `resets Oct 1, 5:59am` remain ordinary process results. Unknown, wrong-case,
-or absent providers never park; program states resolve no agent and never
-park. The rationale and examples for these boundaries are in
-[§FS-rhei-provider-refusal-rationale](rhei-provider-refusal-rationale.spec.md#fs-rhei-provider-refusal-rationale-why-provider-refusal-recognition-is-closed).
+The provider set, the period vocabulary and its maximums are closed and not configurable, for the reasons in [§FS-rhei-provider-refusal-rationale](rhei-provider-refusal-rationale.spec.md#fs-rhei-provider-refusal-rationale-why-provider-refusal-recognition-is-closed).
 A provider that stops answering is not a refusal; it is [§FS-rhei-agents.2.5](rhei-agents.spec.md#25-recognized-provider-unavailability).
 
 ### 2.4. Configuration Fallbacks

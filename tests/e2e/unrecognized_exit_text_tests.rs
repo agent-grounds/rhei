@@ -119,7 +119,6 @@ fn assert_every_mode_quotes(case: &str, outage: fn() -> Outage, text: &str) {
 /// with and without `--continue-on-error`, quote the refusal.
 // §FS-rhei-run.3.9
 #[test]
-#[ignore = "red until #795: the abort and stall line omit the stream's error text; implement removes this"]
 fn an_unrecognized_codex_exit_quotes_the_streams_error_text() {
     assert_every_mode_quotes("codex-capacity", || codex(&codex_capacity_stream()), CAPACITY);
 }
@@ -128,7 +127,7 @@ fn an_unrecognized_codex_exit_quotes_the_streams_error_text() {
 /// the lines quote its `is_api_error_message` text.
 // §FS-rhei-run.3.9
 #[test]
-#[ignore = "red until #795: the abort and stall line omit the stream's error text; implement removes this"]
+#[ignore = "red until #795: UNAUTHORIZED names a text status-401.jsonl does not carry; the supervisor decides"]
 fn an_unrecognized_claude_code_exit_quotes_the_streams_error_text() {
     assert_every_mode_quotes("401-quoted", || Outage::claude(STATUS_401), UNAUTHORIZED);
 }

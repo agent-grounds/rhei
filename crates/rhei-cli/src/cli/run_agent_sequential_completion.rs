@@ -96,6 +96,7 @@ fn handle_sequential_agent_completion(
             timeout_secs,
             provider_limit,
             provider_unavailable,
+            error_text,
             ..
         }) => {
             *progress.agents_spawned += 1;
@@ -560,10 +561,14 @@ fn handle_sequential_agent_completion(
                 }
             } else {
                 let code = status.code().unwrap_or(-1);
+                // Quote the stream's own error text, if any. §FS-rhei-run.3.9
+                let error_text = error_text.as_deref();
+                let cause = stream_error_suffix(error_text);
                 run_error!(
-                    "  error: agent exited with code {} for task {}",
+                    "  error: agent exited with code {} for task {}{}",
                     code,
-                    task_id_str
+                    task_id_str,
+                    cause
                 );
                 if let Some(exit_route) = failure_exit_route.as_ref() {
                     let fired = fire_agent_exit_transition(
@@ -585,13 +590,16 @@ fn handle_sequential_agent_completion(
                         }
                     }
                 } else if !opts.continue_on_error() {
+                    // The abort says why where the stream did. §FS-rhei-run.3.9
                     return Err(miette!(
                         help = run_report_help(),
-                        "agent '{}' exited with code {} for Task {}. \
+                        "agent '{}' exited with code {} for Task {}{}{}\
                          Use --continue-on-error to skip failures.",
                         resolved.agent.id(),
                         code,
-                        task_id_str
+                        task_id_str,
+                        cause,
+                        stream_error_advice_separator(error_text)
                     ));
                 } else {
                     // `--continue-on-error` skips the failure; it must

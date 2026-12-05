@@ -135,13 +135,7 @@ fn collect_codex_turn_usage(transcript: &mut SessionTranscript, event: &serde_js
 /// A failed turn or a fatal stream error is an event in order, not a reason
 /// to drop the transcript up to it. §FS-rhei-session-reports.5
 fn collect_codex_failure(transcript: &mut SessionTranscript, event: &serde_json::Value) {
-    let message = event
-        .get("error")
-        .and_then(|e| e.get("message"))
-        .or_else(|| event.get("message"))
-        .and_then(|m| m.as_str())
-        .unwrap_or("");
-    if !message.is_empty() {
+    if let Some(message) = codex_failure_message(event) {
         transcript.events.push(SessionEvent::Text(format!("codex error: {message}")));
     }
 }

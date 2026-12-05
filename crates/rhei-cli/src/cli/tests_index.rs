@@ -43,6 +43,7 @@ include!("tests_utc_instant.rs");
 include!("tests_cli_target_overrides.rs");
 include!("tests_provider_limits.rs");
 include!("tests_provider_unavailable.rs");
+include!("tests_agent_stream_error_text.rs");
 include!("tests_provider_wait_identity.rs");
 include!("tests_wait_deadlines.rs");
 include!("tests_wait_deadline_reading.rs");

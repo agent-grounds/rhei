@@ -79,7 +79,7 @@ fn handle_parallel_agent_exit(
     // Every budget receipt below is this arm's alone. §FS-rhei-budgets.6.2.1
     let arm = budget_arm.as_deref();
     let AgentSpawnOutcome {
-        status, timed_out, timeout_secs, provider_limit, provider_unavailable, ..
+        status, timed_out, timeout_secs, provider_limit, provider_unavailable, error_text, ..
     } = outcome;
     // The completed ticket's own machine drives its post-exit
     // handling; callbacks resolve inside each helper from the
@@ -580,6 +580,7 @@ fn handle_parallel_agent_exit(
             to_state: failure_selected_to_state.as_deref(),
             exit_route: failure_exit_route.as_ref(),
             spawn_record: &spawn_record,
+            error_text: error_text.as_deref(),
         };
         route_parallel_agent_failure(failure, input, machines, opts, sink, &mut release, progress)?;
     }

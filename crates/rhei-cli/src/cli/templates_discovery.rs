@@ -164,6 +164,16 @@
         fn is_builtin(&self) -> bool {
             self._extracted.is_some()
         }
+
+        /// Filesystem templates name readable sources; built-ins retain their
+        /// library identity instead of extraction paths. §FS-rhei-templates.5.3
+        fn source_reference(&self, reference: &str) -> String {
+            if self.is_builtin() {
+                reference.to_owned()
+            } else {
+                self.path.display().to_string()
+            }
+        }
     }
 
     fn resolve_template_reference(reference: &str) -> MietteResult<ResolvedTemplate> {
@@ -513,7 +523,8 @@
 
             resolved.insert(input.name.clone(), value);
             sources.entry(input.name.clone()).or_insert_with(|| {
-                format!("manifest default for '{}' in template '{template_ref}'", input.name)
+                format!("manifest default for '{}' in template '{}'", input.name,
+                    input.default_template.as_deref().unwrap_or(template_ref))
             });
         }
         if !rejected.is_empty() {

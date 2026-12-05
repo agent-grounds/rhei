@@ -53,7 +53,17 @@
         if candidates.is_empty() || template_yaml_is_valid(rendered) {
             return Ok(());
         }
-        let blocks = template_yaml_block_ranges(rendered);
+        // Discover the intended bodies before carried breaks can terminate them.
+        // Nonblank replacements preserve first-content indentation. §FS-rhei-templates.5.3
+        let mut discovery = rendered.to_string();
+        for &(offset, character, _, _) in &candidates {
+            discovery.replace_range(
+                offset..offset + character.len_utf8(),
+                &"x".repeat(character.len_utf8()),
+            );
+        }
+        let mut blocks = template_yaml_block_ranges(&discovery);
+        blocks.extend(template_yaml_block_ranges(rendered));
         let candidates: Vec<_> = candidates.into_iter().filter(|(_, _, _, placement)| {
             // Do not neutralize another input that legitimately supplies YAML
             // structure outside a block scalar (including its line breaks).
@@ -67,7 +77,7 @@
             // Equal byte widths keep all emission coordinates stable.
             neutral.replace_range(
                 offset..offset + character.len_utf8(),
-                &" ".repeat(character.len_utf8()),
+                &"x".repeat(character.len_utf8()),
             );
         }
         if !template_yaml_is_valid(&neutral) {

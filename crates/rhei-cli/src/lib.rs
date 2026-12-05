@@ -83,6 +83,7 @@ mod templates {
     include!("cli/templates_render.rs");
     // §FS-rhei-templates.5.3: effective sources and unsafe block-scalar placements.
     include!("cli/templates_render_inputs.rs");
+    include!("cli/templates_render_concat.rs");
     include!("cli/templates_value_placement.rs");
     include!("cli/templates_yaml_blocks.rs");
     include!("cli/templates_render_diagnostics.rs");

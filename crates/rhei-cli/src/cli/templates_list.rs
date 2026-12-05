@@ -116,6 +116,9 @@
         positional: Option<usize>,
         #[serde(flatten)]
         schema: TemplateValueSchema,
+        /// Declaration owner survives input composition. §FS-rhei-templates.5.3
+        #[serde(skip)]
+        default_template: Option<String>,
     }
 
     impl TemplateInputDef {

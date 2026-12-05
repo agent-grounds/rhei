@@ -39,7 +39,7 @@ Raise it.
         live: usize,
     ) -> InFlightRegion {
         let snapshot = snapshot_region(text, role, local_id).expect("region");
-        InFlightRegion { file: file.to_path_buf(), snapshot, live }
+        InFlightRegion { file: file.to_path_buf(), snapshot, live, supervision: None }
     }
 
     fn empty_registry() -> WorkerRegions {
@@ -254,6 +254,7 @@ Raise it.
                 killed: 0,
                 signal: None,
                 reverted: None,
+                put_back: None,
             };
             let body = serde_json::to_string_pretty(&stored).expect("record");
             fs::write(&attempt.record, body).expect("spawn record");

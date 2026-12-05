@@ -8,6 +8,47 @@
 
 // §AR-source-file-size.3 §FS-rhei-run.3.7.4
 
+impl WorkerRevert {
+    /// The one warning a restore, or a supervisor's put-back, prints.
+    /// §FS-rhei-run.3.7.7 §FS-rhei-supervisor-rewrite.10
+    fn warning(&self) -> String {
+        let task = &self.task_id;
+        let spent = match (self.attempt_charged, self.budget) {
+            (false, _) => "the attempt is not charged".to_string(),
+            (true, AttemptBudget::Visit(budget)) => {
+                format!("attempt {} of {budget} spent", self.charged)
+            }
+            (true, AttemptBudget::Poll { max_attempts }) => {
+                format!("attempt {} of {max_attempts} (poll.max_attempts) spent", self.charged)
+            }
+        };
+        if let Some(put_back) = &self.put_back {
+            return put_back.warning(self, &spent);
+        }
+        format!(
+            "warning: Task {task}'s edit to its own task body broke the plan at {}\n         \
+             ({}).\n         Reverted Task {task} to its text before this attempt; {spent}.\n         \
+             The reverted text is {}\n  help: {}",
+            self.location,
+            self.message,
+            self.reverted_display,
+            worker_edit_help()
+        )
+    }
+
+    /// Why the attempt failed, and what a budget it spent is still owed.
+    /// §FS-rhei-run.3.7.4 §FS-rhei-supervisor-rewrite.9
+    fn undone(&self) -> (&'static str, &'static str) {
+        match self.put_back {
+            Some(_) => (PUT_BACK_REASON, PUT_BACK_OWED),
+            None => (REVERTED_EDIT_REASON, REVERTED_EDIT_OWED),
+        }
+    }
+}
+
+/// Why a restored attempt failed, on its slot's release. §FS-rhei-run.3.7.4
+const REVERTED_EDIT_REASON: &str = "its edit broke the plan and was reverted";
+
 impl WorkerRegions {
     /// How the exit held at `record` settles when the run stopped before
     /// routing it: `None` while the run goes on, or once its own completion
@@ -50,7 +91,7 @@ fn record_spawn_revert(record: &Path, edit: &RevertedEdit) -> Option<(u64, bool)
 /// Whether the run reverted the edit of the attempt recorded at `record`, read
 /// where an exit is routed on another thread than its restore. §FS-rhei-run.3.7.4
 fn attempt_was_reverted(record: &Path) -> bool {
-    read_spawn_record(record).is_some_and(|stored| stored.reverted.is_some())
+    read_spawn_record(record).is_some_and(|stored| stored.edit_undone())
 }
 
 /// The worker whose exit found a break the run stops on is recorded the way an
@@ -77,35 +118,11 @@ impl SpawnPlan {
     /// when the last attempt's was reverted, else the completion condition's
     /// debt. §FS-rhei-run.3.7.4 §FS-rhei-agents.3.2.1
     fn spent_budget_owed(&self, owed: &[String]) -> String {
-        if self.previous.as_ref().is_some_and(|prev| prev.reverted.is_some()) {
-            return REVERTED_EDIT_OWED.to_string();
+        if let Some(prev) = self.previous.as_ref().filter(|prev| prev.edit_undone()) {
+            let put_back = prev.put_back.is_some();
+            return if put_back { PUT_BACK_OWED } else { REVERTED_EDIT_OWED }.to_string();
         }
         completion_debt_label(owed)
-    }
-}
-
-impl WorkerRevert {
-    /// The one warning a restore prints. §FS-rhei-run.3.7.7
-    fn warning(&self) -> String {
-        let task = &self.task_id;
-        let spent = match (self.attempt_charged, self.budget) {
-            (false, _) => "the attempt is not charged".to_string(),
-            (true, AttemptBudget::Visit(budget)) => {
-                format!("attempt {} of {budget} spent", self.charged)
-            }
-            (true, AttemptBudget::Poll { max_attempts }) => {
-                format!("attempt {} of {max_attempts} (poll.max_attempts) spent", self.charged)
-            }
-        };
-        format!(
-            "warning: Task {task}'s edit to its own task body broke the plan at {}\n         \
-             ({}).\n         Reverted Task {task} to its text before this attempt; {spent}.\n         \
-             The reverted text is {}\n  help: {}",
-            self.location,
-            self.message,
-            self.reverted_display,
-            worker_edit_help()
-        )
     }
 }
 
@@ -113,7 +130,7 @@ impl WorkerRevert {
 /// halt when it spent the last attempt. §FS-rhei-run.3.7.4 §FS-rhei-run.3.7.7
 fn announce_worker_revert(revert: &WorkerRevert, release: &mut PendingSlotRelease) {
     let sink = &release.sink.clone();
-    release.reverted(&revert.location);
+    release.reverted(&revert.location, revert.undone().0);
     emit_run_message(sink, rhei_tui::MessageLevel::Warn, revert.warning());
     // A restore is a revert, so its attempt is the visit's last reverted one.
     let spent = revert.budget.spent(revert.charged, true).filter(|_| revert.attempt_charged);
@@ -123,11 +140,11 @@ fn announce_worker_revert(revert: &WorkerRevert, release: &mut PendingSlotReleas
 }
 
 impl WorkerRevert {
-    /// The visit its reverted attempt spent, `allowance` being the budget it
-    /// spent: it owes no file, and a poll's names no retry, so has no record.
-    /// §FS-rhei-run.3.7.4 §FS-rhei-run-json.2.1
+    /// The visit its reverted or put-back attempt spent, `allowance` being the
+    /// budget it spent: it owes no file, and a poll's names no retry, so has no
+    /// record. §FS-rhei-run.3.7.4 §FS-rhei-run-json.2.1 §FS-rhei-supervisor-rewrite.9
     fn spent_visit(&self, allowance: u64) -> SpentVisit {
-        let hold = SpentVisitHold::Unmet { label: REVERTED_EDIT_OWED.to_string(), owed: Vec::new() };
+        let hold = SpentVisitHold::Unmet { label: self.undone().1.to_string(), owed: Vec::new() };
         SpentVisit {
             task: self.task_id.clone(),
             state: self.state.clone(),
@@ -150,6 +167,8 @@ fn reload_after_worker_exit(
 ) -> MietteResult<LoadedPlan> {
     let reloaded = load_run_plan(input);
     let held = worker_regions().held.remove(spawn_record);
+    // §FS-rhei-supervisor-rewrite.11: a held supervising exit is checked where it settles.
+    let (held, reloaded) = check_settled_exit(input, held, spawn_record, release, reloaded);
     if let Some(revert) = held.and_then(|held| held.revert) {
         announce_worker_revert(&revert, release);
     }
@@ -173,14 +192,15 @@ fn charge_reverted_attempt(
     state: &str,
     spawn_record: &Path,
 ) -> MietteResult<()> {
-    release.failed("its edit broke the plan and was reverted");
+    let put_back = read_spawn_record(spawn_record).is_some_and(|stored| stored.put_back.is_some());
+    release.failed(if put_back { PUT_BACK_REASON } else { REVERTED_EDIT_REASON });
     let Some(task) = find_task_by_id(&reloaded.rhei.tasks, &parse_task_id(task_id)) else {
         return Ok(());
     };
     let bound = machine.states.get(state).and_then(|def| def.poll.as_ref());
     let spent = bound.zip(read_spawn_record(spawn_record)).is_some_and(|(poll, stored)| {
         let budget = AttemptBudget::Poll { max_attempts: u64::from(poll.max_attempts) };
-        budget.spent(stored.charged, stored.reverted.is_some()).is_some()
+        budget.spent(stored.charged, stored.edit_undone()).is_some()
     });
     record_poll_self_loop(reloaded, input, machine, task, state, state, spent.then_some(0))
         .map(|_| ())

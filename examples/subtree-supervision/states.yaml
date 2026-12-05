@@ -43,6 +43,10 @@ states:
         `## Rhei Commands`;
       - append a child under this task in its own task file if the plan needs
         one;
+      - rewrite, in place, the title and body of a child marked `(untouched)`
+        under `## Child Tasks` when the checkpoints changed what it should do,
+        keeping its heading id and its `**State:**`, `**Prior:**` and
+        `**Assignee:**` lines;
       - cancel a child the results made unnecessary with `rhei transition`,
         passing `--result "<why>"`.
 

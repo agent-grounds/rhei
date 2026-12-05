@@ -12,7 +12,6 @@ use super::*;
 /// because untouched is judged when the attempt spawns.
 // §FS-rhei-supervisor-rewrite.3 §FS-rhei-supervisor-rewrite.13
 #[test]
-#[ignore = "red until #791: a step briefed at an earlier visit is touched and its rewrite put back; implement removes this"]
 fn a_step_briefed_at_an_earlier_visit_is_touched_and_one_briefed_now_is_not() {
     let chain = Chain::new(
         "briefed",
@@ -82,7 +81,6 @@ fn a_visit_that_breaks_the_load_gets_the_whole_restore_charged_once() {
 /// attempt is charged; the retry finishes.
 // §FS-rhei-supervisor-rewrite.4 §FS-rhei-supervisor-rewrite.9
 #[test]
-#[ignore = "red until #791: text appended at the end of the file lands in the last step's section and is put back; implement removes this"]
 fn a_paragraph_appended_at_the_end_of_the_file_lands_in_the_last_step() {
     const CLOSING: &str = "All four steps are closed; the lexer now rejects unterminated strings.";
     let chain = Chain::new(

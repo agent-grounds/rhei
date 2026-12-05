@@ -187,7 +187,9 @@ fn run_sequential_agent_invocation(
         opts,
     )
     .map_err(exclusion_report)?;
-    let mut memory = prompt_memory(&loaded, input, runtime_dir, BTreeSet::new());
+    // Judged once at spawn: the prompt marks what the check reads. §FS-rhei-supervisor-rewrite.3
+    let supervision = supervisor_spawn_baseline(&loaded, input, machine, task);
+    let mut memory = PromptMemory { supervision, ..prompt_memory(&loaded, input, runtime_dir, BTreeSet::new()) };
     memory.exclusions = exclusions.clone();
     memory.exclusions_filesystem_denied = resolved.profile.deny_read.is_some();
     let render_context = RuntimeTemplateContext {
@@ -298,7 +300,7 @@ fn run_sequential_agent_invocation(
     // from here on can never refund the invocation. §FS-rhei-budgets.6.2
     budget_record_start(workspace_root, task_id_str, plan.budget_arm.as_deref(), false, sink);
     let recovery = visit_halt_recovery(budget, machine, loaded.rhei.metadata.as_ref(), task);
-    let lease = begin_worker_region(&loaded, input, task_id_str, current_state, plan.effective_budget(budget)).with_recovery(recovery);
+    let lease = begin_worker_region(&loaded, input, task_id_str, current_state, plan.effective_budget(budget), memory.supervision.take()).with_recovery(recovery);
     let spawn_result = spawn_and_wait_agent_with_environment(
         &spawn_resolved,
         opts.price_book(),

@@ -372,14 +372,18 @@ fn compose_agent_prompt(render_context: &RuntimeTemplateContext<'_>) -> MietteRe
     }
     if !render_context.task.children.is_empty() {
         prompt.push_str("\n## Child Tasks\n\n");
+        let untouched = render_context.memory.and_then(|memory| memory.supervision.as_ref());
         for child in &render_context.task.children {
+            // The verdicts the check uses, so the two agree. §FS-rhei-supervisor-rewrite.13
+            let mark = untouched.filter(|judged| judged.untouched.contains(&child.id.to_string()));
             // §FS-rhei-memory.4.5: one form for a state name across the prompt,
             // so a counted loop's `work-3` does not read as its own state.
             prompt.push_str(&format!(
-                "- {}: {} [{}]\n",
+                "- {}: {} [{}]{}\n",
                 memory_node_label(child),
                 child.title,
-                memory_state_name(child, render_context.machine)
+                memory_state_name(child, render_context.machine),
+                if mark.is_some() { " (untouched)" } else { "" }
             ));
         }
     }

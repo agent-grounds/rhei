@@ -9,7 +9,9 @@ a **supervisor**: the value is a scope (`child` or `descendant`) and an event
 (`terminal` or `transition`), and this one wakes the task after every
 descendant that reaches a terminal state, at any depth, holding the rest of the
 subtree in between. Between visits the parent briefs the next step, appends work
-the plan turned out to need, or cancels a step the results made unnecessary.
+the plan turned out to need, rewrites a step nothing has acted on yet so its
+title and body say what it will now do, or cancels a step the results made
+unnecessary.
 
 This is the chain from
 [the supervision spec's example](../../docs/functional-spec/rhei-supervision.spec.md#7-example),

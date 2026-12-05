@@ -14,6 +14,8 @@ struct InFlightRegion {
     snapshot: RegionSnapshot,
     /// Live processes of the task: a fanned-out state's invocations share one region.
     live: usize,
+    /// What a supervising attempt's check compares against. §FS-rhei-supervisor-rewrite.3
+    supervision: Option<SupervisorBaseline>,
 }
 
 /// A worker whose process is reaped but whose completion the run has not yet
@@ -58,6 +60,8 @@ struct WorkerRevert {
     recovery: HaltRecovery,
     /// The attempt's visit, which its halt's record names. §FS-rhei-run-json.2.1
     of: InvocationVisit,
+    /// Set when this was a supervisor's put-back rather than a restore. §FS-rhei-supervisor-rewrite.10
+    put_back: Option<PutBackNotice>,
 }
 
 /// The revert an attempt's spawn record keeps, so a retry composed in a later
@@ -375,13 +379,15 @@ struct WorkerRegionLease {
 }
 
 /// Snapshot `task_id`'s region and put it in flight, or join the snapshot its
-/// fanned-out siblings already took. §FS-rhei-run.3.7.1
+/// fanned-out siblings already took; a supervisor's keeps what its spawn judged.
+// §FS-rhei-run.3.7.1 §FS-rhei-supervisor-rewrite.3
 fn begin_worker_region(
     loaded: &LoadedPlan,
     input: &Path,
     task_id: &str,
     state: &str,
     budget: AttemptBudget,
+    supervision: Option<SupervisorBaseline>,
 ) -> WorkerRegionLease {
     let mut lease = WorkerRegionLease {
         task_id: None,
@@ -402,7 +408,7 @@ fn begin_worker_region(
     } else {
         let route = loaded.task_route(task_id, input);
         let Some(snapshot) = file_region(loaded, &route) else { return lease };
-        let region = InFlightRegion { file: route.task_file, snapshot, live: 1 };
+        let region = InFlightRegion { file: route.task_file, snapshot, live: 1, supervision };
         regions.in_flight.insert(task_id.to_string(), region);
     }
     lease.task_id = Some(task_id.to_string());
@@ -456,7 +462,10 @@ impl WorkerRegionLease {
             of: attempt.invocation_visit(),
             revert: None,
         };
-        let at = locate_plan_break(&self.input)?;
+        let Some(at) = locate_plan_break(&self.input) else {
+            // §FS-rhei-supervisor-rewrite.7: only a plan that loads is checked.
+            return check_supervisor_edits(regions, &held, &attempt.record, release);
+        };
         let revert = same_file(&at.file, &held.region.file)
             .then(|| restore_exited(regions, &held, &attempt.record, &at))
             .flatten();
@@ -515,6 +524,7 @@ fn restore_exited(
         budget: held.budget,
         recovery: held.recovery,
         of: held.of.clone(),
+        put_back: None,
     })
 }
 

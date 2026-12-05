@@ -165,6 +165,7 @@ fn killed_record(
         killed,
         signal: None,
         reverted: None,
+        put_back: None,
     }
 }
 

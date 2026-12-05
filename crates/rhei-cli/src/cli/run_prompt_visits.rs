@@ -199,7 +199,7 @@ fn render_retry_notice(render_context: &RuntimeTemplateContext<'_>, task_root: &
         ""
     };
     // The revert's own sentence ends the paragraph, after the transcript. §FS-rhei-memory.4.4
-    let reverted = previous.reverted.as_ref().map_or(String::new(), |edit| {
+    let mut reverted = previous.reverted.as_ref().map_or(String::new(), |edit| {
         format!(
             " Its edit broke the plan at `{}` ({}), so the run reverted this task's text to what it \
              was before that attempt; what it wrote is in `{}`.",
@@ -208,6 +208,10 @@ fn render_retry_notice(render_context: &RuntimeTemplateContext<'_>, task_root: &
             memory_path(render_context, &edit.text)
         )
     });
+    // In place of that sentence after a put-back. §FS-rhei-supervisor-rewrite.10
+    if let Some(put_back) = &previous.put_back {
+        reverted = put_back_retry_sentence(put_back, &memory_path(render_context, &put_back.text));
+    }
     format!(
         "\nRetrying this visit: attempt {}. The previous attempt {}{unmet}.{owed} Its transcript \
          is `{}`.{reverted}\n",

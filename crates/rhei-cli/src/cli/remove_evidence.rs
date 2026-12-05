@@ -67,8 +67,48 @@ impl RemovalAssessment {
 }
 
 /// Read every source of evidence about `id` at its owning and the project
-/// execution root, without writing anything. §FS-rhei-remove.2
+/// execution root, without writing anything, and what blocks removing it.
+/// §FS-rhei-remove.2 §FS-rhei-remove.3
 fn assess_removal(
+    loaded: &LoadedPlan,
+    input: &Path,
+    id: &str,
+    machine: &rhei_validator::StateMachine,
+) -> MietteResult<RemovalAssessment> {
+    let mut assessment = assess_ticket_evidence(loaded, input, id, machine)?;
+    let task = find_task_by_id_str(&loaded.rhei.tasks, id)
+        .ok_or_else(|| miette!(help = task_id_help(), "task '{id}' not found"))?;
+    let mut blockers = Vec::new();
+    // §FS-rhei-remove.3.2
+    if !task.children.is_empty() {
+        let children: Vec<String> = task.children.iter().map(|c| c.id.to_string()).collect();
+        blockers.push(format!("it has children ({}); remove them first", children.join(", ")));
+    }
+    collect_dependents(&loaded.rhei.tasks, id, &mut blockers);
+    blockers.append(&mut assessment.blockers);
+    assessment.blockers = blockers;
+    Ok(assessment)
+}
+
+/// Whether nothing has recorded acting on `id`: the evidence half of
+/// §FS-rhei-remove.2, read by the one reader `rhei remove` uses. Children and
+/// dependents are not evidence; evidence that cannot be read, or a path that
+/// cannot be proven another ticket's, counts as acting, and so does a terminal
+/// state. §FS-rhei-supervisor-rewrite.3
+fn ticket_untouched(
+    loaded: &LoadedPlan,
+    input: &Path,
+    id: &str,
+    machine: &rhei_validator::StateMachine,
+) -> bool {
+    assess_ticket_evidence(loaded, input, id, machine)
+        .is_ok_and(|evidence| evidence.history.is_empty() && evidence.blockers.is_empty())
+}
+
+/// The evidence half of an assessment: every source §FS-rhei-remove.2 lists,
+/// at both execution roots, with no child or dependent read. Its only
+/// blockers are paths removal may not decide about. §FS-rhei-remove.2
+fn assess_ticket_evidence(
     loaded: &LoadedPlan,
     input: &Path,
     id: &str,
@@ -82,15 +122,6 @@ fn assess_removal(
         residue: Vec::new(),
         state: task.state.clone(),
     };
-    // §FS-rhei-remove.3.2
-    if !task.children.is_empty() {
-        let children: Vec<String> = task.children.iter().map(|c| c.id.to_string()).collect();
-        assessment.blockers.push(format!(
-            "it has children ({}); remove them first",
-            children.join(", ")
-        ));
-    }
-    collect_dependents(&loaded.rhei.tasks, id, &mut assessment.blockers);
     // A terminal state is a recorded outcome whatever produced it. §FS-rhei-remove.2
     if is_terminal_state(&task.state, machine) {
         assessment.history.push(("state".into(), format!("{} is terminal", task.state)));

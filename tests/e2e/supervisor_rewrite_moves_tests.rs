@@ -69,7 +69,6 @@ if visit == 2 and attempt == 1:
 /// deleted step, which returns in its place.
 // §FS-rhei-supervisor-rewrite.2 §FS-rhei-supervisor-rewrite.6 §FS-rhei-supervisor-rewrite.8
 #[test]
-#[ignore = "red until #791: a hand-moved State line and a deleted step are put back; implement removes this"]
 fn a_hand_moved_state_and_a_deleted_step_are_put_back() {
     let moved = Chain::new(
         "hand-state",
@@ -114,7 +113,6 @@ fn a_hand_moved_state_and_a_deleted_step_are_put_back() {
 /// release and the supervisor would never be ready again.
 // §FS-rhei-supervisor-rewrite.2 §FS-rhei-supervision.3.2
 #[test]
-#[ignore = "red until #791: a hand-added Assignee on an untouched step is put back; implement removes this"]
 fn a_hand_added_assignee_on_an_untouched_step_is_put_back() {
     let chain = Chain::new(
         "assignee",
@@ -142,7 +140,6 @@ fn a_hand_added_assignee_on_an_untouched_step_is_put_back() {
 /// has not been spawned in this run.
 // §FS-rhei-supervisor-rewrite.6.1 §FS-rhei-supervisor-rewrite.10 §FS-rhei-reset.2.5
 #[test]
-#[ignore = "red until #791: a ledger rewritten during the visit puts back no State line and says why; implement removes this"]
 fn a_reset_during_the_visit_is_not_put_back_and_the_warning_says_why() {
     let chain = Chain::new(
         "reset",

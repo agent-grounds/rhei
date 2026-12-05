@@ -190,7 +190,7 @@ fn spawn_parallel_agent_work_item(
         opts,
     )
     .map_err(exclusion_report)?;
-    let mut memory = prompt_memory(&loaded, input, runtime_dir, run_in_flight.clone());
+    let mut memory = PromptMemory { supervision: supervisor_spawn_baseline(&loaded, input, machine, task), ..prompt_memory(&loaded, input, runtime_dir, run_in_flight.clone()) };
     memory.exclusions = exclusions.clone();
     memory.exclusions_filesystem_denied = item.resolved.profile.deny_read.is_some();
     let render_context = RuntimeTemplateContext {
@@ -369,7 +369,7 @@ fn spawn_parallel_agent_work_item(
     // invocation. §FS-rhei-budgets.6.2
     let arm = budget_arm_for_thread.as_deref();
     budget_record_start(workspace_root, &item.task_id_str, arm, false, sink);
-    let lease = begin_worker_region(&loaded, input, &item.task_id_str, &item.current_state, plan_for_thread.effective_budget(budget)).with_recovery(recovery);
+    let lease = begin_worker_region(&loaded, input, &item.task_id_str, &item.current_state, plan_for_thread.effective_budget(budget), memory.supervision.take()).with_recovery(recovery);
     let handle = std::thread::spawn(move || {
         inherit_run_owner(run_owner);
         inherit_help_target(help_target);

@@ -354,6 +354,19 @@ fn supervisor_wake_sentence(render_context: &RuntimeTemplateContext<'_>) -> &'st
     }
 }
 
+/// The rewrite a supervisor checked by `rhei run` may make of its subtree.
+// §FS-rhei-supervisor-rewrite.13 §FS-rhei-supervisor-rewrite.1
+const SUPERVISOR_REWRITE_PERMISSION: &str = "You may also rewrite the title and body of a \
+     descendant marked `(untouched)` under `## Child Tasks`, in place, keeping its heading id and \
+     its `**State:**`, `**Prior:**` and `**Assignee:**` lines as they are; the run puts back any \
+     other change to a descendant and spends the attempt. ";
+
+/// Whether this prompt is a supervising attempt's that `rhei run` checks: only
+/// then is the rewrite granted. §FS-rhei-supervisor-rewrite.13 §FS-rhei-supervisor-rewrite.14
+fn supervisor_rewrite_checked(render_context: &RuntimeTemplateContext<'_>) -> bool {
+    render_context.memory.is_some_and(|memory| memory.supervision.is_some())
+}
+
 /// The extra permission a supervisor's `## Rhei Commands` section carries.
 // §FS-rhei-supervision.5.1
 fn supervisor_command_permissions(render_context: &RuntimeTemplateContext<'_>) -> String {
@@ -361,6 +374,8 @@ fn supervisor_command_permissions(render_context: &RuntimeTemplateContext<'_>) -
         return String::new();
     }
     let root = export_root_for_task(render_context, &render_context.task.id);
+    let rewrite =
+        if supervisor_rewrite_checked(render_context) { SUPERVISOR_REWRITE_PERMISSION } else { "" };
     format!(
         "You are supervising this task's subtree. {} {SUPERVISOR_BARRIER_SENTENCE} {} \
          You may run `rhei transition` against \
@@ -368,7 +383,7 @@ fn supervisor_command_permissions(render_context: &RuntimeTemplateContext<'_>) -
          typically — by adding `--supervisor {}` to that command. That flag does not \
          permit the move; the hold on your subtree already does. It keeps the move \
          from coming back to you as a checkpoint for something you did yourself. \
-         You may append descendants under this task in its task file. \
+         You may append descendants under this task in its task file. {rewrite}\
          A cancel does not have to satisfy the cancelled step's own declared outputs, \
          but it does have to say why: pass `--result \"<why>\"` on every cancel. \
          You must still not transition this task itself; the orchestrator owns that edge.\n\n",

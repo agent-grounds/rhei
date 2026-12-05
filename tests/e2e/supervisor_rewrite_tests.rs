@@ -126,7 +126,6 @@ fn a_rewired_prior_is_put_back_and_the_rewrite_beside_it_is_kept() {
 /// `1.2` in the same visit is kept.
 // §FS-rhei-supervisor-rewrite.3 §FS-rhei-supervisor-rewrite.5 §FS-rhei-supervisor-rewrite.8
 #[test]
-#[ignore = "red until #791: an edit to a step with history is put back whole; implement removes this"]
 fn an_edit_to_a_finished_step_is_put_back_whole() {
     let chain = Chain::new(
         "history",
@@ -161,7 +160,6 @@ fn an_edit_to_a_finished_step_is_put_back_whole() {
 /// worker that is not supervising keeps today's trail text.
 // §FS-rhei-supervisor-rewrite.13 §FS-rhei-supervisor-rewrite.3 §FS-rhei-supervisor-rewrite.14
 #[test]
-#[ignore = "red until #791: the supervising prompt grants the rewrite and marks untouched steps; implement removes this"]
 fn the_supervising_prompt_grants_the_rewrite_and_marks_the_untouched_steps() {
     let chain = Chain::new("prompt", Machine::Example, "pass");
     let ran = chain.run(&[]);

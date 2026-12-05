@@ -511,6 +511,7 @@ mod union_artifact_paths_support;
 mod union_artifact_paths_tests;
 mod union_artifact_terminal_coalescing_tests;
 mod union_shared_input_warning_tests;
+mod unrecognized_exit_text_tests;
 mod unrecognized_input_directory_tests;
 mod until_idle_deadline_tests;
 mod until_idle_drain_tests;

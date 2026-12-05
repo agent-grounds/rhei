@@ -401,7 +401,8 @@ whose reload fails starts nothing and stops nothing ([§FS-rhei-inflight-refill]
      edge: once its attempt budget is spent, the first matching non-self-loop
      transition is selected regardless of `exit_code` ([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)).
      When no such transition is declared and `--continue-on-error` is unset,
-     `rhei run` aborts with a non-zero exit code. These outcomes are the
+     `rhei run` aborts with a non-zero exit code, saying why where the agent's
+     stream did ([§FS-rhei-run.3.9](rhei-run.spec.md#39-an-unrecognized-exit-says-why)). These outcomes are the
      engine's own, so the engine supplies the ticket's result message for them
      ([§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result)).
    - **The completion condition fails** — the subprocess exited `0` and a
@@ -1513,6 +1514,33 @@ and a rhei sealed earlier is neither checked nor re-sealed.
   callback is refused ([§FS-rhei-seal.8.5](rhei-seal.spec.md#85-an-exit-found-after-drift)).
 - **Admission.** A drifted member is not re-adopted; a new member is sealed on
   arrival and runs ([§FS-rhei-seal.8.6](rhei-seal.spec.md#86-admission)).
+
+### 3.9. An Unrecognized Exit Says Why
+
+When an agent exits non-zero and the exit is not recognized as a provider
+ending ([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking), [§FS-rhei-provider-unavailability](rhei-provider-unavailability.spec.md#fs-rhei-provider-unavailability-recognizing-a-provider-outage-from-an-agents-own-stream)), the `error: agent exited
+with code N for task <id>` line and, where the run aborts, its `agent exited
+with code N for Task <id>` message quote the last error text the agent's own
+stream carried, after the task id and a `: `:
+
+```text
+  error: agent exited with code 1 for task agora.open-codex-2: Selected model is at capacity. Please try a different model.
+  × agent 'cdx' exited with code 1 for Task agora.open-codex-2: Selected model is at capacity. Please try a different model.
+    Use --continue-on-error to skip failures.
+```
+
+- **What is quoted.** The family's own error event, whatever it says: for
+  `codex` the last top-level `error` message or `turn.failed` `error.message`;
+  for `claude-code` the text of the last `is_api_error_message` event; for `pi`
+  its `finalError`. The text is folded onto one line and capped, so a large
+  error cannot flood the terminal.
+- **Both paths, both modes.** The single worker and the `--parallel` pool say
+  the same, with `--continue-on-error` and without.
+- **No text, no change.** A stream that carried no error event leaves each line
+  exactly as it reads without this point.
+- **Display only.** The quote selects no route, wait, charge or exit code, and
+  nothing matches its words: Rhei keeps no error grammar of its own
+  ([§FS-rhei-provider-unavailability](rhei-provider-unavailability.spec.md#fs-rhei-provider-unavailability-recognizing-a-provider-outage-from-an-agents-own-stream)).
 
 ## 4. Dry Run
 

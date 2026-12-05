@@ -137,14 +137,15 @@ fn a_closure_that_grew_while_the_reset_took_its_locks_is_refused() {
             fs::remove_file(path).expect("drop a sidecar the fixture left");
         }
     }
-    let ledger = fs::OpenOptions::new()
+    let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
         .open(world.path("runtime.state-transitions.log.lock"))
         .expect("open the ledger lock");
-    fs2::FileExt::lock_exclusive(&ledger).expect("hold the ledger lock");
+    // Free the moment it is dropped, so the waiting reset proceeds. §REQ-test-isolation.8
+    let ledger = super::HeldLock::exclusive(file, "hold the ledger lock");
 
     let mut reset = world.spawn_reset(".", &["--task", "a.2", "--yes"]);
     let deadline = Instant::now() + Duration::from_secs(60);

@@ -3,7 +3,6 @@
 
 use super::provider_limit_support::RunningChild;
 use super::*;
-use fs2::FileExt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -229,7 +228,8 @@ pub(super) fn finish_budget_run(run: &mut RunningChild) {
 }
 
 /// A held OS lock models activity; the same file left unlocked models a stale record.
-pub(super) fn run_lock(root: &Path, held: bool) -> fs::File {
+/// Either way the guard frees it on drop. §REQ-test-isolation.8
+pub(super) fn run_lock(root: &Path, held: bool) -> HeldLock {
     fs::create_dir_all(root.join(".rhei")).unwrap();
     let file = fs::OpenOptions::new()
         .create(true)
@@ -239,9 +239,10 @@ pub(super) fn run_lock(root: &Path, held: bool) -> fs::File {
         .open(root.join(".rhei/run.lock"))
         .unwrap();
     if held {
-        file.try_lock_exclusive().unwrap();
+        HeldLock::try_exclusive(file, "hold run lock")
+    } else {
+        HeldLock::unlocked(file)
     }
-    file
 }
 
 pub(super) fn assert_release_success(release: &CliRun, id: &str, from: &str, to: &str) {

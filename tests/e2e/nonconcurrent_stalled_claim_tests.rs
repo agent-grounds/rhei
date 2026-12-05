@@ -193,7 +193,6 @@ fn lay_queue(prefix: &str, state: &str, extra: &str, fail: &[&str]) -> Laid {
 /// `plan.2`'s agent exits 1 with no result: the refill its exit triggers hands
 /// `integrate` to `plan.3`. §FS-rhei-run.3.6.3
 #[test]
-#[ignore = "red until #813: a stalled agent ticket keeps its serial state's claim on every refill; implement removes this"]
 fn a_stalled_agent_ticket_leaves_its_serial_state_to_the_next_sibling() {
     let laid = lay_queue("stalled-claim-agent", "integrate", "", &["plan.2"]);
     let ran = laid.run(&[]);
@@ -208,7 +207,6 @@ fn a_stalled_agent_ticket_leaves_its_serial_state_to_the_next_sibling() {
 /// `plan.2`'s program exits 1, which no edge matches: the same for a program
 /// state. §FS-rhei-run.3.6.3
 #[test]
-#[ignore = "red until #813: a stalled program ticket keeps its serial state's claim on every refill; implement removes this"]
 fn a_stalled_program_ticket_leaves_its_serial_state_to_the_next_sibling() {
     let laid = lay_queue("stalled-claim-program", "merge", "", &["plan.2"]);
     let ran = laid.run(&[]);
@@ -224,7 +222,6 @@ fn a_stalled_program_ticket_leaves_its_serial_state_to_the_next_sibling() {
 /// cannot be composed: the refill `plan.4`'s exit triggers passes it over and
 /// hands `integrate` to `plan.3`. §FS-rhei-run.3.6.3
 #[test]
-#[ignore = "red until #813: an unpromptable ticket takes its serial state's claim on every refill; implement removes this"]
 fn an_unpromptable_ticket_leaves_its_serial_state_to_the_next_sibling() {
     let unpromptable = "**Prior:** Task 9\n**Consumes:** 9:api-contract\n";
     let mut tickets = queue("integrate", unpromptable).to_vec();

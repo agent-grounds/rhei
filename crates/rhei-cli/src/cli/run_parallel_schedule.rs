@@ -279,7 +279,7 @@ fn refill_parallel_worker_pool(
     let machines = &live.machines;
     let settings = &live.settings;
     let active_task_ids = active_invocation_counts.keys().cloned().collect::<HashSet<_>>();
-    let (mut program_items, program_deferred) = collect_ready_program_work_items(
+    let (program_items, program_deferred) = collect_ready_program_work_items(
         &reloaded,
         machines,
         settings,
@@ -287,12 +287,9 @@ fn refill_parallel_worker_pool(
         workspace_root,
         runtime_dir,
         &active_task_ids,
+        stalled,
         nonconcurrent_in_flight,
     )?;
-    // A ticket whose worker finished this pass without moving it is still
-    // "ready", so refilling from the ready set alone re-spawns it forever.
-    // §FS-rhei-run.3
-    program_items.retain(|item| !stalled.contains(&item.task_id_str));
     inflight.report_deferred(true, program_deferred, pass, sink);
 
     let program_outcome = schedule_program_work_items(
@@ -329,7 +326,7 @@ fn refill_parallel_worker_pool(
         Err(err) => return Err(err),
     };
     let active_task_ids = active_invocation_counts.keys().cloned().collect::<HashSet<_>>();
-    let (mut agent_items, agent_deferred) = collect_ready_agent_work_items(
+    let (agent_items, agent_deferred) = collect_ready_agent_work_items(
         &reloaded,
         machines,
         settings,
@@ -337,10 +334,10 @@ fn refill_parallel_worker_pool(
         workspace_root,
         runtime_dir,
         &active_task_ids,
+        &stalled.union(unpromptable).cloned().collect(),
         nonconcurrent_in_flight,
         sink,
     )?;
-    agent_items.retain(|item| !stalled.contains(&item.task_id_str));
     inflight.report_deferred(false, agent_deferred, pass, sink);
 
     // Refills share the run's binding, including whether preload consumed it.

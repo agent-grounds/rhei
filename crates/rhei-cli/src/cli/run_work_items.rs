@@ -341,6 +341,7 @@ fn collect_ready_agent_work_items(
     workspace_root: &Path,
     runtime_dir: &Path,
     active_task_ids: &HashSet<String>,
+    out_of_running: &HashSet<String>,
     in_flight: &NonConcurrentInFlight,
     sink: &Arc<dyn rhei_tui::EventSink>,
 ) -> MietteResult<(Vec<AgentWorkItem>, Vec<String>)> {
@@ -361,7 +362,9 @@ fn collect_ready_agent_work_items(
         &rhei_scope,
     ) {
         let task_id_str = task.id.to_string();
-        if active_task_ids.contains(&task_id_str) {
+        // A stalled or unpromptable ticket still reads as ready: pass it over before
+        // the state's one place is given, so the place goes to a sibling. §FS-rhei-run.3.6.3
+        if active_task_ids.contains(&task_id_str) || out_of_running.contains(&task_id_str) {
             continue;
         }
 
@@ -464,6 +467,7 @@ fn collect_ready_program_work_items(
     workspace_root: &Path,
     runtime_dir: &Path,
     active_task_ids: &HashSet<String>,
+    out_of_running: &HashSet<String>,
     in_flight: &NonConcurrentInFlight,
 ) -> MietteResult<(Vec<ProgramWorkItem>, Vec<String>)> {
     let mut program_tasks = Vec::new();
@@ -483,7 +487,9 @@ fn collect_ready_program_work_items(
         &rhei_scope,
     ) {
         let task_id_str = task.id.to_string();
-        if active_task_ids.contains(&task_id_str) {
+        // A stalled or unpromptable ticket still reads as ready: pass it over before
+        // the state's one place is given, so the place goes to a sibling. §FS-rhei-run.3.6.3
+        if active_task_ids.contains(&task_id_str) || out_of_running.contains(&task_id_str) {
             continue;
         }
 

@@ -782,11 +782,8 @@ fn run_agent_mode(
             continue;
         }
 
-        // Enforce concurrent-state scheduling: for states without
-        // `concurrent: true`, at most one task may be active in that state
-        // per pass. Fanout invocations from the same task (via `all_targets`
-        // / `all_models`) are always kept together. Deferred tasks are
-        // naturally re-considered on the next pass.
+        // A state without `concurrent: true` holds one task at a time, the rest wait (§FS-rhei-run.5.2).
+        // Fanout invocations of one task (`all_targets` / `all_models`) stay together.
         let agent_tasks = {
             let mut filtered: Vec<(String, String, String, ResolvedAgent)> = Vec::new();
             // Claimed per (machine source, state). §FS-rhei-run.5.2.1

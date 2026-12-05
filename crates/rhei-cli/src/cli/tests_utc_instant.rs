@@ -1,6 +1,6 @@
-// One UTC formatter writes every run record's instants: the agent log's `started:`/`ended:`
-// (§FS-rhei-agents.8.2) and the callback context's `transition.timestamp`
-// (§FS-rhei-transitions.1).
+// Outside the TUI only `format_iso8601_utc` converts epoch days to a civil date by hand; the
+// agent log's `started:`/`ended:` (§FS-rhei-agents.8.2) and the callback context's
+// `transition.timestamp` (§FS-rhei-transitions.1) both come from it.
 
 mod utc_instant_format {
     use super::*;
@@ -47,8 +47,26 @@ mod utc_instant_format {
         assert_eq!(format_iso8601_utc(before), "1970-01-01T00:00:00Z");
     }
 
-    /// The file holding the crate's one day-to-civil conversion, beside `format_iso8601_utc`.
+    /// The file holding `format_iso8601_utc`, whose day-to-civil conversion is the one hand-rolled
+    /// copy the guard allows outside the TUI.
     const SHARED_FORMATTER: &str = "cli/agent_command.rs";
+
+    /// Hinnant's forward shift, the signature of a day-to-civil conversion: `days + 719_468`,
+    /// `719_468 + days`, or his published `z += 719468;`. The inverse, `- 719_468` in a date
+    /// parser, is a different job and does not match.
+    const FORWARD_SHIFT: &str = r"\+=?\s*719_?468|719_?468\s*\+";
+
+    #[test]
+    fn forward_shift_pattern_catches_each_spelling_and_spares_the_inverse() {
+        let forward_shift = regex::Regex::new(FORWARD_SHIFT).expect("forward shift pattern");
+        for copy in
+            ["let z = days + 719_468;", "let z = 719_468 + days;", "z += 719468;", "z += 719_468;"]
+        {
+            assert!(forward_shift.is_match(copy), "the guard must catch `{copy}`");
+        }
+        let inverse = "Some(era * 146_097 + doe - 719_468)";
+        assert!(!forward_shift.is_match(inverse), "the guard must leave `{inverse}` alone");
+    }
 
     /// Every source file of this crate as (path under `src/`, `/`-separated; full path).
     /// Test fixtures are skipped, and so is the TUI, whose copies are agent-grounds/rhei#805's.
@@ -71,11 +89,11 @@ mod utc_instant_format {
         }
     }
 
-    /// Fails while a file other than the shared formatter's converts epoch days to a civil
-    /// date, naming each one with its lines. The signature is Hinnant's forward shift,
-    /// `+ 719_468`; the inverse, `- 719_468` in a date parser, is a different job and does
-    /// not match. A second copy is how the agent log and the transition context could come
-    /// to disagree about one instant (§FS-rhei-agents.8.2, §FS-rhei-transitions.1).
+    /// Fails while a file outside the TUI, other than the shared formatter's, carries a
+    /// hand-rolled day-to-civil conversion ([`FORWARD_SHIFT`]), naming each one with its lines.
+    /// A conversion a date crate does is not a copy and is not looked for. A second copy is how
+    /// the agent log and the transition context could come to disagree about one instant
+    /// (§FS-rhei-agents.8.2, §FS-rhei-transitions.1).
     #[test]
     fn utc_calendar_conversion_lives_only_in_the_shared_formatter() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -87,8 +105,7 @@ mod utc_instant_format {
             sources.len()
         );
 
-        let forward_shift =
-            regex::Regex::new(r"\+\s*719_?468|719_?468\s*\+").expect("forward shift pattern");
+        let forward_shift = regex::Regex::new(FORWARD_SHIFT).expect("forward shift pattern");
         let mut holders = std::collections::BTreeMap::new();
         for (relative, path) in &sources {
             let source = std::fs::read_to_string(path).expect("read source file");
@@ -109,9 +126,10 @@ mod utc_instant_format {
             holders.iter().map(|(file, lines)| format!("{file}:{lines}")).collect();
         assert!(
             files == [SHARED_FORMATTER],
-            "the crate's one epoch-day to civil-date conversion belongs in {SHARED_FORMATTER} \
-             (`format_iso8601_utc`), so every run record writes an instant the same way \
-             (§FS-rhei-agents.8.2, §FS-rhei-transitions.1); call it instead of converting. \
+            "outside the TUI, the one hand-rolled epoch-day to civil-date conversion belongs in \
+             {SHARED_FORMATTER} (`format_iso8601_utc`), so the agent log and the transition \
+             context write an instant the same way (§FS-rhei-agents.8.2, \
+             §FS-rhei-transitions.1); call it instead of converting by hand. \
              {} file(s) outside the TUI convert:\n  {}",
             files.len(),
             listing.join("\n  ")

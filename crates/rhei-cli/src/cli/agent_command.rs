@@ -471,12 +471,15 @@ fn format_required_tooling_error(
 }
 
 /// Format a [`SystemTime`] as an ISO 8601 UTC instant with second
-/// precision (`YYYY-MM-DDThh:mm:ssZ`). This is the crate's one formatter for
-/// an instant a run record writes, so the records cannot disagree about one:
-/// the agent log's `started:` / `ended:` lines (§FS-rhei-agents.8.2) and the
-/// callback context's `transition.timestamp` (§FS-rhei-transitions.1) both
-/// come from it, as do the evidence and accounting records. Call it rather
-/// than converting epoch seconds to a calendar date anywhere else.
+/// precision (`YYYY-MM-DDThh:mm:ssZ`). Its `civil_from_days` is this crate's
+/// one hand-rolled epoch-day to civil-date conversion outside the TUI
+/// (`rhei_tui/`). The agent log's `started:` / `ended:` lines
+/// (§FS-rhei-agents.8.2) and the callback context's `transition.timestamp`
+/// (§FS-rhei-transitions.1) both come from it, so those two cannot disagree
+/// about one instant; the evidence invocation records and the accounting
+/// records call it too. Not every record does: some write their instants
+/// through the TUI's own formatter or a date crate. Outside the TUI, call it
+/// rather than converting epoch seconds to a calendar date by hand.
 ///
 /// Implemented without a date crate. Howard Hinnant's `civil_from_days`
 /// algorithm converts an epoch-day count to year/month/day; epoch-second

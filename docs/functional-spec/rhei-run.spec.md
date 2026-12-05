@@ -123,9 +123,10 @@ still locks the whole project, keeping lock behavior independent of scheduling
 scope.
 
 When a strict reload discovers a published member whose execution root was not
-known at startup, the run acquires that root's `.rhei/run.lock` before admitting
+known at startup, the run acquires that root's `.rhei/run.lock` before it uses
 the member. This applies even when an explicit `--rhei` keeps the member out of
-the candidate set: scope never weakens exclusion. New roots are added in the
+the candidate set, so the run locks it without admitting it: scope never weakens
+exclusion. New roots are added in the
 same canonical order and use the same announced, interruptible foreground wait
 or immediate detached-child refusal as startup locks. The project lock remains
 held throughout; `--dry-run` remains lock-free and makes no live-admission

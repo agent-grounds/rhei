@@ -26,7 +26,11 @@ fn run_project(fixture: &HandoffFixture, args: &[&str]) -> CliRun {
     CliRun::from(&output)
 }
 
-fn write_follow_on_template(project: &Path, tasks: usize, parallel_probe: bool) -> PathBuf {
+pub(super) fn write_follow_on_template(
+    project: &Path,
+    tasks: usize,
+    parallel_probe: bool,
+) -> PathBuf {
     let agent = write_python_agent(
         project,
         "follow-on-agent.py",
@@ -445,14 +449,12 @@ fn assert_checkpoint_line_follows_scope(parallel: &str) {
 
 /// The sequential loop. §FS-rhei-panta.6.2.1
 #[test]
-#[ignore = "red until #760: narrowed run reports out-of-scope member as admitted; implement removes this"]
 fn issue_760_sequential_narrowed_run_reports_an_out_of_scope_member_as_locked_not_admitted() {
     assert_checkpoint_line_follows_scope("1");
 }
 
 /// The parallel schedule. §FS-rhei-panta.6.2.1 §FS-rhei-run.5
 #[test]
-#[ignore = "red until #760: narrowed run reports out-of-scope member as admitted; implement removes this"]
 fn issue_760_parallel_narrowed_run_reports_an_out_of_scope_member_as_locked_not_admitted() {
     assert_checkpoint_line_follows_scope("2");
 }

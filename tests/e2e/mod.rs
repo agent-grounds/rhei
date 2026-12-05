@@ -232,6 +232,7 @@ mod live_gate_budget_publication_linux_tests;
 mod live_gate_budget_support;
 mod live_gate_budget_tests;
 mod live_member_admission_tests;
+mod live_member_callback_scope_tests;
 mod live_member_lock_tests;
 mod live_member_program_tests;
 mod live_wait_missing_input_tests;

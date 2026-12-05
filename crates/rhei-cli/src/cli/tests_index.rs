@@ -35,6 +35,7 @@ include!("tests_reset_writer_exclusion.rs");
 include!("tests_reset_refusal.rs");
 include!("tests_reset_removal.rs");
 include!("tests_reset_task_scope.rs");
+include!("tests_admission_checkpoint_lines.rs");
 include!("tests_claim_revalidation.rs");
 include!("tests_headless_console_log.rs");
 include!("tests_agent_resolution.rs");

@@ -35,6 +35,9 @@ mod agent_prompt_size_tests;
 mod agent_reentry_completion_tests;
 mod agent_reentry_support;
 mod agent_reentry_tests;
+mod timestamp_ownership_support;
+mod timestamp_ownership_tests;
+mod timestamp_surface_tests;
 // A signal ending exists only on Unix. §FS-rhei-agents.3.2.1
 #[cfg(unix)]
 mod agent_retry_ending_tests;

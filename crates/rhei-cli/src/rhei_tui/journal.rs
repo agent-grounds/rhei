@@ -2,9 +2,10 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use crate::rhei_tui::event::{EventSink, RunEvent, TaskOutcome, UsageReport};
+use crate::rhei_tui::timestamp::format_rfc3339;
 
 /// Append-only writer for `runtime/transitions.log`.
 ///
@@ -77,6 +78,7 @@ impl JournalSink {
 }
 
 impl EventSink for JournalSink {
+    /// Share timestamp formatting while retaining each line's clock source (§FS-rhei-run-tui.1.7).
     fn emit(&self, event: RunEvent) {
         match event {
             RunEvent::SlotAssigned { task, from, to, log_path, wall_clock, .. } => {
@@ -180,36 +182,6 @@ impl EventSink for JournalSink {
 
 fn format_cost_micro(value: u64) -> String {
     format!("{}.{:06}", value / 1_000_000, value % 1_000_000)
-}
-
-fn format_rfc3339(t: SystemTime) -> String {
-    let secs = t.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let (year, month, day, hour, minute, second) = civil_from_epoch_secs(secs);
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", year, month, day, hour, minute, second)
-}
-
-/// Convert a Unix timestamp (UTC) to (year, month, day, hour, minute, second).
-///
-/// Uses the algorithm from Howard Hinnant's date library (public domain). Valid
-/// for all year values representable in i32; we only need recent timestamps.
-fn civil_from_epoch_secs(secs: i64) -> (i32, u32, u32, u32, u32, u32) {
-    let days = secs.div_euclid(86_400);
-    let time_of_day = secs.rem_euclid(86_400) as u32;
-    let hour = time_of_day / 3600;
-    let minute = (time_of_day % 3600) / 60;
-    let second = time_of_day % 60;
-
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u32;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = y + if m <= 2 { 1 } else { 0 };
-    (y as i32, m, d, hour, minute, second)
 }
 
 fn format_duration(millis: u64) -> String {

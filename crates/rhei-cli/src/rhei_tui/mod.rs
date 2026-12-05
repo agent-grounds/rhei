@@ -15,6 +15,7 @@ mod journal;
 mod json;
 mod run_stop;
 mod stdout;
+mod timestamp;
 mod tui;
 
 pub use dashboard::{DashboardSink, GateTransitionSink, InterveneSink, PlanLoader};

@@ -18,16 +18,6 @@
 fissile_exceptions_version = 2
 
 [[exceptions]]
-path = "crates/rhei-cli/src/cli/run_agent_mode.rs"
-match = "exact"
-rules = ["source"]
-kind = "deferred"
-max_accepted = { value = 1300, unit = "lines" }
-until = "Pass selection — collecting a pass's agent, program, and callback work and applying the non-concurrent claim filter — has a part of its own, leaving this file the run's setup, its pass driver, and its end-of-run report."
-reason = """
-The execution bodies are parts of their own now; what is left is the run's own lifecycle. Pass selection has no boundary to move to: it reads the plan, the machines, and the settings and writes the three task lists the pass driver dispatches, and those lists are locals of the loop. Setup and the end-of-run report stay beside it because the report is written from the counters the loop advances.
-"""
-[[exceptions]]
 path = "examples/hourly-human-intervention-example/states.yaml"
 match = "exact"
 rules = ["source"]
@@ -288,16 +278,6 @@ max_accepted = { value = 1600, unit = "lines" }
 until = "Plan loading moves to a module the render, scope, and validation paths all call, leaving this file the state-machine renderer."
 reason = """
 Over budget before this change; the touch that surfaced it added eight lines. Plan loading, scope reporting, and state-machine rendering share the file because plan loading has no home of its own.
-"""
-[[exceptions]]
-path = "crates/rhei-cli/src/cli/run_callback_mode.rs"
-match = "exact"
-rules = ["source"]
-kind = "deferred"
-max_accepted = { value = 800, unit = "lines" }
-until = "The pass scheduler shared with run_agent_mode.rs is factored out, leaving each mode its own execution body."
-reason = """
-Over budget before this change; the touch that surfaced it added four lines. It mirrors the agent-mode loop it was extracted alongside, and the two share a scheduler shape that is currently duplicated rather than factored.
 """
 [[exceptions]]
 path = "crates/rhei-cli/src/rhei_tui/tui/tests.rs"

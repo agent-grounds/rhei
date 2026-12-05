@@ -125,13 +125,17 @@ under `crates/rhei-cli/src/cli/`:
   `snapshot_runtime_preload` contain the `current`-pointer reader and writers
   every generation shares, snapshot CLI/cache handling, and run-loop snapshot
   emit/preload hooks.
-- `run_command`, `run_git_consistency`, `run_agent_mode`, `run_work_items`,
+- `run_command`, `run_git_consistency`, `run_driver`, `run_driver_finish`,
+  `run_agent_mode`, `run_agent_collect`, `run_callback_mode`,
+  `run_callback_advance`, `run_work_items`,
   `run_program_sequential`, `run_agent_sequential`,
   `run_agent_sequential_completion`, `run_parallel_spawn`,
   `run_parallel_spawn_admission`, `run_parallel_schedule`, `run_agent_pool`, `run_parallel_agent_exit`,
-  `run_parallel_program_completion`, `run_callback_mode`,
-  `run_failure_transitions`, and `ready_transition` contain orchestration,
-  durable-state consistency checks, ready-set collection, sequential agent and
+  `run_parallel_program_completion`,
+  `run_failure_transitions`, and `ready_transition` contain orchestration
+  (the one run lifecycle and pass driver both execution modes share, its
+  ending, and each mode's work hook), durable-state consistency checks,
+  ready-set collection, callback-only advancement, sequential agent and
   program execution, parallel spawning and scheduling, per-invocation result
   handling, failure routing, and automatic transition selection.
 - `next_command`, `complete_reset_commands`, `complete_reset_rewrites`,

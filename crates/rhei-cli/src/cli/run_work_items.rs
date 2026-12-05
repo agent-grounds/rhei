@@ -11,7 +11,7 @@
 
 /// What one pass of the agent-mode loop has accumulated so far.
 ///
-/// Each field borrows a local of `run_agent_mode`, so the sequential driver and
+/// Each field borrows the run tally or the `AgentMode` hook, so the sequential driver and
 /// the worker pool can live in parts of their own while still saying exactly
 /// which pass counters they touch: nothing here is derived, and nothing else in
 /// the pass is reachable through it.

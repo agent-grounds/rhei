@@ -12,7 +12,7 @@
 ///
 /// Returning `Ok(())` early is how a turn gives up — an interrupt, a missing
 /// ticket, unavailable required tooling, or a prompt that would not compose.
-/// The pass tail in `run_agent_mode` decides what that means for the pass.
+/// The pass tail in `AgentMode::pass` decides what that means for the pass.
 // §FS-rhei-run.3
 // §FS-rhei-budgets.7.2: every sequential invocation borrows the same run owner.
 #[allow(clippy::too_many_arguments)]

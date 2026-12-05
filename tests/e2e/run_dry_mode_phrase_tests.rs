@@ -30,8 +30,6 @@ fn closing_line(result: &CliRun) -> Option<&str> {
 }
 
 #[test]
-#[ignore = "red until #806: callback-mode dry run ends with a different phrase than \
-            §FS-rhei-run-report.3.5; implement removes this"]
 fn every_execution_mode_ends_a_dry_run_with_the_report_phrase() {
     let (_dir, plan, machine) = program_fixture();
     for (mode, args) in [

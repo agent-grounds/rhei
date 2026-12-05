@@ -1397,6 +1397,8 @@ dependencies = [
 name = "rhei-e2e-tests"
 version = "0.7.2-dev"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "fs2",
  "jsonschema",
  "nix 0.29.0",

@@ -1,4 +1,5 @@
 include!("tests_codex_provider_limits.rs");
+include!("tests_dated_provider_limits.rs");
 
 mod provider_limits {
     use super::*;
@@ -83,9 +84,9 @@ mod provider_limits {
         .expect("a provider in the closed set is recognized");
         assert_eq!(recognized.identity.provider, "anthropic");
         assert_eq!(recognized.identity.agent, "codex", "the registry id is recorded, not tested");
-        // The first three are the long-standing rejections; the last three are
-        // decisions §FS-rhei-agents.2.3 now records: a dated reset names a date
-        // the grammar does not carry, and the period vocabulary is closed.
+        // The first three are the long-standing rejections. The fourth is a
+        // dated session reset two weeks out, past the 5-hour maximum that
+        // §FS-rhei-agents.2.3 gives `session`; the last two, a closed vocabulary.
         for lookalike in [
             "You've hit your session limit - resets 10:20pm (Europe/Zurich)",
             "You've hit your session limit · resets 10:20PM (Europe/Zurich)",

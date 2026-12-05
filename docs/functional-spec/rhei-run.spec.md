@@ -880,10 +880,25 @@ The observation instant is the subprocess-completion wall clock captured before
 classification. The safe boundary is the first instant of the minute following
 the reported minute, including a date or year rollover.
 
-For the session/weekly time-of-day grammar, Rhei resolves the reported reset
+For a time-of-day line that prints no date, Rhei resolves the reported reset
 against the observation's local date in the printed IANA zone. If that boundary
 is not strictly later than the observation, Rhei resolves the same local minute
 on the next local date. This named-zone policy is unchanged.
+
+For a time-of-day line that prints a date, Rhei resolves the printed month, day
+and minute in the printed IANA zone, first in the observation's year in that
+zone and then in the following year, skipping a year in which that date does
+not exist, such as Feb 29 outside a leap year. The reset is the first of these
+whose safe boundary is strictly later than the observation; Rhei never tries a
+third year. The line counts only if that reset is at most its period word's
+maximum ([§FS-rhei-agents.2.3](rhei-agents.spec.md#23-recognized-provider-refusals)) after the observation, inclusive and measured in
+elapsed time, so a clock change inside the window neither stretches nor
+shrinks it. Both the reset minute and its following minute must resolve
+uniquely in the zone, as for a line without a date. Observed at
+2026-11-26T08:42:39Z, `You've hit your weekly limit · resets Dec 1, 1pm
+(Europe/Zurich)` parks until `2026-12-01T12:01:00Z`, and `resets Jan 2, 1pm`
+observed on 2026-12-30 resolves into 2027. A reset already passed this year, or
+more than its maximum away, is an ordinary process result.
 
 For the absolute-date Codex grammar, Rhei resolves the printed date and minute
 with the machine's OS-local timezone rules. Both the reported minute and its

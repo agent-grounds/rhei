@@ -17,9 +17,15 @@ use guidance::{refusal, with_path};
 pub const MARKER: &str = ".rhei/forced-recovery.json";
 
 /// The one lever a caller has over where root guards live, named wherever a
-/// guard cannot be taken. §FS-rhei-errors.1.5
-const LEVER: &str = "rhei keeps root guards in the account's state directory; \
-                     set XDG_STATE_HOME to a writable directory.";
+/// guard cannot be taken. It is not about root guards alone: the same state
+/// directory holds the project's budget witness, so the lever names the witness
+/// too and asks for one directory across every call on the project, since a
+/// single redirected call adopts the journal and forks the account.
+/// §FS-rhei-recover.4.1 §FS-rhei-errors.1.5
+const LEVER: &str = "rhei keeps root guards and the budget witness in the account's state \
+                     directory; set XDG_STATE_HOME to the same writable directory for every \
+                     rhei call on this project: redirecting one call alone forks the \
+                     project's budget account.";
 
 /// Where a degraded root guard says what it cost. `rhei-core` never writes to
 /// the terminal a live run owns, so the CLI substitutes the run's own sink.

@@ -458,7 +458,6 @@ fn assert_names_the_witness(message: &str) {
 /// The exclusive refusal, in its text and in the help a diagnostic renders from
 /// it, says what else `XDG_STATE_HOME` moves. §FS-rhei-recover.4.1
 #[test]
-#[ignore = "red until #797: the lever names the budget witness and every call; implement removes this"]
 fn operator_exclusive_refusal_says_the_lever_also_moves_the_budget_witness() {
     let dir = tempfile::tempdir().unwrap();
     let root = execution_root(dir.path(), "root");
@@ -472,7 +471,6 @@ fn operator_exclusive_refusal_says_the_lever_also_moves_the_budget_witness() {
 /// The degradation warning is the message a sandboxed caller acts on without
 /// asking, so it says the same. §FS-rhei-recover.4.1
 #[test]
-#[ignore = "red until #797: the lever names the budget witness and every call; implement removes this"]
 fn operator_degradation_warning_says_the_lever_also_moves_the_budget_witness() {
     let dir = tempfile::tempdir().unwrap();
     let root = execution_root(dir.path(), "witness");

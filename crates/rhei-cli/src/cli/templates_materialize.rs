@@ -37,12 +37,13 @@
         }
     }
 
+    /// Carry effective sources into the common renderer. §FS-rhei-templates.5.3
     fn materialize_template(
         template_dir: &Path,
         template_ref: &str,
         layout: TemplateLayout,
         output_dir: &Path,
-        values: &BTreeMap<String, serde_json::Value>,
+        values: &TemplateInputValues,
         scratch: bool,
     ) -> MietteResult<MaterializedTemplate> {
         let target = MaterializeTarget { root: output_dir, scratch, template_ref };
@@ -60,11 +61,12 @@
         Ok(MaterializedTemplate { layout, output_dir: output_dir.to_path_buf() })
     }
 
+    /// Refuse unsafe input placements before their file is written. §FS-rhei-templates.5.3
     fn materialize_template_dir(
         src_dir: &Path,
         dest_dir: &Path,
         template_root: &Path,
-        values: &BTreeMap<String, serde_json::Value>,
+        values: &TemplateInputValues,
         target: &MaterializeTarget<'_>,
     ) -> MietteResult<()> {
         let mut entries = fs::read_dir(src_dir)
@@ -126,8 +128,11 @@
                 let raw = fs::read_to_string(&src_path).map_err(|err| {
                     file_io_report(&src_path, "failed to read template text file", err)
                 })?;
-                let rendered =
-                    render_template_text(&raw, values, &src_path, target.template_ref)?;
+                let placement_path = Path::new(target.template_ref)
+                    .join(src_path.strip_prefix(template_root).unwrap_or(&src_path));
+                let rendered = render_template_with_inputs(
+                    &raw, values, &src_path, target.template_ref, &placement_path,
+                )?;
                 // Template-shipped settings.json must parse as JSON after
                 // instantiation-variable substitution. Catching this here
                 // surfaces malformed bundles before `rhei validate` runs.

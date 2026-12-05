@@ -72,7 +72,8 @@
         /// The template as the caller named it. §FS-rhei-templates.5.3
         template_ref: &'a str,
         manifest: &'a TemplateManifest,
-        values: &'a BTreeMap<String, serde_json::Value>,
+        /// Shared inputs keep their effective sources in members. §FS-rhei-templates.5.3
+        values: &'a TemplateInputValues,
         members: &'a [ProjectMember],
         dry_run: bool,
         /// Whether the template is built into rhei, and the values files the

@@ -48,31 +48,26 @@ fn assert_named_refusal(character: char, code: &str, name: Option<&str>) {
 }
 
 #[test]
-#[ignore = "red until #812: name unsafe U+2028 input placement before writing; implement removes this"]
 fn instantiate_value_placement_line_separator_names_input() {
     assert_named_refusal('\u{2028}', "U+2028", Some("LINE SEPARATOR"));
 }
 
 #[test]
-#[ignore = "red until #812: name unsafe U+2029 input placement before writing; implement removes this"]
 fn instantiate_value_placement_paragraph_separator_names_input() {
     assert_named_refusal('\u{2029}', "U+2029", Some("PARAGRAPH SEPARATOR"));
 }
 
 #[test]
-#[ignore = "red until #812: name unsafe U+FFFE input placement before writing; implement removes this"]
 fn instantiate_value_placement_noncharacter_names_input() {
     assert_named_refusal('\u{fffe}', "U+FFFE", None);
 }
 
 #[test]
-#[ignore = "red until #812: name unsafe NEL input placement before writing; implement removes this"]
 fn instantiate_value_placement_next_line_names_input() {
     assert_named_refusal('\u{85}', "U+0085", Some("NEXT LINE"));
 }
 
 #[test]
-#[ignore = "red until #812: name unsafe LF input placement before writing; implement removes this"]
 fn instantiate_value_placement_line_feed_names_input() {
     assert_named_refusal('\n', "U+000A", Some("LINE FEED"));
 }

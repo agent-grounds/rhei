@@ -130,10 +130,11 @@
     /// Render every included template with the unioned values and union them
     /// into `rendered` in list order, then leave the whole to be validated.
     /// §FS-rhei-library.6
+    /// Includes retain effective input sources. §FS-rhei-templates.5.3
     fn apply_includes(
         template_dir: &Path,
         manifest: &TemplateManifest,
-        values: &BTreeMap<String, serde_json::Value>,
+        values: &TemplateInputValues,
         rendered: &Path,
         layout: TemplateLayout,
     ) -> MietteResult<()> {
@@ -210,17 +211,18 @@
 
     /// Render one template into `root`, applying its own `includes:` first, so
     /// what joins a host is always a whole rhei. §FS-rhei-library.6
+    /// Use the caller's template reference and input sources. §FS-rhei-templates.5.3
     fn render_part(
         template_dir: &Path,
         template_ref: &str,
         builtin: bool,
         manifest: &TemplateManifest,
-        values: &BTreeMap<String, serde_json::Value>,
+        values: &TemplateInputValues,
         root: &Path,
         _under: Option<&str>,
     ) -> MietteResult<RenderedPart> {
         let layout = detect_template_layout(template_dir)?;
-        materialize_template(template_dir, &manifest.name, layout, root, values, true)?;
+        materialize_template(template_dir, template_ref, layout, root, values, true)?;
         apply_includes(template_dir, manifest, values, root, layout)?;
         let inputs = manifest
             .inputs

@@ -78,25 +78,9 @@
     /// Put back what [`hide_non_syntax_openers`] hid, and hand back untouched
     /// what [`format_escaped_value`] marked as an input value's own — the
     /// preprocessor's sentinels are the only ones that stand for anything.
-    /// §FS-rhei-templates.5 §FS-rhei-templates.5.1
+    /// §FS-rhei-templates.5.3 §FS-rhei-templates.5.1
     fn restore_hidden_openers(text: &str) -> String {
-        let mut out = String::with_capacity(text.len());
-        let mut chars = text.chars();
-
-        while let Some(next) = chars.next() {
-            match next {
-                VALUE_SENTINEL_ESCAPE => {
-                    if let Some(carried) = chars.next() {
-                        out.push(carried);
-                    }
-                }
-                COMMENT_OPENER_SENTINEL => out.push_str("{#"),
-                ESCAPED_INTERPOLATION_SENTINEL => out.push_str("{{"),
-                other => out.push(other),
-            }
-        }
-
-        out
+        restore_tracked_openers(text).0
     }
 
     /// Mark every reserved code point an input value carries, so the restore
@@ -160,14 +144,44 @@
     ///
     /// The restricted environment is built per file so nothing a template does
     /// leaks into the next one. §FS-rhei-templates.5
+    #[cfg(test)]
     fn render_template_text(
         raw: &str,
         values: &BTreeMap<String, serde_json::Value>,
         path: &Path,
         template_ref: &str,
     ) -> MietteResult<String> {
+        render_template_with_inputs(
+            raw,
+            &TemplateInputValues { values: values.clone(), sources: BTreeMap::new() },
+            path,
+            template_ref,
+            path,
+        )
+    }
+
+    /// Render with effective-source identity, checking unsafe YAML placements before
+    /// materialization can write the file. §FS-rhei-templates.5.3
+    fn render_template_with_inputs(
+        raw: &str,
+        values: &TemplateInputValues,
+        path: &Path,
+        template_ref: &str,
+        placement_path: &Path,
+    ) -> MietteResult<String> {
         reject_reserved_code_points(raw, path)?;
         let preprocessed = hide_non_syntax_openers(raw);
+        let mut origins = BTreeMap::new();
+        let context: BTreeMap<_, _> = values.iter().map(|(name, value)| {
+            let origin = InputTextOrigin {
+                input: name.clone(),
+                item: None,
+                source: values.sources.get(name).cloned()
+                    .unwrap_or_else(|| "resolved input".to_string()),
+            };
+            (name.clone(), tracked_template_value(value, &origin, &mut origins))
+        }).collect();
+        let origins = std::sync::Arc::new(origins);
 
         let mut env = MiniJinjaEnvironment::new();
         env.set_undefined_behavior(UndefinedBehavior::Strict);
@@ -177,16 +191,21 @@
         // newline of their template source.
         env.set_keep_trailing_newline(true);
         // An input value is the author's, not the preprocessor's. §FS-rhei-templates.5.1
-        env.set_formatter(format_escaped_value);
+        let formatter_origins = origins.clone();
+        env.set_formatter(move |out, state, value| {
+            format_tracked_template_value(out, state, value, &formatter_origins)
+        });
         env.add_filter("slug", |value: String| slugify_target_value(&value));
 
         let template = env
             .template_from_str(&preprocessed)
             .map_err(|err| template_parse_report(path, raw, &err))?;
         let rendered = template
-            .render(values)
+            .render(&context)
             .map_err(|err| template_render_report(path, &preprocessed, template_ref, &err))?;
 
         warn_about_hidden_comment_opener(raw, path);
-        Ok(restore_hidden_openers(&rendered))
+        let (rendered, placements) = restore_tracked_openers(&rendered);
+        refuse_unsafe_yaml_placements(&rendered, &placements, &origins, placement_path)?;
+        Ok(rendered)
     }

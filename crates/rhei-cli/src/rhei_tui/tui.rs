@@ -241,7 +241,7 @@ fn render_loop(
             }
         }
 
-        if drain_input(&mut terminal, &mut state, screen_restored) {
+        if drain_input(&mut terminal, &mut state, screen_restored, Duration::ZERO, stop_requested) {
             return;
         }
 
@@ -272,6 +272,7 @@ fn leave_finished_screen(stop_requested: bool, poll: &io::Result<bool>) -> bool 
 /// An interrupt that arrives while the screen is parked here leaves it too:
 /// without that check the only way out of a finished-and-signalled run was
 /// `SIGKILL`.
+/// Queued paste input must not strand Ctrl+C (§FS-rhei-run-tui.1.8).
 // §FS-rhei-run-tui.1.5.7
 fn stay_until_quit(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
@@ -283,36 +284,8 @@ fn stay_until_quit(
     state.refresh_plan();
     draw(terminal, state);
     loop {
-        let poll = ctevent::poll(tick);
-        if leave_finished_screen(stop_requested(), &poll) {
-            break_out_ref(terminal, screen_restored);
+        if drain_input(terminal, state, screen_restored, tick, stop_requested) {
             return;
-        }
-        if poll.unwrap_or(false) {
-            match ctevent::read() {
-                // The terminal answered "ready" and then failed to be read:
-                // there is no key coming and no screen to draw to, so leave
-                // rather than spin on it. §FS-rhei-run-tui.1.5.7
-                Err(_) => {
-                    break_out_ref(terminal, screen_restored);
-                    return;
-                }
-                Ok(CtEvent::Key(key)) if key.kind != KeyEventKind::Release => {
-                    match handle_key_event(state, key.code, key.modifiers) {
-                        InputAction::Quit => return,
-                        InputAction::ForwardSigint => {
-                            break_out_ref(terminal, screen_restored);
-                            // Raise it and hand back: the engine is blocked on
-                            // this thread and still owes a report, a summary,
-                            // and an exit code. §FS-rhei-run-tui.1.5.7
-                            let _ = forward_sigint_to_self();
-                            return;
-                        }
-                        InputAction::Continue => {}
-                    }
-                }
-                Ok(_) => {}
-            }
         }
         state.refresh_plan();
         state.poll_deliveries(Instant::now());
@@ -321,16 +294,40 @@ fn stay_until_quit(
     }
 }
 
-/// Read terminal input (non-blocking). Returns `true` when the loop should exit
-/// because Ctrl+C was pressed or the terminal has gone away (in both cases the
-/// terminal is already restored). §FS-rhei-run-tui.1.5.7
+/// Poll terminal input with a bounded positive timeout on both live and finished
+/// screens. With crossterm 0.27's `use-dev-tty` backend, level-triggered polling
+/// keeps unread paste chunks ready, but a zero timeout skips even buffered
+/// events. The backend and timeout must therefore change together to consume
+/// queued messages (§FS-rhei-run-tui.1.5.5) and reach Ctrl+C (§FS-rhei-run-tui.1.8).
+/// Keep the finished screen's idle wait; the active drain waits at most 1 ms
+/// when no event is ready.
+fn poll_input(timeout: Duration) -> io::Result<bool> {
+    ctevent::poll(timeout.max(Duration::from_millis(1)))
+}
+
+/// Drain queued terminal input before either screen refreshes, so the
+/// first Enter sees the complete paste (§FS-rhei-run-tui.1.5.5) and the first
+/// Ctrl+C reaches interruption (§FS-rhei-run-tui.1.8).
+/// Only the initial poll uses the caller's idle timeout; subsequent polls wait
+/// at most 1 ms when no event is ready. Finished screens check for an external
+/// stop after every poll, including while draining a burst.
+/// Returns `true` with the terminal restored when the operator quits, an
+/// interrupt arrives or the terminal has gone away. §FS-rhei-run-tui.1.5.7
 fn drain_input(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     state: &mut UiState,
     screen_restored: &AtomicBool,
+    initial_timeout: Duration,
+    stop_requested: &(dyn Fn() -> bool + Send + Sync),
 ) -> bool {
+    let mut timeout = initial_timeout;
     loop {
-        match ctevent::poll(Duration::from_millis(0)) {
+        let poll = poll_input(timeout);
+        if state.finished && leave_finished_screen(stop_requested(), &poll) {
+            break_out_ref(terminal, screen_restored);
+            return true;
+        }
+        match poll {
             Ok(true) => {}
             Ok(false) => return false,
             Err(_) => {
@@ -345,6 +342,7 @@ fn drain_input(
                 return true;
             }
         }
+        timeout = Duration::ZERO;
         match ctevent::read() {
             // The poll said a key was waiting and the read disagreed. A closed
             // pty can report readable forever, so "nothing happened" here spins
@@ -356,7 +354,9 @@ fn drain_input(
             Ok(CtEvent::Key(key)) if key.kind != KeyEventKind::Release => {
                 match handle_key_event(state, key.code, key.modifiers) {
                     InputAction::ForwardSigint => {
-                        draw(terminal, state);
+                        if !state.finished {
+                            draw(terminal, state);
+                        }
                         break_out_ref(terminal, screen_restored);
                         // The engine's own interruption handling takes over
                         // from here, and its notices now land on the terminal
@@ -364,9 +364,8 @@ fn drain_input(
                         let _ = forward_sigint_to_self();
                         return true;
                     }
-                    // Reachable on an attached surface, where `q` and Ctrl+C
-                    // both disconnect during a live run rather than only after
-                    // it ends. §FS-rhei-run-headless.5.1
+                    // Also reachable live on an attached surface, where `q`
+                    // and Ctrl+C disconnect. §FS-rhei-run-headless.5.1
                     InputAction::Quit => {
                         break_out_ref(terminal, screen_restored);
                         return true;

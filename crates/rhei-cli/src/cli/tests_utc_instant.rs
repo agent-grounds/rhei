@@ -77,7 +77,6 @@ mod utc_instant_format {
     /// not match. A second copy is how the agent log and the transition context could come
     /// to disagree about one instant (§FS-rhei-agents.8.2, §FS-rhei-transitions.1).
     #[test]
-    #[ignore = "red until #808: transition_context.rs carries its own UTC calendar conversion; implement removes this"]
     fn utc_calendar_conversion_lives_only_in_the_shared_formatter() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut sources = Vec::new();

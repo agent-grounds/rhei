@@ -137,7 +137,7 @@ fn build_transition_context_json(
             "firingId": firing_id,
             "ledgerStatus": ledger_status.as_str(),
             "triggeredBy": triggered_by,
-            "timestamp": current_iso8601(),
+            "timestamp": format_iso8601_utc(std::time::SystemTime::now()),
         },
         "transitionData": transition_data,
         "environment": {
@@ -226,39 +226,6 @@ fn find_task_by_id<'a>(
         }
     }
     None
-}
-
-fn current_iso8601() -> String {
-    let now =
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let secs = now.as_secs();
-    let (year, month, day, hour, minute, second) = unix_to_utc_components(secs);
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", year, month, day, hour, minute, second)
-}
-
-/// Minimal civil-calendar conversion from seconds-since-Unix-epoch to UTC
-/// Y-M-D h:m:s components. Uses the Howard Hinnant algorithm. Good through
-/// the full 64-bit range; we don't need leap seconds or time zones for a
-/// transition timestamp.
-fn unix_to_utc_components(secs: u64) -> (i32, u32, u32, u32, u32, u32) {
-    let days = (secs / 86_400) as i64;
-    let time_of_day = (secs % 86_400) as u32;
-    let hour = time_of_day / 3600;
-    let minute = (time_of_day % 3600) / 60;
-    let second = time_of_day % 60;
-
-    // days since 1970-01-01 → civil date.
-    let z = days + 719_468;
-    let era = if z >= 0 { z / 146_097 } else { (z - 146_096) / 146_097 };
-    let doe = (z - era * 146_097) as u64; // [0, 146096]
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
-    let mp = (5 * doy + 2) / 153; // [0, 11]
-    let d = doy - (153 * mp + 2) / 5 + 1; // [1, 31]
-    let m = if mp < 10 { mp + 3 } else { mp - 9 }; // [1, 12]
-    let y = y + if m <= 2 { 1 } else { 0 };
-    (y as i32, m as u32, d as u32, hour, minute, second)
 }
 
 /// Write `content` atomically to `path` via a same-directory temp file.

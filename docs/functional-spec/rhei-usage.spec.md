@@ -189,6 +189,27 @@ environment or in its settings `env` block, so that the retries end well inside
 A session the provider answered before it went away is still charged, as a
 `pi` session is, and an expired login (`401`) is never read as an outage.
 
+A Codex session (`family: codex`) does not retry an overloaded model. It prints
+`Selected model is at capacity. Please try a different model.` as a stdout
+`error` event and exits `1`, often after a long stretch of work. `rhei run`
+recognizes that one sentence, exactly and whole ([§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)), waits on
+the agent and the provider the target names, and spawns the step again in the
+same run once the wait ends:
+
+```text
+warning: the provider was unavailable for task plan.1 in state 'fix': codex reported the model at capacity (Selected model is at capacity. Please try a different model.); attempt charged, because the provider answered this session
+waiting: cdx on openai starts again after 2026-12-04T18:50:03Z
+```
+
+The attempt is charged because Codex had worked in the session; one turned away
+before any answer is free under the same count of six. The spawn record keeps
+the real exit code, `1`, the run carries on with or without
+`--continue-on-error`, and a state's `exit_code: 1` or `"nonzero"` edge is not
+taken for this ending. The wait is keyed on `cdx` and `openai`, not on the
+model, so other models under that agent and provider wait out the same backoff
+([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking)). Any other Codex error, and the sentence with anything around
+it, is charged and routed as before.
+
 Ticket ids in command output are project-qualified — `<rhei-id>.<task-id>`, e.g. `plan.1` for a single-file `plan.rhei.md` — and `rhei list` accepts the same `--rhei <id>` narrowing as `run`, `next`, and `reset` ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior)).
 
 #### 2.2.1 Naming a ticket

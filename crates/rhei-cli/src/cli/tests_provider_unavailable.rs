@@ -416,3 +416,6 @@ mod provider_unavailable {
 
 // The claude-code parser, beside pi's. §FS-rhei-provider-unavailability.2
 include!("tests_provider_unavailable_claude_code.rs");
+
+// The codex arm, beside Claude Code's. §FS-rhei-provider-unavailability.4
+include!("tests_provider_unavailable_codex.rs");

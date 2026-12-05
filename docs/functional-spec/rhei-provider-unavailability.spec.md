@@ -2,13 +2,16 @@
 
 This is the recognition contract [§FS-rhei-agents.2.5](rhei-agents.spec.md#25-recognized-provider-unavailability) names: how rhei tells,
 from an agent's own stream, that the agent's retries gave up on a provider that
-stopped answering. Two families are recognized, each by its own stream:
-`pi` ([§FS-rhei-provider-unavailability.1](rhei-provider-unavailability.spec.md#1-pi)) and `claude-code` ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)). Every
-recognition shares these rules:
+stopped answering, or, for Codex, that the provider turned the session away
+because the model it asked for is at capacity, an overload Codex never retries.
+Three families are recognized, each by its own stream: `pi`
+([§FS-rhei-provider-unavailability.1](rhei-provider-unavailability.spec.md#1-pi)), `claude-code` ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)) and `codex`
+([§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)). Every recognition shares these rules:
 
 - the family tested is the resolved family. The agent registry id is not
-  tested, so a custom entry with `family: pi` or `family: claude-code` is
-  recognized, and the same stream from any other family is not;
+  tested, so a custom entry with `family: pi`, `family: claude-code` or
+  `family: codex` is recognized, and the same stream from any other family is
+  not;
 - some provider keys the wait ([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking)). It is the provider the
   invocation resolves ([§FS-rhei-agents.1.4](rhei-agents.spec.md#14-resolution-order)); only `pi` has a second source
   ([§FS-rhei-provider-unavailability.1](rhei-provider-unavailability.spec.md#1-pi)). An invocation with no provider to key the wait on is
@@ -21,9 +24,16 @@ recognition shares these rules:
 - the family's own verdict decides: rhei recognizes only the agent saying that
   its own retries were used up. Rhei keeps no error grammar of its own. Where a
   family's count also covers an error that waiting cannot fix, rhei narrows it
-  by HTTP status class, never by the family's error names or message text;
-- the `signal` is the family's own give-up text, so the operator sees the real
-  cause in the warning, the spawn record and the wait.
+  by HTTP status class, never by the family's error names or message text.
+  There is one exception, and only one: Codex keeps no count for an overload,
+  because it never retries one, so its verdict is the single fixed sentence it
+  prints for its typed `ServerOverloaded` error, matched exactly and whole
+  ([§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)). That sentence is the only message text any recognition
+  reads. It is not a grammar and not an allowance a family has: any further
+  sentence, from any family, is a specification change of its own;
+- the `signal` is the family's own give-up text, Codex's sentence included, so
+  the operator sees the real cause in the warning, the spawn record and the
+  wait.
 
 The recognized result is the `provider_unavailable` ending of
 [§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records); whether it spends an attempt is [§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget) and
@@ -139,13 +149,22 @@ it is an assistant `message_end` whose `stopReason` is not `"error"`. For
 `claude-code` it is an assistant event whose `model` is anything but
 `<synthetic>` — text, thinking or a tool call, from the main thread or a
 subagent. The give-up message and every other `<synthetic>` message come from
-Claude Code itself, not from the provider, so they never count.
+Claude Code itself, not from the provider, so they never count. For `codex` it
+is a stdout `item.completed` event whose `item.type` is anything but `"error"`:
+an agent message, reasoning, a command execution, a file change or a tool call,
+each of which exists only because the model produced it. An `error` item is
+Codex's own notice, not the model's, so it never counts, any more than Claude
+Code's `<synthetic>` messages do. The answer is read from stdout alone, as the
+verdict is.
 
 The cap of six free endings per visit is about an hour of waiting
 ([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking)) plus the sessions themselves. A `pi` session gives up in
 about two minutes. A `claude-code` session gives up in about three when
 connections are refused, and can run up to the state's `agent_timeout` when they
 hang, where it is timed out and charged instead ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)).
+A `codex` session ends as soon as Codex is turned away: one turned away before
+any answer is free and costs seconds, and one that had worked first spends its
+attempt ([§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget)), however long it had worked.
 So an outage costs a visit at most six sessions and an hour of waiting before it
 halts, naming `rhei retry`, which keeps [§REQ-bounded-neural-work.1](../requirements/bounded-neural-work.spec.md#1-the-five-levels) finite.
 
@@ -154,3 +173,65 @@ any spawn does ([§FS-rhei-budgets.6.2](rhei-budgets.spec.md#62-reserve-then-set
 priced model, settles at what it measured — zero for a give-up whose
 `type: "result"` event carries zero usage — while each free ending on an
 unpriced model, or one without a `result` event, still settles a full reserve.
+
+What is charged is settled in the spawn record ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)). The output check of
+[§FS-rhei-agents.3.2.1](rhei-agents.spec.md#321-runtime-semantics) rewrites the record it finds `exited` and charged in place,
+under the record lock: `ending` becomes `provider_unavailable`, `unavailable`
+counts one more, and a free ending sets `attempt_charged: false` and gives its
+charge back. Further attempts of the visit carry `unavailable` forward with
+`charged` and the grants; a new visit starts at `0`. A rewrite that cannot be
+made leaves the record `exited` and charged, the safe error: it spends an
+attempt rather than freeing one.
+
+## 4. `codex`
+
+Codex keeps no retry count for this ending. When the model a session asked for
+is overloaded, Codex receives its typed `ServerOverloaded` error, which it never
+retries; in `--json` mode it prints that error's fixed text as a stdout `error`
+event, ends the turn with `turn.failed`, and exits `1`. The text is Codex's own
+for that typed error (`codex-rs/protocol/src/error.rs`), not the provider's
+wording, so it stands where the usage-limit sentence of [§FS-rhei-agents.2.3](rhei-agents.spec.md#23-recognized-provider-refusals)
+stands: one closed whole line, read from the same decoded event. It is the one
+exception the lead allows. Recognition requires all of the following:
+
+1. the resolved family is `codex`;
+2. the invocation exited non-zero and was neither timed out nor interrupted;
+3. the invocation resolves a provider to key the wait on, such as `openai` in
+   `cdx[high]:openai:gpt-6.1-sol`. Nothing is derived from the model, as for
+   `claude-code`: a `codex` target with no provider segment is charged as today;
+4. the last stdout JSON event with `type: "error"` carries a textual `message`
+   that, decoded as [§FS-rhei-agents.2.3](rhei-agents.spec.md#23-recognized-provider-refusals) decodes the usage-limit event, is exactly
+   and wholly this line, case-sensitive, with nothing before or after it and no
+   second line:
+
+   ```text
+   Selected model is at capacity. Please try a different model.
+   ```
+
+5. no `item.completed` event whose `item.type` is anything but `"error"` comes
+   after that event.
+
+The `signal` is that sentence. `turn.failed` wraps the same message and is
+neither required nor read.
+
+Condition 4 reads the last `error` event, so a notice the session went on to
+survive, such as Codex's `Reconnecting... 1/5`, is never the verdict, and
+neither is a capacity notice followed by a different error. Condition 5 is the
+counterpart of the `claude-code` arm's condition 5: a session in which the model
+produced something after the notice was not ended by it.
+
+Not recognized, and charged and routed as today: the sentence with any text
+before or after it, in a different case, or with a second line; the sentence
+followed by a later `error` event that is not exactly it; any other `error`
+message, such as `Reconnecting... 1/5`; the sentence only in `turn.failed`,
+only on stderr or only as non-JSON stdout; the sentence followed by a completed
+item that is not an `error`; an exit `0`, which the output check handles as for
+any worker; a timed-out or interrupted session; an invocation that resolves no
+provider; and the same stream from any family but `codex`. Codex's usage-limit
+refusal is checked first, so a stream that carries it as well ends
+provider-limited and parks until its reset instant ([§FS-rhei-agents.2.3](rhei-agents.spec.md#23-recognized-provider-refusals)).
+
+The sentence is about one model, while the wait is keyed on agent and provider;
+[§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking) says why the over-suppression that follows is accepted. If Codex
+rewords the sentence, recognition falls back to today's charged ending, the safe
+direction, as it would for the usage-limit sentence.

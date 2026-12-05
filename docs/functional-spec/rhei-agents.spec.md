@@ -1332,10 +1332,10 @@ informational only and never a provider refusal, by the rules of
 ### 2.5. Recognized Provider Unavailability
 
 An agent can lose its provider in the middle of a session: the provider stops
-answering, the agent's own retries run out, and the agent ends the session. Rhei
-recognizes that ending as the provider being unavailable rather than as the
-worker's attempt, for `pi` and `claude-code`, each from its own stream and on
-its own verdict; [§FS-rhei-provider-unavailability](rhei-provider-unavailability.spec.md#fs-rhei-provider-unavailability-recognizing-a-provider-outage-from-an-agents-own-stream) is the recognition contract.
+answering, the agent's own retries run out (for `codex`, the provider turns it
+away with a model at capacity, which Codex never retries), and the agent ends
+the session. Rhei recognizes that ending as the provider being unavailable rather
+than as the worker's attempt, for `pi`, `claude-code` and `codex`, each from its own stream and on its own verdict; [§FS-rhei-provider-unavailability](rhei-provider-unavailability.spec.md#fs-rhei-provider-unavailability-recognizing-a-provider-outage-from-an-agents-own-stream) is the recognition contract.
 The recognized result is the `provider_unavailable` ending of
 [§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records); whether it spends an attempt is [§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget), and
 the wait it writes is [§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking). It is not a refusal
@@ -1699,10 +1699,11 @@ Under `orchestrator` authority, `rhei run`:
    that fork long-running descendants should install their own cleanup; the
    engine kills only the direct subprocess.
 3. On non-zero exit, the session is first checked for a recognized provider
-   refusal ([§FS-rhei-agents.2.3](rhei-agents.spec.md#23-recognized-provider-refusals)) and then for a recognized `claude-code` give-up
-   ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)). Either one settles before any routing, with or
+   refusal ([§FS-rhei-agents.2.3](rhei-agents.spec.md#23-recognized-provider-refusals)) and then for a recognized unavailability on a
+   non-zero exit: a `claude-code` give-up ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)) or a `codex` model
+   at capacity ([§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)). Either one settles before any routing, with or
    without `--continue-on-error`, and fires no transition, error transition or
-   callback. A refusal parks under [§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking). A give-up first runs the
+   callback. A refusal parks under [§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking). An unavailability first runs the
    same output check as step 4, so the list of required artifacts still
    unwritten is computed exactly as on exit `0`, and then settles as the
    recognized unavailability of step 4 does: the same rewrite of the spawn
@@ -1721,14 +1722,15 @@ Under `orchestrator` authority, `rhei run`:
      decided, and nothing earlier decides it: the spawn record was written
      `exited` and charged when the subprocess ended, like every exit-`0`
      record, and this check rewrites it to `provider_unavailable`
-     ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)). A recognized `claude-code` give-up reaches this
-     settlement from step 3 instead, on its non-zero exit, and settles it the
-     same way. The task stays in its
+     ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)). A recognized `claude-code` or `codex` ending reaches
+     this settlement from step 3 instead, on its non-zero exit, and settles it
+     the same way. The task stays in its
      state, no transition fires, and in place of the warning and halt line below
      the engine logs `warning: the provider was unavailable for task {id} in
-     state '{state}': {family} gave up retrying ({signal}); {charge}`, where
-     `{family}` is the resolved family, `pi` or `claude-code`, and `{signal}`
-     is its give-up text ([§FS-rhei-agents.2.5](rhei-agents.spec.md#25-recognized-provider-unavailability)). `{charge}`
+     state '{state}': {verdict}; {charge}`. `{verdict}` is the family's own:
+     `{family} gave up retrying ({signal})` for `pi` and `claude-code`, where `{family}` is
+     the resolved family, and `codex reported the model at capacity ({signal})` for `codex`,
+     which never retries it; `{signal}` is its give-up text ([§FS-rhei-agents.2.5](rhei-agents.spec.md#25-recognized-provider-unavailability)). `{charge}`
      is `no attempt charged (free {n} of 6 on this visit)`, `attempt charged,
      because the provider answered this session`, or `attempt charged, because
      this visit's 6 free endings are spent` (§FS-rhei-agents.3.2.3). While the
@@ -1737,8 +1739,7 @@ Under `orchestrator` authority, `rhei run`:
      written; when the charge spent the last attempt, the exhaustion line of
      [§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget) is printed in its place, word for word, naming the
      unwritten artifacts of the output check, and no wait is written, because
-     no spawn follows it. That holds for a `claude-code` give-up on its
-     non-zero exit as for a `pi` ending on exit `0`.
+     no spawn follows it.
    - Otherwise, if any is missing, the task stays in its current state and the engine
      logs `warning: agent exited 0 but required outputs are missing for task
      {id} in state '{state}': <name1> (<path1>), <name2> (<path2>)` — with
@@ -2220,7 +2221,7 @@ is unchanged: poll states do not receive this visit-budget recovery advice.
       transition or callback and is the same with or without
       `--continue-on-error`.
     - Otherwise, if the result is a recognized provider unavailability
-      ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)), settle it in place under
+      ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code), [§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)), settle it in place under
       [Runtime Semantics](#321-runtime-semantics) step 3 and continue the
       scheduling loop. This path also fires no transition or callback and is the
       same with or without `--continue-on-error`.
@@ -2250,7 +2251,7 @@ is unchanged: poll states do not receive this visit-budget recovery advice.
    d. If new tasks are claimable and fewer than N tasks are in flight, spawn every invocation of each newly scheduled task ([§FS-rhei-run.5.3](rhei-run.spec.md#53-what---parallel-counts)).
    A recognized provider limit releases the reporting slot immediately, and so
    does a recognized provider unavailability on a non-zero exit
-   ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)), which settles through the same shared path as in
+   ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code), [§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)), which settles through the same shared path as in
    sequential mode, right after the refusal check, so the two modes cannot give
    different answers. The
    refill scan excludes queued invocations with the same active provider-limit
@@ -2873,18 +2874,12 @@ resolved worker identity, and any usage the worker reported remain ordinary
 auditable spawn evidence.
 
 A `provider_unavailable` record keeps the subprocess's real exit code — `0` for
-`pi`, the non-zero exit for `claude-code`, as a `provider_limited` record
-already does — and adds `signal`, the family's own give-up text
+`pi`, the non-zero exit for `claude-code` and `codex`, as a `provider_limited`
+record already does — and adds `signal`, the family's own give-up text
 ([§FS-rhei-agents.2.5](rhei-agents.spec.md#25-recognized-provider-unavailability)). Readers check `ending` before `code`, so a
 `provider_unavailable` record with code `1` reads correctly. It is written `exited` and charged when the
 subprocess ends, and the output check of [§FS-rhei-agents.3.2.1](rhei-agents.spec.md#321-runtime-semantics) rewrites it in
-place under the record lock, as a withheld edge is rewritten: `ending` becomes
-`provider_unavailable`, `unavailable` counts one more, and a free ending sets
-`attempt_charged: false` and gives its charge back. Further attempts of the
-visit carry `unavailable` forward with `charged` and the grants; a new visit
-starts at `0`. A rewrite that cannot be made leaves the record `exited` and
-charged, the safe error: it spends an attempt rather than freeing one. The
-evidence end record and the log footer keep the plain exit ([§FS-rhei-evidence.4](rhei-evidence.spec.md#4-the-end-record)).
+place, as a withheld edge is rewritten; what the rewrite counts and gives back is [§FS-rhei-provider-unavailability.3](rhei-provider-unavailability.spec.md#3-what-a-recognized-ending-costs). The evidence end record and the log footer keep the plain exit ([§FS-rhei-evidence.4](rhei-evidence.spec.md#4-the-end-record)).
 
 The engine changes a successful `exited` record to `ending: withheld` only when
 the subprocess exited with code `0`, the invocation met its completion condition,

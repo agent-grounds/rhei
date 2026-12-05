@@ -43,6 +43,11 @@ Every line is a JSON object carrying at least:
 | `ts` | string | UTC RFC 3339, second precision, when the engine emitted the record |
 | `event` | string | The record kind ([§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records)) |
 
+The encoder uses the same maintained timestamp formatter and forward civil-date
+conversion as the transition journal, with the precision and epoch fallback
+specified in [§FS-rhei-run-tui.1.7](rhei-run-tui.spec.md#17-journal-format).
+This sharing changes neither the schema nor the reader's accepted timestamp input.
+
 `seq` is the cursor: `rhei attach --json --since <seq>` resumes exactly after
 it, and a consumer that reconnects never has to deduplicate by content. It
 restarts at `1` for every run, because `runtime/events.jsonl` is truncated at

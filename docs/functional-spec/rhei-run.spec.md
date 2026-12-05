@@ -18,7 +18,7 @@ Flags are grouped by concern:
 
 | Flag                     | Default | Description                                                                |
 |--------------------------|---------|----------------------------------------------------------------------------|
-| `--dry-run`              | false   | Print the sequence of transitions that would be made without executing them |
+| `--dry-run`              | false   | Print the next pass — the work it would start and the transitions it would make — without executing them; see [§FS-rhei-run.4](rhei-run.spec.md#4-dry-run). For the whole schedule under an assumed outcome policy, see `rhei schedule` ([§FS-rhei-schedule](rhei-schedule.spec.md#fs-rhei-schedule-rhei-schedule)) |
 | `--no-callbacks`         | false   | Skip execution of `on_leave` / `on_enter` callbacks                        |
 | `--continue-on-error`    | false   | Continue to the next task when an agent or program exits non-zero          |
 | `--parallel <N>`         | 1       | Maximum number of tasks to run concurrently; each task's `all_targets` / `all_models` arms run alongside it (0 = unlimited); see [§FS-rhei-run.5.3](rhei-run.spec.md#53-what---parallel-counts) |

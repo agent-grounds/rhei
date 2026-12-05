@@ -423,6 +423,8 @@ mod run_tests;
 mod running_executable_environment_tests;
 mod runs_history_tests;
 mod runs_waiting_tests;
+mod schedule_support;
+mod schedule_tests;
 mod seal_command_tests;
 mod self_advancing_agent_tests;
 mod session_continuation_selection_tests;

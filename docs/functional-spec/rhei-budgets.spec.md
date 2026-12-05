@@ -1188,6 +1188,11 @@ applied edge is never charged a fresh unit in place of the one admission held.
 every bound and preview what a pass would cost. They take no lock that mutates,
 append no receipt, and debit nothing.
 
+`rhei schedule` ([§FS-rhei-schedule.5](rhei-schedule.spec.md#5-read-only)) does less still: it projects invocations
+under an assumed policy and consults no bound, balance or reservation at all, so
+a projected schedule says nothing about whether the run it describes would be
+admitted.
+
 ## 7. Nested runs
 
 A nested `rhei run` **of the same project** inherits that project and its one

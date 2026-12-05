@@ -460,6 +460,39 @@ difference is an explicit per-mode parameter the hook passes in, not a second
 copy of the code. A difference that is not such a parameter is a defect: the
 two modes cannot drift apart unseen. [§FS-rhei-run.5.1.1](../functional-spec/rhei-run.spec.md#511-a-blocker-no-clock-releases)
 
+#### 3.3.3. A Schedule Projection Shares the Pass Decisions
+
+`rhei schedule` ([§FS-rhei-schedule](../functional-spec/rhei-schedule.spec.md#fs-rhei-schedule-rhei-schedule)) walks a plan forward in memory under a
+fixed outcome policy. It is a third consumer of the pass loop's **decisions**,
+not a third copy of them: where the run driver of [§AR-agent-orchestrator-workflow.3.3.2](agent-orchestrator-workflow.spec.md#332-one-run-driver-for-both-execution-modes)
+decides what is ready, what is held, what may start beside what, and why a
+ticket halted, the projection calls the same function.
+
+Shared, each with a parity test that drives one plan through the run's path and
+the projection's and compares the decision:
+
+- the ready scan, `find_runnable_tasks_with_options`, narrowed by
+  `narrow_to_rhei_scope` for `--rhei`;
+- the supervision hold, `find_held_tasks`, and the barrier verdict the driver
+  reads before it releases or resumes a supervisor;
+- the `--parallel` admission and refill of the worker pool, including the
+  non-concurrent claims, extracted from the agent pool so execution and
+  projection call one implementation;
+- edge selection: `find_next_transition_from` for an agent's clean exit and
+  `find_program_exit_transition` for a program's exit `0`;
+- the stall classifier, `halted_task_report`.
+
+Replaced, because a projection has nothing of them to do: setup (run identity,
+the run report guard, the evidence manifest), the run locks, the frontend (TUI,
+plain lines, JSONL), the run report, and every sleep and deadline wait. Spawns,
+callbacks and file reads of a worker's outputs are replaced by the outcome
+policy's virtual observations, held in memory beside the plan.
+
+The extraction of the admission and refill decisions out of the worker pool
+lands as its own change with no behaviour change, before the projection that
+calls it, so a change to live scheduling is reviewed apart from the new
+surface.
+
 ### 3.4. Durable State and Git Boundary
 
 Rhei-owned durable state is the authored plan/workspace task state plus the

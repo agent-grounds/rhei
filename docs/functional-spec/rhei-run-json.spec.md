@@ -302,7 +302,7 @@ It is the durable, replayable form of the run's event stream and is what
 ([§FS-rhei-run-tui.1.3](rhei-run-tui.spec.md#13-sink-implementations)), a write failure is a warning on stderr, never an
 aborted run.
 
-`runtime/transitions.log` is unchanged and remains the fixed-column,
+`runtime/transitions.log` is unchanged and remains the two-space-separated,
 tail-friendly text journal. The two coexist deliberately: one is for a human
 with `tail -f`, the other for a program with a JSON parser.
 

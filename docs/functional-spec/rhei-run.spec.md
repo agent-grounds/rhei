@@ -233,6 +233,24 @@ restores that one region to its text before the attempt, and goes on
 ([§FS-rhei-run.3.7](rhei-run.spec.md#37-a-workers-edit-that-breaks-the-plan)). Validation warnings retain
 the initial report's once-per-run presentation.
 
+Regression evidence for this checkpoint must first establish that the invalid
+consumer was actually authored, including its `**Consumes:**` and missing direct
+producer `**Prior:**` declaration. A supervisor that failed before appending has
+left a different graph; fresh validation accepting that graph is not evidence
+that checkpoint validation failed. A missing append is a fixture setup failure
+and reports the live command's status, stdout, stderr and relevant task text
+before fresh validation is attempted. With the invalid consumer present, both
+live and fresh validation must name the declaration error and migration help,
+and the consumer must neither execute nor produce a result.
+
+The parallel regression also establishes that the blocker still occupies the
+other live slot at the append. Healthy starts delayed seven seconds must reach
+that checkpoint: coordination, slot occupancy and effective agent execution
+bounds (including state, default and profile overrides) use the e2e binary's
+one named fixture margin ([§REQ-cross-platform.8](../requirements/cross-platform.md#8-a-margin-outlasts-a-stalled-runner)). Successful runs do not wait that margin out. Sequential,
+program and callback rejection coverage and the valid-append control retain
+their existing obligations.
+
 Under `--strict-inputs` a checkpoint checks each existing member's seal before
 its machine is re-adopted from disk: a member whose sealed inputs changed is
 not re-adopted and starts nothing more, and a newly admitted member is sealed

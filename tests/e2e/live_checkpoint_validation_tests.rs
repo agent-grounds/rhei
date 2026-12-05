@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 use super::supervision_tests::setup_supervision_with_agent;
 use super::*;
 
+#[path = "live_checkpoint_fixture_regression_tests.rs"]
+mod fixture_regression_tests;
+
 const INVALID_PRIOR: &str = "Task prereq";
 const VALID_PRIOR: &str = "Task producer, Task prereq";
 
@@ -112,10 +115,20 @@ fn appended_consumer(prior: &str, child: bool) -> String {
 }
 
 fn agent_fixture(prefix: &str, prior: &str, parallel: bool) -> CheckpointFixture {
+    agent_fixture_with_prelude(prefix, prior, parallel, "")
+}
+
+// Test-only injection leaves the ordinary fixture script and its bounds unchanged.
+fn agent_fixture_with_prelude(
+    prefix: &str,
+    prior: &str,
+    parallel: bool,
+    prelude: &str,
+) -> CheckpointFixture {
     let child = appended_consumer(prior, true);
     let child_literal = serde_json::to_string(&child).expect("consumer text is JSON");
     let script = format!(
-        r#"root = pathlib.Path(env('RHEI_ROOT'))
+        r#"{prelude}root = pathlib.Path(env('RHEI_ROOT'))
 local = env('RHEI_TASK_ID_LOCAL')
 marker = root / 'runtime' / 'consumer-executed'
 

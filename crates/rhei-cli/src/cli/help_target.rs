@@ -33,6 +33,9 @@ struct HelpTarget {
     /// The subcommands as invoked, with what each was given; empty where unknown.
     /// §FS-rhei-errors.1.2.1.1
     invoked: Vec<InvokedLevel>,
+    /// The complete shell-safe invocation for a retry after a precise edit.
+    /// §FS-rhei-errors.1.2
+    retry: Option<String>,
     /// What an omitted target discovers. Looked for once, and only by a help that
     /// prints it, so a command that succeeds never walks the tree for it.
     discovered: std::sync::OnceLock<Option<PathBuf>>,
@@ -48,18 +51,34 @@ impl HelpTarget {
             ticket: None,
             operator: None,
             invoked: Vec::new(),
+            retry: None,
             discovered: std::sync::OnceLock::new(),
         }
     }
 
-    /// The same target, printed for the subcommand `invoked` names. §FS-rhei-errors.1.2.1.1
+    /// Keep subcommand metadata and the original argument order for parse retries.
+    /// §FS-rhei-errors.1.2 §FS-rhei-errors.1.2.1.1
     fn invoked(self, invoked: Vec<InvokedLevel>) -> Self {
-        Self { invoked, ..self }
+        let retry = (!invoked.is_empty()).then(|| {
+            shell_command(std::iter::once("rhei".to_string()).chain(
+                std::env::args_os().skip(1).map(|arg| arg.to_string_lossy().into_owned()),
+            ))
+        });
+        Self { invoked, retry, ..self }
     }
 
     /// A target the command resolved for itself, such as the rhei `--into` named.
+    /// Renaming the repair target retains the caller's retry. §FS-rhei-errors.1.2
     fn naming(target: &Path) -> Self {
-        Self::new(Some(target.to_path_buf()), true, None)
+        let mut retry = current_help_target().and_then(|parent| parent.retry.clone());
+        // A kept rendering is repaired and validated in place. §FS-rhei-errors.4.1
+        if rendered_origin(target).is_some_and(|origin| !origin.discarded) {
+            retry = None;
+        }
+        Self {
+            retry,
+            ..Self::new(Some(target.to_path_buf()), true, None)
+        }
     }
 
     /// Read before the command runs, so that what refuses first still knows the

@@ -56,6 +56,33 @@ mod help_target_holder {
         assert_eq!(help_target_word(), "<plan>");
     }
 
+    /// Renaming a source keeps the caller retry through nesting, worker
+    /// inheritance and restoration of the outer scope. §FS-rhei-errors.1.2
+    #[test]
+    fn help_target_naming_keeps_the_invoking_retry() {
+        let retry = "rhei instantiate ./template --into ./host --dry-run";
+        {
+            let mut target = HelpTarget::new(None, false, None);
+            target.retry = Some(retry.into());
+            let _outer = enter_help_target(target);
+            {
+                let _named = enter_help_target(HelpTarget::naming(Path::new("host")));
+                let _nested = enter_help_target(HelpTarget::naming(Path::new("host/index.rhei.md")));
+                let carried = current_help_target();
+                let built = std::thread::spawn(move || {
+                    inherit_help_target(carried);
+                    parse_error_help(None, &rhei_core::parser::ParseError {
+                        kind: rhei_core::parser::ParseErrorKind::RetiredStatesLine,
+                        ..rhei_core::parser::ParseError::new("retired line", Some(2))
+                    })
+                }).join().expect("worker builds help");
+                assert!(built.ends_with(&format!("re-run: {retry}")), "{built}");
+            }
+            assert_eq!(current_help_target().unwrap().retry.as_deref(), Some(retry));
+        }
+        assert!(current_help_target().is_none());
+    }
+
     /// `rhei instantiate` and its kin have no target of their own: a help about a
     /// path they validated keeps that path. A plan command's typed target wins over
     /// a widened one. §FS-rhei-errors.1.2.1

@@ -340,10 +340,10 @@ fn display_path(path: &Path) -> String {
 }
 
 /// Convert a parser error into an Elm-style diagnostic report.
-/// Misplaced task headings carry their own edit. §FS-rhei-errors.1.7
+/// Remedy-carrying refusals keep their edit and the caller's retry. §FS-rhei-errors.1.2
 fn parse_report(path: &Path, input: &str, err: &rhei_core::parser::ParseError) -> Report {
     miette!(
-        help = parse_error_help(err),
+        help = parse_error_help(Some(path), err),
         "{}", render_parse_diagnostic(path, input, err)
     )
 }
@@ -358,12 +358,8 @@ fn parse_errors_report(
     input: &str,
     errors: &[rhei_core::parser::ParseError],
 ) -> Report {
-    // A precise edit remains available even after an independent generic error. §FS-rhei-errors.1.7
-    let specific = errors.iter().find(|err| {
-        matches!(err.kind, rhei_core::parser::ParseErrorKind::TaskHeadingAboveTasks { .. })
-    });
     miette!(
-        help = specific.map_or_else(plan_authoring_help, parse_error_help),
+        help = parse_errors_help(errors.iter().map(|err| (Some(path), err))),
         "{}", render_multi_parse_diagnostic(path, input, errors)
     )
 }
@@ -376,7 +372,9 @@ struct ParseErrorGroup {
 
 fn workspace_parse_errors_report(groups: &[ParseErrorGroup]) -> Report {
     miette!(
-        help = plan_authoring_help(),
+        help = parse_errors_help(groups.iter().flat_map(|group| {
+            group.errors.iter().map(|err| (Some(group.path.as_path()), err))
+        })),
         "{}", render_workspace_parse_diagnostic(groups)
     )
 }
@@ -473,11 +471,11 @@ fn render_multi_parse_diagnostic(
 // §FS-rhei-validate.4.2: parse diagnostics read the same in both scopes.
 fn nested_parse_report(err: &rhei_core::parser::ParseError) -> Report {
     let Some(path) = err.file.as_deref() else {
-        return miette!(help = parse_error_help(err), "{}", err.message);
+        return miette!(help = parse_error_help(None, err), "{}", err.message);
     };
     let Ok(source) = std::fs::read_to_string(path) else {
         // The file moved or is unreadable; the message still stands on its own.
-        return miette!(help = parse_error_help(err), "{}: {}", diagnostic_location(path), err.message);
+        return miette!(help = parse_error_help(Some(path), err), "{}: {}", diagnostic_location(path), err.message);
     };
     // The project loader stops at the first error per entry, so the diagnostic
     // that actually explains the mistake — the structural one recovery reaches
@@ -667,10 +665,13 @@ fn render_parse_diagnostic(
 
     lines.push(String::new());
     lines.push(err.message.replace(" before task content", "\nbefore task content"));
-    lines.push(String::new());
-    lines.push(
-        "Hint: check the markdown structure around the highlighted line and try again.".to_string(),
-    );
+    // A precise edit must not close with contradictory generic advice. §FS-rhei-errors.1.2
+    if !err.kind.has_specific_remedy() {
+        lines.push(String::new());
+        lines.push(
+            "Hint: check the markdown structure around the highlighted line and try again.".to_string(),
+        );
+    }
 
     lines.join("\n")
 }

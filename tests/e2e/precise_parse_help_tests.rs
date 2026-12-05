@@ -9,7 +9,6 @@ use super::*;
 macro_rules! retired_command_case {
     ($name:ident, $command:literal) => {
         #[test]
-        #[ignore = "red until #796: retired-line help must carry deletion and the invoking retry; implement removes this"]
         fn $name() {
             let mut defects = Vec::new();
             for kind in ["single", "workspace", "manifest"] {
@@ -29,7 +28,6 @@ retired_command_case!(retired_transition_closes_with_deletion, "transition");
 retired_command_case!(retired_run_closes_with_deletion, "run");
 
 #[test]
-#[ignore = "red until #796: deletion help must name the nested source rather than the project; implement removes this"]
 fn nested_retired_help_names_the_source_document() {
     // Project-wide readers can skip broken members with a warning; validate
     // strictly loads them. Preserve that distinction and test its refusal.
@@ -54,13 +52,11 @@ fn task_heading_remedy(plan: &str, edit: &str, line: usize) {
 }
 
 #[test]
-#[ignore = "red until #796: add-Tasks remedy must omit the structural Hint and preserve list; implement removes this"]
 fn add_tasks_remedy_omits_generic_hint() {
     task_heading_remedy(&format!("# Rhei: Audit\n\n{TASK}"), "add", 3);
 }
 
 #[test]
-#[ignore = "red until #796: move-task remedy must omit the structural Hint and preserve list; implement removes this"]
 fn move_task_remedy_omits_generic_hint() {
     task_heading_remedy(
         &format!("# Rhei: Audit\n\n## Notes\n\n{TASK}\n## Tasks\n\n### Task 2: Pack\n**State:** pending\n"),
@@ -72,7 +68,6 @@ fn move_task_remedy_omits_generic_hint() {
 /// executing rhei, callbacks or an agent. §FS-rhei-errors.2
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #796: parse retry must retain flags and shell-sensitive target words; implement removes this"]
 fn parse_retry_preserves_flags_and_shell_sensitive_path() {
     let dir = unique_temp_dir("796-quoted-retry");
     let parent = "plans $cash 'quoted'";

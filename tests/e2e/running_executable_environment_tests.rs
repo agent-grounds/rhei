@@ -105,7 +105,38 @@ fn observed_environment(body: &serde_json::Value) -> &serde_json::Value {
     body.get("environment").expect("fixture records its environment")
 }
 
-fn assert_running_environment(observed: &serde_json::Value, inherited: &[PathBuf]) {
+/// What the worker's interpreter launcher puts ahead of the `PATH` it is given,
+/// measured by spawning the same bare interpreter outside rhei, from the same
+/// directory and `HOME`, with the inherited `PATH`. Empty for a plain
+/// interpreter; a pyenv shim's own directories otherwise. The launcher is the
+/// machine's, so the verdict subtracts it rather than pinning it
+/// (§REQ-test-isolation).
+fn launcher_prefix(dir: &Path, inherited: &HostilePath) -> Vec<String> {
+    let output = Command::new(python_command())
+        .current_dir(dir)
+        .env("HOME", dir.join(".home"))
+        .env("PATH", &inherited.value)
+        .args(["-c", "import os; print(os.environ.get('PATH', ''))"])
+        .output()
+        .expect("spawn the worker's interpreter outside rhei");
+    assert!(output.status.success(), "the control interpreter runs:\n{}", stderr(&output));
+    let observed = std::env::split_paths(stdout(&output).trim_end_matches(['\r', '\n']))
+        .map(|entry| entry.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    let inherited = inherited.entries.iter().map(|e| e.to_string_lossy()).collect::<Vec<_>>();
+    let split = observed.len().checked_sub(inherited.len());
+    assert!(
+        split.is_some_and(|split| observed[split..] == inherited[..]),
+        "the interpreter launcher keeps the PATH it is given as its tail\n  launcher: {observed:?}\n  given: {inherited:?}"
+    );
+    observed[..split.unwrap_or_default()].to_vec()
+}
+
+fn assert_running_environment(
+    observed: &serde_json::Value,
+    inherited: &[PathBuf],
+    launcher_prefix: &[String],
+) {
     let running = fs::canonicalize(rhei_binary()).expect("running rhei resolves");
     let running = running.to_string_lossy();
     let executable = observed["executable"].as_str().unwrap_or("<unset>");
@@ -120,8 +151,18 @@ fn assert_running_environment(observed: &serde_json::Value, inherited: &[PathBuf
 
     assert_eq!(executable, running, "RHEI_EXECUTABLE_PATH names the running rhei");
     assert_eq!(resolved, running, "bare rhei resolves to that executable");
+    // Rhei's entry is found by name, not position: a launcher's prefix sits ahead of it.
+    let rhei_entries = observed["rhei_entries"].as_array().expect("fixture records rhei's entries");
+    assert_eq!(rhei_entries.len(), 1, "exactly one run-scoped rhei entry on PATH: {path:?}");
+    let rhei_entry = rhei_entries[0].as_str().expect("rhei's entry is text");
+    let at = path.iter().position(|entry| *entry == rhei_entry).expect("rhei's entry is on PATH");
     assert_eq!(
-        path.iter().skip(1).copied().collect::<Vec<_>>(),
+        &path[..at],
+        launcher_prefix,
+        "only the interpreter launcher's own prefix, as measured outside rhei, precedes the isolated entry"
+    );
+    assert_eq!(
+        path[at + 1..].to_vec(),
         inherited.iter().map(|entry| entry.as_ref()).collect::<Vec<_>>(),
         "the isolated entry is prepended without changing inherited PATH order"
     );
@@ -142,15 +183,19 @@ const ENVIRONMENT_EVIDENCE: &str = r#"import json
 import shutil
 
 path_entries = os.environ.get('PATH', '').split(os.pathsep)
-first = pathlib.Path(path_entries[0])
-first_rhei = first / 'rhei'
+rhei_entries = [entry for entry in path_entries
+                if pathlib.Path(entry).parent.name == 'runtime'
+                and pathlib.Path(entry).name.startswith('rhei-executable-')]
+first = pathlib.Path(rhei_entries[0]) if len(rhei_entries) == 1 else None
+first_rhei = first / 'rhei' if first else None
 environment = {
     'executable': os.environ.get('RHEI_EXECUTABLE_PATH'),
     'resolved': str(pathlib.Path(shutil.which('rhei')).resolve()),
     'path': path_entries,
-    'first_entries': sorted(entry.name for entry in first.iterdir()),
-    'first_rhei_is_symlink': first_rhei.is_symlink(),
-    'first_rhei_resolved': str(first_rhei.resolve()),
+    'rhei_entries': rhei_entries,
+    'first_entries': sorted(entry.name for entry in first.iterdir()) if first else None,
+    'first_rhei_is_symlink': first_rhei.is_symlink() if first_rhei else None,
+    'first_rhei_resolved': str(first_rhei.resolve()) if first_rhei else None,
 }
 "#;
 
@@ -166,7 +211,6 @@ fn an_autonomous_agents_prompt_command_uses_the_running_rhei() {
 /// rhei handed over is still pinned exactly, and what the launcher added is not
 /// read as rhei's. §FS-rhei-executable-environment
 #[test]
-#[ignore = "red until #811: a PATH-editing python3 launcher's prepended entries are read as rhei's"]
 fn an_autonomous_agents_prompt_command_uses_the_running_rhei_behind_a_path_editing_python3() {
     assert_agent_uses_the_running_rhei("running-rhei-agent-launcher", true);
 }
@@ -266,7 +310,8 @@ transitions:
         evidence["stdout"].as_str().unwrap_or(""),
         evidence["stderr"].as_str().unwrap_or("")
     );
-    assert_running_environment(observed_environment(&evidence), &inherited.entries);
+    let prefix = launcher_prefix(&dir, &inherited);
+    assert_running_environment(observed_environment(&evidence), &inherited.entries, &prefix);
 }
 
 /// Program states share the executable identity and isolated command lookup
@@ -280,7 +325,6 @@ fn a_program_states_bare_command_uses_the_running_rhei() {
 /// is: rhei's run-scoped entry and the inherited order are still pinned, and
 /// the launcher's own prefix is not. §FS-rhei-executable-environment
 #[test]
-#[ignore = "red until #811: a PATH-editing python3 launcher's prepended entries are read as rhei's"]
 fn a_program_states_bare_command_uses_the_running_rhei_behind_a_path_editing_python3() {
     assert_program_uses_the_running_rhei("running-rhei-program-launcher", true);
 }
@@ -361,5 +405,6 @@ transitions:
         observed_environment(&evidence)["resolved"].as_str().unwrap_or("<unresolved rhei>")
     );
     assert_eq!(evidence["code"], 0, "running rhei --version succeeds");
-    assert_running_environment(observed_environment(&evidence), &inherited.entries);
+    let prefix = launcher_prefix(&dir, &inherited);
+    assert_running_environment(observed_environment(&evidence), &inherited.entries, &prefix);
 }

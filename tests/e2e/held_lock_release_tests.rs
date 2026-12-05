@@ -11,7 +11,7 @@ use std::process::Command;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use nix::fcntl::OFlag;
+use nix::fcntl::{fcntl, FcntlArg, FdFlag};
 
 use super::unique_temp_dir;
 
@@ -20,7 +20,12 @@ use super::unique_temp_dir;
 /// descriptor this process has open, and keeps it for `HOLD` before it execs.
 fn a_sibling_child_between_fork_and_exec() -> JoinHandle<()> {
     const HOLD: Duration = Duration::from_millis(500);
-    let (ready, signal) = nix::unistd::pipe2(OFlag::O_CLOEXEC).expect("pipe");
+    // `pipe` then `FD_CLOEXEC`, since nix has no `pipe2` on macOS; a child forked in between
+    // only keeps a copy of each end, and the read below takes one byte without waiting for EOF.
+    let (ready, signal) = nix::unistd::pipe().expect("pipe");
+    for end in [ready.as_raw_fd(), signal.as_raw_fd()] {
+        fcntl(end, FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC)).expect("close the pipe on exec");
+    }
     let signal_fd = signal.as_raw_fd();
     let mut child = Command::new("true");
     // SAFETY: write(2) and nanosleep(2) are async-signal-safe; nothing allocates.

@@ -111,9 +111,9 @@ def exercise(run, name):
     control(run)
     if name == "finished":
         Path(run.out, "finish").touch()
-        run.wait_for("finished screen missing", lambda: run.shows("finished"))
-        # 'x' is inert outside the composer, including on the finished screen.
-        write(run, b"x" * 3000)
+        run.wait_for("finished screen missing", lambda: run.shows("[finished — q to quit]"))
+        # 'x' is inert; 4094 characters pin the review's per-key redraw delay.
+        write(run, b"x" * 4094)
         run.pump(2)
         return interrupt(run, live=False)
     if name in ("enter", "interrupt"):

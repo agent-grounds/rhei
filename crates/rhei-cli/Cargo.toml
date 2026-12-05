@@ -20,7 +20,9 @@ include = ["build.rs", "src/**/*", "templates/**/*", "skills/**/*", "assets/**/*
 rhei-core = { package = "rhei-plan", path = "../rhei-core", version = "=0.7.2-dev" }
 # Absorbed from the former rhei-cli-tui crate.
 crossbeam-channel = "0.5"
-crossterm = "0.27"
+# Level-triggered Unix input keeps queued pastes readable; paired with the
+# positive timeout in poll_input. §FS-rhei-run-tui.1.5.5 §FS-rhei-run-tui.1.8
+crossterm = { version = "0.27", features = ["use-dev-tty"] }
 ratatui = "0.26"
 # Constrain ratatui's transitive resolver for Rust 1.82-compatible package verification.
 unicode-segmentation = "=1.12.0"

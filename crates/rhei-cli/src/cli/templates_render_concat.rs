@@ -57,7 +57,13 @@
             else { return raw.to_owned() };
         let tokens: Vec<_> = tokenize(raw, false, Default::default(), Default::default())
             .filter_map(Result::ok).collect();
-        let mut edits: BTreeMap<usize, Vec<(usize, String)>> = BTreeMap::new();
+        #[derive(Default)]
+        struct BoundaryEdits {
+            closes: usize,
+            opens: usize,
+            operator: Option<String>,
+        }
+        let mut edits: BTreeMap<usize, BoundaryEdits> = BTreeMap::new();
         let mut visit = |expr: &Expr<'_>| {
             let Expr::BinOp(bin) = expr else { return };
             let (operator, filter) = match bin.op {
@@ -72,9 +78,9 @@
                     && matches!((operator, token),
                         ('~', Token::Tilde) | ('+', Token::Plus) | ('*', Token::Mul))
             }) else { return };
-            edits.entry(bin.span().start_offset as usize).or_default().push((0, "((".into()));
-            edits.entry(at.start_offset as usize).or_default().push((1, format!(")|{filter}(")));
-            edits.entry(bin.span().end_offset as usize).or_default().push((0, "))".into()));
+            edits.entry(bin.span().start_offset as usize).or_default().opens += 1;
+            edits.entry(at.start_offset as usize).or_default().operator = Some(format!(")|{filter}("));
+            edits.entry(bin.span().end_offset as usize).or_default().closes += 1;
         };
         visit_template_expressions(&ast, &mut visit);
         let mut result = String::new();
@@ -82,9 +88,14 @@
         for (offset, changes) in edits {
             result.push_str(&raw[copied..offset]);
             copied = offset;
-            for (skip, replacement) in changes {
+            // Close completed children before consuming a parent's adjacent operator.
+            // Uniform wrappers nest by count, independent of AST visitation order.
+            // §FS-rhei-templates.5 §FS-rhei-templates.5.3
+            for _ in 0..changes.closes { result.push_str("))"); }
+            for _ in 0..changes.opens { result.push_str("(("); }
+            if let Some(replacement) = changes.operator {
                 result.push_str(&replacement);
-                copied += skip;
+                copied += 1;
             }
         }
         result.push_str(&raw[copied..]);

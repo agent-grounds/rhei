@@ -625,7 +625,7 @@ lightweight. [§FS-rhei-cost-accounting](rhei-cost-accounting.spec.md#fs-rhei-co
 
 ### 1.7. Journal Format
 
-`runtime/transitions.log` is a UTF-8, append-only, newline-delimited text file. Each line is one run event. Columns are space-separated; columns 1–3 are fixed-width, column 4 is a path — except on a `usage` line, below — and a `SlotReleased` line's optional trailing fields are comma-separated key=value pairs.
+`runtime/transitions.log` is a UTF-8, append-only, newline-delimited text file. Each line is one run event. Columns are separated by exactly two spaces and none is padded, so a column is as wide as its content and where the next one starts moves from line to line: a reader splits a line on two spaces and never cuts it by position. Column 1 has one width only because a second-precision RFC 3339 timestamp always does. Column 2 is the bare task id, which the log's file name wraps as `task-<task>-<state>`. Column 4 is a path — except on a `usage` line, below — and a `SlotReleased` line's optional trailing fields are comma-separated key=value pairs.
 
 ```
 2026-04-21T14:03:22Z  task-plan.042  start@pending           runtime/logs/task-plan.042-pending.log

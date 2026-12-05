@@ -44,7 +44,6 @@ fn a_sibling_child_between_fork_and_exec() -> JoinHandle<()> {
 
 /// The run lock a test holds to stand in for a live run (`hold_run_lock`).
 #[test]
-#[ignore = "red until #824: a dropped test lock stays held while a sibling's child is between fork and exec; implement removes this"]
 fn a_dropped_run_lock_is_free_while_a_sibling_child_is_between_fork_and_exec() {
     let dir = unique_temp_dir("held-run-lock-release");
     let run = super::summary_repricing_support::hold_run_lock(&dir, "held-run");
@@ -57,7 +56,6 @@ fn a_dropped_run_lock_is_free_while_a_sibling_child_is_between_fork_and_exec() {
 
 /// The plan sidecar a test holds to stand in for another writer (`hold`).
 #[test]
-#[ignore = "red until #824: a dropped test lock stays held while a sibling's child is between fork and exec; implement removes this"]
 fn a_dropped_writer_lock_is_free_while_a_sibling_child_is_between_fork_and_exec() {
     let dir = unique_temp_dir("held-writer-lock-release");
     let sidecar = dir.join("auth.rhei.md.lock");

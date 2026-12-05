@@ -5,7 +5,6 @@ use super::live_gate_budget_support::wait_for_budget_run;
 use super::operator_force_support::*;
 use super::provider_limit_support::RunningChild;
 use super::*;
-use fs2::FileExt;
 use std::process::{Command, Stdio};
 
 pub(super) struct OperatorRunFixture {
@@ -205,8 +204,8 @@ pub(super) fn assert_safe_remedy(text: &str, root: &Path, id: &str) {
 }
 
 /// A synthetic holder pins owners not available through a second scheduler.
-/// §FS-rhei-run.2.6 §FS-rhei-recover.3
-pub(super) fn hold_operator(root: &Path) -> fs::File {
+/// §FS-rhei-run.2.6 §FS-rhei-recover.3 §REQ-test-isolation.8
+pub(super) fn hold_operator(root: &Path) -> HeldLock {
     fs::create_dir_all(root.join(".rhei")).unwrap();
     let file = fs::OpenOptions::new()
         .create(true)
@@ -220,6 +219,5 @@ pub(super) fn hold_operator(root: &Path) -> fs::File {
         r#"{"operator":"other-operator","operation":"forced-recovery","pid":1}"#,
     )
     .unwrap();
-    file.try_lock_exclusive().unwrap();
-    file
+    HeldLock::try_exclusive(file, "hold operator lock")
 }

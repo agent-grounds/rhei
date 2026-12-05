@@ -133,8 +133,9 @@ fn refuses_a_terminal_ticket_with_no_files_behind_it() {
     assert_eq!(fs::read_to_string(&plan).expect("plan"), text);
 }
 
-/// Hold `path` exclusively the way another rhei process would.
-pub(super) fn hold(path: &Path) -> fs::File {
+/// Hold `path` exclusively the way another rhei process would, free on drop.
+/// §REQ-test-isolation.8
+pub(super) fn hold(path: &Path) -> super::HeldLock {
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -142,8 +143,7 @@ pub(super) fn hold(path: &Path) -> fs::File {
         .write(true)
         .open(path)
         .expect("open lock");
-    fs2::FileExt::try_lock_exclusive(&file).expect("hold lock");
-    file
+    super::HeldLock::try_exclusive(file, "hold lock")
 }
 
 /// §FS-rhei-remove.3.3, §FS-rhei-remove.6.1: a live run, or a writer holding

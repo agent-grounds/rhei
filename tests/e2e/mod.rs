@@ -561,6 +561,10 @@ pub use shared_fixtures::*;
 mod helpers;
 pub use helpers::*;
 
+/// How a test holds an OS lock so that it is free the moment the test lets go.
+mod held_lock;
+pub use held_lock::HeldLock;
+
 // Shared with the `integration_markdown_plans` harness, which cannot see this
 // module tree and `include!`s the same file.
 #[path = "../support/binaries.rs"]

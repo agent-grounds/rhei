@@ -6,7 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{unique_temp_dir, write_fixture_file, TestDir, STATE_MACHINE};
+use super::{unique_temp_dir, write_fixture_file, HeldLock, TestDir, STATE_MACHINE};
 
 pub const SELECTED_RUN: &str = "abc123";
 pub const OTHER_RUN: &str = "def456";
@@ -285,19 +285,20 @@ pub fn write_report(root: &Path, run_id: &str, started_at: &str, result: &str) -
 
 /// Hold a v1 run lock until the caller has finished invoking the summary CLI.
 /// The fields mirror `write_run_lock_owner`; Linux records the current process
-/// start identity as well. §FS-rhei-summary.1 §FS-rhei-summary.5
-pub fn hold_run_lock(root: &Path, run_id: &str) -> fs::File {
+/// start identity as well, and the guard frees it on drop. §FS-rhei-summary.1
+/// §FS-rhei-summary.5 §REQ-test-isolation.8
+pub fn hold_run_lock(root: &Path, run_id: &str) -> HeldLock {
     let root = fs::canonicalize(root).expect("canonical workspace");
     let lock_dir = root.join(".rhei");
     fs::create_dir_all(&lock_dir).expect("create lock directory");
-    let mut lock = fs::OpenOptions::new()
+    let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
         .open(lock_dir.join("run.lock"))
         .expect("open run lock");
-    fs2::FileExt::try_lock_exclusive(&lock).expect("hold run lock");
+    let mut lock = HeldLock::try_exclusive(file, "hold run lock");
     let mut owner = serde_json::json!({
         "version": 1,
         "id": run_id,

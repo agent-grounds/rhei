@@ -87,83 +87,6 @@ fn record_run_lock_ownership(
     Ok(())
 }
 
-/// Take the run lock of every involved execution root.
-///
-/// A **detached child** must not wait: its launcher is holding a handshake
-/// open, and a blocked child turns a lock refusal into a 30-second "did not
-/// report itself ready" for a run that never had a chance. It fails fast with
-/// the same diagnostic the launcher's own pre-check gives — which is what
-/// catches the case a per-workspace launch lock cannot: two launches on
-/// different member plans that share a root.
-///
-/// A **foreground** run keeps blocking, because waiting on a contended lock is
-/// a queueing idiom people use on purpose. It says whose run it is waiting for
-/// first: silent blocking is indistinguishable from a hang.
-// §FS-rhei-run.2.6 §FS-rhei-run-headless.1.1
-fn acquire_run_locks(
-    roots: &BTreeSet<PathBuf>,
-    opts: &RunOptions,
-) -> MietteResult<Vec<HeldRunLock>> {
-    let mut locks = Vec::new();
-    for root in roots {
-        match try_acquire_run_lock(root)? {
-            Some(lock) => locks.push(lock),
-            None if is_headless_child() => return Err(run_lock_conflict(root)),
-            None => {
-                // §FS-rhei-recover.5: observe a real contended run lock in isolated tests.
-                #[cfg(test)]
-                forced_boundary("run-lock-contended")?;
-                announce_run_lock_wait(root, opts.json());
-                locks.push(wait_for_run_lock(root)?);
-            }
-        }
-    }
-    Ok(locks)
-}
-
-/// How often a queued run re-tries the lock it is waiting for.
-const RUN_LOCK_WAIT_POLL: Duration = Duration::from_millis(200);
-
-/// Wait for a contended run lock the way the rest of the run waits: in slices
-/// the interrupt handler can end.
-///
-/// A blocking `flock` is not one of them. The handler sets a flag and returns,
-/// so a process parked inside `flock` goes straight back into the syscall and
-/// the operator's Ctrl+C does nothing at all — which is what turned the wait
-/// this run now announces into a wait it could not cancel. The queueing
-/// behaviour is unchanged: it still blocks until the lock frees.
-// §FS-rhei-run.2.6 §FS-rhei-run.3.2
-fn wait_for_run_lock(root: &Path) -> MietteResult<HeldRunLock> {
-    loop {
-        if let Some(lock) = try_acquire_run_lock(root)? {
-            return Ok(lock);
-        }
-        if interrupt_requested() {
-            return Err(miette!(
-                help = "the run that holds it is untouched; `rhei runs` shows what is live",
-                "stopped waiting for the run lock on {}",
-                root.display()
-            ));
-        }
-        interruptible_sleep(RUN_LOCK_WAIT_POLL);
-    }
-}
-
-/// One line naming the holder before a foreground run blocks on its lock.
-// §FS-rhei-run.2.6 §FS-rhei-run-json.1
-fn announce_run_lock_wait(root: &Path, json: bool) {
-    let holder = read_descriptor(&run_descriptor_path(root))
-        .filter(|run| !run.liveness().has_ended())
-        .map(|run| format!("run {} (pid {})", run.id, run.pid))
-        .unwrap_or_else(|| "another run".to_string());
-    let line = format!("Waiting for {holder} to release the run lock on {}...", root.display());
-    if json || stdout_carries_json_records() {
-        eprintln!("{line}");
-    } else {
-        println!("{line}");
-    }
-}
-
 /// Execute the `run` subcommand: advance tasks through the state machine
 /// in dependency order.
 ///
@@ -216,7 +139,7 @@ fn run_command(
         locks
     } else {
         drop(loaded);
-        let locks = acquire_run_locks(&lock_roots, &opts)?;
+        let locks = acquire_run_locks(&lock_roots, is_headless_child(), &opts)?;
         loaded = load_plan_for_run(input, &opts, state_machine_path)
             .map_err(|err| attribute_startup_break(input, err))?;
         if run_lock_roots(&loaded, &workspace_root) != lock_roots {

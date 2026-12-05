@@ -122,7 +122,7 @@ impl LiveRunContext {
                 .difference(&self.locked_roots)
                 .cloned()
                 .collect();
-            let mut new_locks = acquire_run_locks_for_roots(new_roots.iter(), opts)?;
+            let mut new_locks = acquire_run_locks(&new_roots, is_headless_child(), opts)?;
             // A published identity cannot change when another root joins. §FS-rhei-run.2.7
             validate_admitted_run_identity(&new_roots, identity)?;
             record_run_lock_ownership(&mut new_locks, identity)?;
@@ -179,24 +179,4 @@ fn admission_checkpoint_lines(admitted: &[String], scope: &RheiScope) -> Vec<Str
         ));
     }
     lines
-}
-
-/// Acquire a sorted root delta with the same foreground wait and detached-child
-/// refusal as startup acquisition. §FS-rhei-run.2.6
-fn acquire_run_locks_for_roots<'a>(
-    roots: impl IntoIterator<Item = &'a PathBuf>,
-    opts: &RunOptions,
-) -> MietteResult<Vec<HeldRunLock>> {
-    let mut locks = Vec::new();
-    for root in roots {
-        match try_acquire_run_lock(root)? {
-            Some(lock) => locks.push(lock),
-            None if is_headless_child() => return Err(run_lock_conflict(root)),
-            None => {
-                announce_run_lock_wait(root, opts.json());
-                locks.push(wait_for_run_lock(root)?);
-            }
-        }
-    }
-    Ok(locks)
 }

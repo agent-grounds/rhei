@@ -275,6 +275,7 @@ include!("cli/new_task_tooling.rs");
 include!("cli/new_ticket_write.rs");
 include!("cli/new_verify.rs");
 include!("cli/run_identity.rs");
+include!("cli/run_lock_wait.rs");
 include!("cli/run_command.rs");
 #[cfg(test)]
 thread_local! {

@@ -227,3 +227,37 @@ observed to do damage, not the definition of what is taken off. Removing the way
 is what holds this too: the removal lives in the helpers every spawn goes
 through, never at a call site, and the per-test removals that patched some tests
 are what left the rest of the suite inheriting.
+
+## 8. A Lock A Test Releases Is Free When The Test Releases It
+
+A test that takes an OS lock to stand in for another process — a live run's
+`.rhei/run.lock`, a writer's sidecar, a ledger — releases it at a point it
+chooses, and from that point on the lock is free: the test itself, or the `rhei`
+it spawns next, finds it free, whatever another test is doing meanwhile. What
+a sibling test does is never part of when a test's own lock comes free.
+
+Closing the file is not that point. A lock of the `flock` family belongs to the
+open file description, not to the descriptor, and every process the suite
+starts is a copy of the whole test process until it execs: for that moment
+the child holds a duplicate of every descriptor any test thread has open,
+`O_CLOEXEC` ones included, because close-on-exec closes them only at the exec.
+Tests run in parallel threads and almost all of them start `rhei`, so a test
+that releases its lock by dropping the file releases nothing while a sibling's
+child sits between fork and exec, and its immediate retake, or the probe of the
+`rhei` it starts next, meets a lock nobody means to hold. It fails
+intermittently, on the platforms where spawning forks, under a message about a
+held lock that names neither test (agent-grounds/rhei#824). The product's own
+guards already unlock before they close; it is the harness that relied on the
+close.
+
+So a test lock is released by unlocking it, and then closing it. The rule lives
+in the helpers that take such a lock, which hand back a guard that unlocks when
+it is dropped, never at a call site: a release a caller has to remember is the
+one the next test forgets. A lock held until the test ends is held to this rule
+too, because nothing in the test runs after its release, but it costs nothing to
+take it through the same guard.
+
+The measure is the retake. While another thread's child holds the inherited
+descriptors between fork and exec, a test that takes a lock through the
+harness's helper and drops what the helper gave it can take the same lock again
+at once, without waiting.

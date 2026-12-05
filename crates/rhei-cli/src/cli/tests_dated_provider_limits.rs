@@ -56,7 +56,6 @@ mod provider_limit_dated_reset {
     /// The report's own refusal (grund.317, 2026-11-26): five days before a
     /// weekly reset, the dated line parks until the minute after it.
     #[test]
-    #[ignore = "red until #815: a dated weekly reset within 7 days is not recognized; implement removes this"]
     fn a_dated_weekly_reset_within_seven_days_parks_until_the_minute_after_it() {
         let line = weekly("Dec 1, 1pm");
         let parked = classify_at((2026, 11, 26), (8, 42, 39), &[&line]);
@@ -69,7 +68,6 @@ mod provider_limit_dated_reset {
 
     /// `resets Jan 2` observed on Dec 30 is next year's Jan 2, not this year's.
     #[test]
-    #[ignore = "red until #815: a dated reset across New Year is not recognized; implement removes this"]
     fn a_dated_reset_in_january_observed_in_december_resolves_into_the_next_year() {
         let line = weekly("Jan 2, 1pm");
         let parked = classify_at((2026, 12, 30), (12, 0, 0), &[&line]);
@@ -78,7 +76,6 @@ mod provider_limit_dated_reset {
 
     /// The bound is inclusive: a reset exactly 7 days out still parks.
     #[test]
-    #[ignore = "red until #815: a dated reset exactly at the weekly maximum is not recognized; implement removes this"]
     fn a_dated_weekly_reset_exactly_seven_days_out_parks() {
         let line = weekly("Dec 1, 1pm");
         let parked = classify_at((2026, 11, 24), (12, 0, 0), &[&line]);
@@ -95,7 +92,6 @@ mod provider_limit_dated_reset {
 
     /// Feb 29 exists in 2028, four days after the observation.
     #[test]
-    #[ignore = "red until #815: a dated Feb 29 in a leap year is not recognized; implement removes this"]
     fn a_dated_feb_29_in_a_leap_year_parks() {
         let line = weekly("Feb 29, 1pm");
         let parked = classify_at((2028, 2, 25), (12, 0, 0), &[&line]);
@@ -112,7 +108,6 @@ mod provider_limit_dated_reset {
     /// The reset resolves with the offset in force on its own date: summer time
     /// starts on 2027-03-28, so 1pm on Mar 29 is 11:00 UTC.
     #[test]
-    #[ignore = "red until #815: a dated reset in summer time is not recognized; implement removes this"]
     fn a_dated_reset_after_the_clock_change_uses_the_summer_offset() {
         let line = weekly("Mar 29, 1pm");
         let parked = classify_at((2027, 3, 25), (12, 0, 0), &[&line]);
@@ -167,7 +162,6 @@ mod provider_limit_dated_reset {
     /// A dated line is a signal whether or not it resolves, so beside a line
     /// that prints no date it makes two, and two are an ordinary result.
     #[test]
-    #[ignore = "red until #815: a dated line is not counted, so the bare line beside it parks; implement removes this"]
     fn a_dated_line_beside_an_undated_line_is_two_signals_and_ordinary() {
         let dated = weekly("Dec 1, 1pm");
         let bare = weekly("2pm");

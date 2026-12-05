@@ -74,92 +74,6 @@ fn strip_terminal_decoration(line: &str) -> std::borrow::Cow<'_, str> {
 /// §FS-rhei-agents.2.3
 const RECOGNIZED_PROVIDERS: [&str; 2] = ["openai", "anthropic"];
 
-/// The time-of-day grammar has a closed period alternation and its minutes are
-/// optional: `resets 6am` is the same sentence as `resets 6:00am`.
-/// §FS-rhei-agents.2.3
-fn provider_signal_regex() -> &'static Regex {
-    static SIGNAL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    SIGNAL.get_or_init(|| {
-        Regex::new(
-            r"^You've hit your (?:session|weekly) limit · resets (?<hour>[1-9]|1[0-2])(?::(?<minute>[0-5][0-9]))?(?<meridiem>am|pm) \((?<zone>[^()\s]+)\)$",
-        )
-        .expect("provider-limit signal regex is valid")
-    })
-}
-
-/// The dated Codex sentence is anchored independently of calendar resolution,
-/// so an impossible date still counts against the single-signal rule.
-/// §FS-rhei-agents.2.3
-fn codex_provider_signal_regex() -> &'static Regex {
-    static SIGNAL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    SIGNAL.get_or_init(|| {
-        Regex::new(
-            r"^You've hit your usage limit\. Visit https://chatgpt\.com/codex/settings/usage to purchase more credits or try again at (?<month>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?<day>[1-9]|[12][0-9]|3[01])(?<ordinal>st|nd|rd|th), (?<year>[0-9]{4}) (?<hour>[1-9]|1[0-2]):(?<minute>[0-5][0-9]) (?<meridiem>AM|PM)\.$",
-        )
-        .expect("Codex provider-limit signal regex is valid")
-    })
-}
-
-/// Validate the ordinal and calendar without guessing a zone or rolling the
-/// printed absolute date forward. §FS-rhei-agents.2.3 §FS-rhei-run.3.3
-fn codex_provider_reset_minute(signal: &str) -> Option<NaiveDateTime> {
-    let captures = codex_provider_signal_regex().captures(signal)?;
-    let months =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let printed_month = captures.name("month")?.as_str();
-    let month = months.iter().position(|month| *month == printed_month)?;
-    let day = captures.name("day")?.as_str().parse::<u32>().ok()?;
-    let ordinal = match (day % 100, day % 10) {
-        (11..=13, _) => "th",
-        (_, 1) => "st",
-        (_, 2) => "nd",
-        (_, 3) => "rd",
-        _ => "th",
-    };
-    if captures.name("ordinal")?.as_str() != ordinal {
-        return None;
-    }
-    let year = captures.name("year")?.as_str().parse::<i32>().ok()?;
-    if year == 0 {
-        return None;
-    }
-    let date = NaiveDate::from_ymd_opt(year, month as u32 + 1, day)?;
-    let hour12 = captures.name("hour")?.as_str().parse::<u32>().ok()?;
-    let hour = match captures.name("meridiem")?.as_str() {
-        "AM" => hour12 % 12,
-        "PM" => (hour12 % 12) + 12,
-        _ => return None,
-    };
-    let minute = captures.name("minute")?.as_str().parse::<u32>().ok()?;
-    date.and_hms_opt(hour, minute, 0)
-}
-
-/// Resolve one local reset minute and its following-minute safe boundary. Both
-/// instants must be unique, including when the boundary crosses a DST change.
-/// §FS-rhei-run.3.3
-fn unique_safe_boundary(
-    zone: Tz,
-    date: NaiveDate,
-    hour: u32,
-    minute: u32,
-) -> Option<DateTime<Utc>> {
-    let reported = NaiveDateTime::new(date, NaiveTime::from_hms_opt(hour, minute, 0)?);
-    unique_safe_boundary_with_resolver(reported, &|minute| {
-        zone.from_local_datetime(minute).single().map(|value| value.with_timezone(&Utc))
-    })
-}
-
-/// Require unique resolution of both civil minutes through the same resolver.
-/// Missing, ambiguous and unavailable resolution all fail closed. §FS-rhei-run.3.3
-fn unique_safe_boundary_with_resolver(
-    reported: NaiveDateTime,
-    resolve: &impl Fn(&NaiveDateTime) -> Option<DateTime<Utc>>,
-) -> Option<DateTime<Utc>> {
-    let boundary = reported.checked_add_signed(TimeDelta::minutes(1))?;
-    resolve(&reported)?;
-    resolve(&boundary)
-}
-
 /// Recognize the reset signal of a provider in `RECOGNIZED_PROVIDERS` and turn
 /// its local minute into the first safe UTC instant after that minute. Dated
 /// Codex signals retain one native resolver and reject non-unique results.
@@ -240,38 +154,6 @@ fn classify_provider_limit_with_local_resolver(
         return None;
     }
     Some(limit)
-}
-
-/// Preserve time-of-day reset resolution on today's or tomorrow's date in the
-/// printed IANA zone. Absolute Codex dates never use this rollover. §FS-rhei-run.3.3
-fn named_provider_deadline(signal: &str, observed_utc: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    let captures = provider_signal_regex().captures(signal)?;
-
-    let hour12 = captures.name("hour")?.as_str().parse::<u32>().ok()?;
-    // An absent minute group is that hour at `00`, not a failure to match: the
-    // group is optional, so it does not participate in `resets 6am`.
-    // §FS-rhei-agents.2.3
-    let minute = match captures.name("minute") {
-        Some(found) => found.as_str().parse::<u32>().ok()?,
-        None => 0,
-    };
-    let hour = match captures.name("meridiem")?.as_str() {
-        "am" => hour12 % 12,
-        "pm" => (hour12 % 12) + 12,
-        _ => return None,
-    };
-    let zone = captures.name("zone")?.as_str().parse::<Tz>().ok()?;
-    let local_date = observed_utc.with_timezone(&zone).date_naive();
-    let mut deadline = unique_safe_boundary(zone, local_date, hour, minute)?;
-    if deadline <= observed_utc {
-        let next_date = local_date.succ_opt()?;
-        deadline = unique_safe_boundary(zone, next_date, hour, minute)?;
-        if deadline <= observed_utc {
-            return None;
-        }
-    }
-
-    Some(deadline)
 }
 
 fn provider_limit_from_value(value: &YamlValue) -> Option<ProviderLimit> {

@@ -236,7 +236,6 @@ fn dated_refusal_stream(signal: &str, resets_at: i64) -> String {
 /// is charged as a failed exit and the run stops. §FS-rhei-agents.2.3 §FS-rhei-run.3.3
 /// §FS-rhei-agents.3.2.3
 #[test]
-#[ignore = "red until #815: a dated Claude reset is charged as a failed exit instead of parking; implement removes this"]
 fn a_claude_weekly_limit_printed_with_a_date_parks_and_keeps_its_attempt_budget() {
     let (signal, reset) = dated_weekly_refusal_three_days_ahead();
     let fixture = claude_code_fixture_replaying(

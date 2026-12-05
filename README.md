@@ -220,6 +220,15 @@ directory in a budget command. See
 [Bounded ticket travel, project invocations, and a day's spend](docs/functional-spec/rhei-budgets.spec.md),
 the reference.
 
+A valid budget journal that runs ahead of its witness is damaged as
+`journal_ahead`: the extra receipts are unwitnessed. `rhei budget show` lists
+them and their charges, with two deliberate choices: accept the journal into
+the witness, or discard its extra receipts. Stop account writers and inspect
+before choosing; both commands keep the original histories beside the witness.
+Discarding returns the tail's charged capacity but does not undo task state.
+Work stays refused until reconciliation; inspection changes nothing.
+See [§FS-rhei-budgets.5.4.4](docs/functional-spec/rhei-budgets.spec.md#544-a-journal-ahead-of-its-witness).
+
 An explicit `rhei budget init <plan-or-project> --invocations <N> --reason <TEXT>`
 instead establishes a lifetime invocation allowance. Reports identify its
 source as `account`; changing `defaults.invocations_per_day` does not raise it.

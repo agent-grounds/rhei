@@ -76,8 +76,6 @@ mod provider_unavailable_codex {
     /// recognized with the sentence as the signal and the wait keyed on the
     /// agent and the provider the target names. §FS-rhei-provider-unavailability.4
     #[test]
-    #[ignore = "red until #816: classify_provider_unavailable returns None for every codex \
-                session; implement removes this"]
     fn codex_at_capacity_is_recognized_with_its_sentence() {
         let answered = classify(&codex(), &fixture("capacity-answered")).expect("after work");
         assert_eq!((answered.family, answered.signal.as_str(), answered.answered), ("codex", CAPACITY, true));
@@ -93,8 +91,6 @@ mod provider_unavailable_codex {
     /// before it does not hide the sentence, and `turn.failed` is not required.
     /// §FS-rhei-provider-unavailability.4
     #[test]
-    #[ignore = "red until #816: classify_provider_unavailable returns None for every codex \
-                session; implement removes this"]
     fn the_last_error_event_decides() {
         let reconnected = after(vec![error("Reconnecting... 1/5")]);
         assert_eq!(classify(&codex(), &reconnected).expect("recognized").signal, CAPACITY);
@@ -105,8 +101,6 @@ mod provider_unavailable_codex {
     /// Every completed item the model produced is an answer; Codex's own `error`
     /// item is not. §FS-rhei-provider-unavailability.3
     #[test]
-    #[ignore = "red until #816: classify_provider_unavailable returns None for every codex \
-                session; implement removes this"]
     fn only_an_item_the_model_produced_is_an_answer() {
         for kind in ["agent_message", "reasoning", "command_execution", "file_change", "mcp_tool_call"] {
             let verdict = classify(&codex(), &after(vec![item(kind)])).unwrap_or_else(|| panic!("{kind}"));

@@ -150,7 +150,7 @@ fn handle_sequential_agent_completion(
                 // invocation moved its own ticket to. §FS-rhei-agents.3.2
                 task.state.as_str(),
             );
-            // A recognized give-up settles next, through the pool's own path, naming what the
+            // A recognized unavailability settles next, through the pool's own path, naming what the
             // output check finds unwritten. §FS-rhei-agents.3.2.1 §FS-rhei-agents.5.2.1
             if !status.success() && provider_unavailable.is_some() {
                 let missing = collect_missing_required_outputs_for_resolved_invocation(

@@ -110,6 +110,7 @@ include!("cli/metadata_rewrite.rs");
 #[path = "cli/provider_local_time.rs"]
 mod provider_local_time;
 include!("cli/provider_limits.rs");
+include!("cli/provider_event_text.rs");
 include!("cli/provider_unavailable.rs");
 include!("cli/codex_config_fallbacks.rs");
 include!("cli/subtree_supervision.rs");

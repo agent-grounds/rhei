@@ -23,8 +23,6 @@ use serde_json::Value;
 // §FS-rhei-provider-unavailability.4 §FS-rhei-agents.3.2.1 §FS-rhei-agents.8.4 §FS-rhei-run.3.3
 // §FS-rhei-run-json.2.1
 #[test]
-#[ignore = "red until #816: a Codex capacity ending is recorded exited and fails instead of \
-            waiting; implement removes this"]
 fn a_codex_session_turned_away_at_capacity_after_work_is_charged_and_waits() {
     let fixture = Capacity::codex(ANSWERED).fixture("codex-capacity-waits");
     let first = run_once(&fixture, "first");
@@ -62,8 +60,6 @@ fn a_codex_session_turned_away_at_capacity_after_work_is_charged_and_waits() {
 /// run never aborts on it and never takes the error route. §FS-rhei-agents.5.2.1
 // §FS-rhei-provider-unavailability.4 §FS-rhei-agents.3.2.1 §FS-rhei-agents.5.2.2 §FS-rhei-run.3
 #[test]
-#[ignore = "red until #816: in every run mode a Codex capacity ending fails or aborts instead \
-            of waiting; implement removes this"]
 fn a_capacity_ending_waits_through_the_single_worker_and_the_pool() {
     for mode in MODES {
         let fixture = Capacity::codex(ANSWERED).in_mode(mode).fixture(&name(mode, "answered"));
@@ -78,8 +74,6 @@ fn a_capacity_ending_waits_through_the_single_worker_and_the_pool() {
 /// `--continue-on-error`. §FS-rhei-run.3.3 §FS-rhei-run.5.1
 // §FS-rhei-provider-unavailability.4 §FS-rhei-agents.3.2.1
 #[test]
-#[ignore = "red until #816: the run never writes a wait for a Codex capacity ending, so \
-            nothing spawns the step again; implement removes this"]
 fn the_same_run_spawns_the_step_again_once_the_wait_ends() {
     for mode in MODES {
         let fixture = Capacity::codex(ANSWERED).in_mode(mode).fixture(&name(mode, "same-run"));
@@ -108,8 +102,6 @@ fn the_same_run_spawns_the_step_again_once_the_wait_ends() {
 /// still the visit's first attempt. §FS-rhei-provider-unavailability.3
 // §FS-rhei-agents.3.2.3 §FS-rhei-provider-unavailability.4
 #[test]
-#[ignore = "red until #816: a Codex session turned away at capacity before any answer is \
-            charged as a failure instead of free; implement removes this"]
 fn a_session_turned_away_before_any_answer_is_free() {
     for mode in [MODES[0], MODES[2]] {
         let fixture = Capacity::codex(UNANSWERED).in_mode(mode).fixture(&name(mode, "unanswered"));
@@ -134,8 +126,6 @@ fn a_session_turned_away_before_any_answer_is_free() {
 /// unwritten, and no wait, because no spawn follows it.
 // §FS-rhei-agents.3.2.1 §FS-rhei-agents.3.2.3 §FS-rhei-run-json.2.1
 #[test]
-#[ignore = "red until #816: a Codex capacity ending on the last attempt reads as an ordinary \
-            failure instead of a recognized ending that halts; implement removes this"]
 fn a_charged_capacity_ending_on_the_last_attempt_halts_naming_the_missing_outputs() {
     for mode in MODES {
         let outage = Capacity { attempts: 1, ..Capacity::codex(ANSWERED) }.in_mode(mode);
@@ -176,8 +166,6 @@ fn a_charged_capacity_ending_on_the_last_attempt_halts_naming_the_missing_output
 /// `error` event before the capacity one leaves the last `error` event the
 /// sentence, so the ending is still recognized. §FS-rhei-provider-unavailability.4
 #[test]
-#[ignore = "red until #816: a Codex capacity ending after a survived reconnect notice is not \
-            recognized; implement removes this"]
 fn a_reconnect_notice_before_the_capacity_event_does_not_hide_it() {
     let stream = before_the_error(ANSWERED, error_event("Reconnecting... 1/5"));
     let fixture = Capacity::codex(&stream).fixture("codex-capacity-after-reconnect");

@@ -260,6 +260,17 @@ mod provider_unavailable {
         }
     }
 
+    /// The warning's `{verdict}` is the family's own: pi's and Claude Code's
+    /// give-up word for word as before, and Codex's turning-away, which it never
+    /// retries. §FS-rhei-agents.3.2.1
+    #[test]
+    fn the_warning_names_each_familys_own_verdict() {
+        let of = |family| ProviderUnavailable { family, ..verdict(false) }.verdict();
+        assert_eq!(of("pi"), "pi gave up retrying (fetch failed)");
+        assert_eq!(of("claude-code"), "claude-code gave up retrying (fetch failed)");
+        assert_eq!(of("codex"), "codex reported the model at capacity (fetch failed)");
+    }
+
     /// The output check rewrites the record in place: a free ending gives its
     /// charge back; an answered one or the seventh keeps it; a record that
     /// cannot be read is left alone. §FS-rhei-agents.8.4 §FS-rhei-agents.3.2.3

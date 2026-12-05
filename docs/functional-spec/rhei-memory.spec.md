@@ -417,10 +417,10 @@ verb to default to ([§FS-rhei-agents.4](rhei-agents.spec.md#4-environment-varia
 exit `2` inside it ([§FS-rhei-note.1](rhei-note.spec.md#1-usage)). `--restate` and `--strike` take the
 fact's place in that same command, `--task` included, which is why the bullet
 names them as flags rather than as commands of their own.
-Its heading bullet says what a broken edit costs the agent that made it, and
-nothing more: the run reverts that task's body and spends the attempt, and the
-other tasks keep going ([§FS-rhei-run.3.7](rhei-run.spec.md#37-a-workers-edit-that-breaks-the-plan)), so the agent is told the
-consequence that is actually its own.
+Its heading bullet says what a broken edit costs the agent that made it, and nothing more: the run
+reverts that task's body and spends the attempt, and the other tasks keep going ([§FS-rhei-run.3.7](rhei-run.spec.md#37-a-workers-edit-that-breaks-the-plan)),
+so the agent is told the consequence that is actually its own. A supervising state under `rhei run`
+renders a variant of the edit bullet ([§FS-rhei-supervisor-rewrite.13](rhei-supervisor-rewrite.spec.md#13-the-prompt)); every other worker's text stays as above.
 The map is never filtered by exclusions. A listed path may therefore identify
 an excluded source; `## Exclusions` in the agent prompt states the applicable
 guarantee and prevents the map from being mistaken for permission.
@@ -666,9 +666,9 @@ are never silently omitted here.
    wrote is in `{reverted-text file}`.` — the location, the loader's message and
    the file the warning of [§FS-rhei-run.3.7](rhei-run.spec.md#37-a-workers-edit-that-breaks-the-plan) names, read from the record and
    spelled by ([§FS-rhei-agents.4.1](rhei-agents.spec.md#41-paths-in-the-prompt)) like the transcript path. A retry is told
-   where its predecessor's text went because the revert took legitimate child
-   tasks with it, and the retry is the one that can add them again. Omit the
-   sentence, and the space before it, when the record carries no revert.
+   where its predecessor's text went because the revert took legitimate child tasks with it, and
+   the retry is the one that can add them again. Omit the sentence, and the space before it, when
+   the record carries no revert; a supervisor's put-back has its own ([§FS-rhei-supervisor-rewrite.10](rhei-supervisor-rewrite.spec.md#10-what-the-operator-and-the-retry-read)).
 
    ```
    The previous attempt exited 0. Its transcript is `runtime/logs/task-ws.1-cover.log`. Its edit broke the plan at `tasks/01-cover.md:6` (Malformed node heading: expected '### <Kind> <id>: <title>'), so the run reverted this task's text to what it was before that attempt; what it wrote is in `runtime/logs/task-ws.1-cover.reverted.md`.

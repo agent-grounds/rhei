@@ -2,7 +2,8 @@
 
 ## 1. Status
 
-accepted
+accepted; amended 2026-12-05 (agent-grounds/rhei#791) with a fifth lever,
+rewriting in place a held step nothing has acted on yet ([§DF-subtree-supervision.3](subtree-supervision.md#3-decision)).
 
 ## 2. Context
 
@@ -65,6 +66,13 @@ plain and reusable unsupervised.
   `openDescendants` operand ([§FS-rhei-supervision.4.1](../../functional-spec/rhei-supervision.spec.md#41-the-opendescendants-operand),
   [§FS-rhei-supervision.5](../../functional-spec/rhei-supervision.spec.md#5-prompt-composition)). The descendants-first guard still decides whether
   that edge may be taken ([§FS-rhei-transition-cmd.3.1](../../functional-spec/rhei-transition-cmd.spec.md#31-descendants-first-on-terminal-entry)).
+  *Amended 2026-12-05:* a fifth lever, plan edits that rewrite in place the
+  title and body of a held step nothing has acted on yet, keeping its id and its
+  `**State:**`, `**Prior:**` and `**Assignee:**` lines; under `rhei run` the
+  engine puts back any other change a supervising visit makes to its subtree
+  and charges the attempt ([§FS-rhei-supervisor-rewrite](../../functional-spec/rhei-supervisor-rewrite.spec.md#fs-rhei-supervisor-rewrite-rewriting-a-step-nothing-has-acted-on)). A brief directs a
+  step; a rewrite re-scopes one whose pre-authored text a checkpoint made
+  false, so the chain the plan shows stays true.
 - The phase and the pending checkpoints live in plan frontmatter beside
   `stateVisits` ([§FS-rhei-supervision.3.3](../../functional-spec/rhei-supervision.spec.md#33-supervision-metadata)), written on the shared transition
   path, so a stopped run resumes where it was and a manual worker sees the

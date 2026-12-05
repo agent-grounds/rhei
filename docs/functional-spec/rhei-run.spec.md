@@ -1201,14 +1201,18 @@ the worker wrote in a file beside the attempt's log, charges the attempt, and
 goes on with every other ticket. What a plan file may contain does not change,
 and no partial graph is ever scheduled from
 ([§FS-rhei-validate.4.4](rhei-validate.spec.md#44-workspace-task-file-metadata-diagnostics), [§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior)): the run repairs the one
-region it can attribute and reloads, or it stops.
+region it can attribute and reloads, or it stops. When a supervising visit's
+plan still loads, the run also checks what the visit changed in its subtree and
+puts back what a supervisor may not change ([§FS-rhei-supervisor-rewrite](rhei-supervisor-rewrite.spec.md#fs-rhei-supervisor-rewrite-rewriting-a-step-nothing-has-acted-on)).
 
 #### 3.7.1. The Region
 
 A task's **region** is its text in the file that declares it: from its own node
 heading up to, but not including, the next node heading at the same or a
 shallower depth, or the end of the file. It holds the task's body and every
-child task under it, which is exactly the text the prompt lets the worker edit.
+child task under it, which is the text the run guards for that worker; for a
+supervisor, the descendants in it are editable only within
+[§FS-rhei-supervisor-rewrite.1](rhei-supervisor-rewrite.spec.md#1-what-a-supervising-visit-may-rewrite).
 In a directory workspace the region of a top-level task usually ends at the end
 of its task file; in a single-file plan it ends at the next sibling's heading.
 

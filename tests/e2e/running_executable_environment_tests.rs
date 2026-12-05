@@ -50,8 +50,14 @@ fn hostile_path(root: &Path, launcher: Option<&Path>) -> HostilePath {
     fs::set_permissions(&stub, fs::Permissions::from_mode(0o755))
         .expect("make hostile rhei executable");
 
+    // An outer run's entry, as when the suite itself runs under rhei: preserved, never taken
+    // for this run's (§REQ-test-isolation). After `old-bin`, so the hostile stub still shadows it.
+    let outer = root.join("outer/runtime/rhei-executable-0a1b2c");
+    fs::create_dir_all(&outer).expect("outer run-scoped PATH directory");
+    std::os::unix::fs::symlink(rhei_binary(), outer.join("rhei")).expect("outer rhei symlink");
+
     let mut entries = launcher.map(Path::to_path_buf).into_iter().collect::<Vec<_>>();
-    entries.extend([hostile, preserved_a, preserved_b]);
+    entries.extend([hostile, outer, preserved_a, preserved_b]);
     entries.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
     let value = std::env::join_paths(&entries).expect("join hostile PATH");
     HostilePath { value, entries }
@@ -183,9 +189,11 @@ const ENVIRONMENT_EVIDENCE: &str = r#"import json
 import shutil
 
 path_entries = os.environ.get('PATH', '').split(os.pathsep)
+# This run's entry only: an outer run's `runtime/rhei-executable-*` may be inherited.
+run_runtime = (pathlib.Path.cwd() / 'runtime').resolve()
 rhei_entries = [entry for entry in path_entries
-                if pathlib.Path(entry).parent.name == 'runtime'
-                and pathlib.Path(entry).name.startswith('rhei-executable-')]
+                if pathlib.Path(entry).name.startswith('rhei-executable-')
+                and pathlib.Path(entry).parent.resolve() == run_runtime]
 first = pathlib.Path(rhei_entries[0]) if len(rhei_entries) == 1 else None
 first_rhei = first / 'rhei' if first else None
 environment = {

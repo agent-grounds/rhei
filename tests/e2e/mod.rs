@@ -199,6 +199,9 @@ mod instantiate_rendered_refusal_support;
 mod instantiate_rendered_refusal_tests;
 #[cfg(unix)]
 mod instantiate_rendered_settings_tests;
+mod instantiate_value_placement_controls_tests;
+mod instantiate_value_placement_support;
+mod instantiate_value_placement_tests;
 mod into_flow_style_tests;
 mod into_identity_tests;
 mod into_placement_tests;

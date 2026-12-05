@@ -1,0 +1,23 @@
+name: conventions-template
+version: 1.0.0
+states:
+  pending:
+    initial: true
+    instructions: |
+      Implement the ticket.
+      {%- if conventions %}
+
+      ## Project conventions
+
+      Every step is held to these:
+      {%- for c in conventions %}
+        - {{ c }}
+      {%- endfor %}
+      {%- endif %}
+  completed:
+    final: true
+  cancelled:
+    final: true
+transitions:
+  - { from: pending, to: completed }
+  - { from: '*', to: cancelled }

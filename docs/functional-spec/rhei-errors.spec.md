@@ -654,6 +654,12 @@ at `$TMPDIR` rather than at a directory that no longer exists.
 
 ### 4.1. A Refused Rendering Names the Template File
 
+An input's text that cannot be placed safely in a YAML block scalar has the
+earlier, input-attributed refusal of
+[§FS-rhei-templates.5.3](rhei-templates.spec.md#53-render-diagnostics): it names the effective input and source before writing the invalid file,
+even with `--keep-on-error`. The generic rendered-file validation and help
+below apply to other failures; they do not replace that specific diagnosis.
+
 `rhei instantiate` validates what it rendered before anything is published
 ([§FS-rhei-templates.6.1.2](rhei-templates.spec.md#612-behavior)). When that validation refuses a rendered file — a
 plan or task file that does not parse, or any other error located in one — the

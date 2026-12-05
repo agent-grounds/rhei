@@ -685,21 +685,19 @@ struct HeldRunLock {
     workspace: PathBuf,
 }
 
+/// Whether a run holds `workspace_root`'s lock, asked for writing as a real removal
+/// opens it, so a dry run refuses what the removal would. §FS-rhei-run-headless.3
+/// §FS-rhei-remove.7 §FS-rhei-snapshot-operations.1.4
 fn run_lock_is_held(workspace_root: &Path) -> MietteResult<bool> {
+    use LockProbeStep::{Open, Try};
     let path = workspace_root.join(".rhei/run.lock");
-    let file = match fs::OpenOptions::new().read(true).write(true).open(&path) {
-        Ok(file) => file,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(err) => return Err(file_io_report(&path, "failed to open run lock", err)),
+    let (action, err) = match probe_lock_file(&path, LockAccess::ReadWrite) {
+        LockProbe::Held => return Ok(true),
+        LockProbe::Free | LockProbe::Missing => return Ok(false),
+        LockProbe::NotProbed { step: Open, error } => ("failed to open run lock", error),
+        LockProbe::NotProbed { step: Try, error } => ("failed to inspect run lock", error),
     };
-    match file.try_lock_exclusive() {
-        Ok(()) => {
-            drop(file);
-            Ok(false)
-        }
-        Err(err) if lock_is_contended(&err) => Ok(true),
-        Err(err) => Err(file_io_report(&path, "failed to inspect run lock", err)),
-    }
+    Err(file_io_report(&path, action, err))
 }
 
 fn try_acquire_run_lock(workspace_root: &Path) -> MietteResult<Option<HeldRunLock>> {

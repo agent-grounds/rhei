@@ -1,6 +1,6 @@
 // The stable writer lock every plan-rewriting command takes, the replacement it
-// makes under that lock, and the one classification every `fs2` try-lock in
-// this crate depends on.
+// makes under that lock, the one classification every `fs2` try-lock in this
+// crate depends on, and the one non-creating probe every reader of a run lock asks.
 //
 // Its own part because these are platform facts rather than command behavior,
 // and the commands that got them wrong — `rhei complete`, `rhei transition`,
@@ -287,5 +287,65 @@ fn lock_is_contended(err: &std::io::Error) -> bool {
     match (err.raw_os_error(), fs2::lock_contended_error().raw_os_error()) {
         (Some(observed), Some(contended)) => observed == contended,
         _ => false,
+    }
+}
+
+/// How a probe opens an existing lock file: for reading, as every reader of a
+/// run lock does, or for writing as well, as the live-run check that removal and
+/// snapshot collection share does, so that a dry run refuses what the removal
+/// would. §FS-rhei-run-headless.3
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LockAccess {
+    Read,
+    ReadWrite,
+}
+
+/// The step of a probe that failed for a reason other than a missing file or
+/// another holder, so each caller keeps the diagnostic it gave for that step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LockProbeStep {
+    Open,
+    Try,
+}
+
+/// What one probe of an existing lock file found. The readers differ only in
+/// what each makes of it, and none of them may read `NotProbed` as free.
+/// §FS-rhei-run-headless.3
+#[derive(Debug)]
+enum LockProbe {
+    /// Another holder refused the try, by the platform's own contention error.
+    Held,
+    /// The try succeeded, and the lock was released before the file closed.
+    Free,
+    /// No file at the path.
+    Missing,
+    /// The file is there but did not open, or the try failed for another
+    /// reason: nothing was acquired, so nothing is known about a holder.
+    NotProbed { step: LockProbeStep, error: std::io::Error },
+}
+
+/// Ask the lock file at `path` whether anybody holds it, **creating nothing**:
+/// no file and no directory.
+///
+/// One `try_lock_exclusive`, which never waits and is never retried, and no
+/// root-access guard, so budget recovery may ask from inside its held account
+/// (§AR-neural-admission.3). Only `lock_is_contended` reads a refusal as held.
+/// A lock the try acquired is unlocked before the handle drops, because closing
+/// a handle releases it asynchronously on Windows (§FS-rhei-remove.7).
+/// §FS-rhei-run-headless.3
+fn probe_lock_file(path: &Path, access: LockAccess) -> LockProbe {
+    let writes = access == LockAccess::ReadWrite;
+    let file = match fs::OpenOptions::new().read(true).write(writes).open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return LockProbe::Missing,
+        Err(error) => return LockProbe::NotProbed { step: LockProbeStep::Open, error },
+    };
+    match file.try_lock_exclusive() {
+        Ok(()) => {
+            let _ = fs2::FileExt::unlock(&file);
+            LockProbe::Free
+        }
+        Err(error) if lock_is_contended(&error) => LockProbe::Held,
+        Err(error) => LockProbe::NotProbed { step: LockProbeStep::Try, error },
     }
 }

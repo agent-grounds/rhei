@@ -285,6 +285,8 @@ impl TicketIdentity {
 
 /// Whether the run that owns a reservation is gone, which is the proof of
 /// non-start: its execution-root lock can be acquired, so nothing holds it.
+/// The lock is opened for reading, as every reader but the removal check opens
+/// it (§FS-rhei-run-headless.3), so a read-only lock file still proves it.
 ///
 /// Called from inside the held account, which reaches back up the lock order of
 /// §AR-neural-admission.3 and is permitted there for one reason: this is a
@@ -293,16 +295,11 @@ impl TicketIdentity {
 /// §FS-rhei-budgets.6.2 §AR-neural-admission.3
 fn run_is_gone(execution_root: &str) -> bool {
     let lock_path = Path::new(execution_root).join(".rhei/run.lock");
-    let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(&lock_path) else {
-        // No lock file at all: no run of that root is live.
-        return true;
-    };
-    match file.try_lock_exclusive() {
-        Ok(()) => {
-            let _ = fs2::FileExt::unlock(&file);
-            true
-        }
-        Err(_) => false,
+    match probe_lock_file(&lock_path, LockAccess::Read) {
+        LockProbe::Free | LockProbe::Missing => true,
+        LockProbe::Held => false,
+        // Not acquired, so nothing is proved: the reservation stays. §FS-rhei-budgets.6.2
+        LockProbe::NotProbed { .. } => false,
     }
 }
 

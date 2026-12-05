@@ -58,8 +58,14 @@
     fn union_inputs(
         template_dir: &Path,
         manifest: &TemplateManifest,
+        template_ref: &str,
     ) -> MietteResult<Vec<TemplateInputDef>> {
         let mut inputs = manifest.inputs.clone();
+        // Keep the winning declaration's source, not the invoking parent's.
+        // §FS-rhei-templates.5.3
+        for input in &mut inputs {
+            input.default_template.get_or_insert_with(|| template_ref.to_owned());
+        }
         let mut owners: BTreeMap<String, String> =
             inputs.iter().map(|input| (input.name.clone(), manifest.name.clone())).collect();
         let declared: BTreeSet<String> =
@@ -68,7 +74,8 @@
             let resolved = resolve_include(template_dir, entry.template())?;
             let included_dir = resolved.path();
             let included = load_template_manifest(included_dir)?;
-            for input in union_inputs(included_dir, &included)? {
+            let reference = resolved.source_reference(entry.template());
+            for input in union_inputs(included_dir, &included, &reference)? {
                 if declared.contains(&input.name) {
                     continue;
                 }
@@ -170,9 +177,10 @@
                 )
             })?;
             let part_root = scratch.path().join(&included.name);
+            let reference = resolved.source_reference(entry.template());
             let part = render_part(
                 included_dir,
-                entry.template(),
+                &reference,
                 resolved.is_builtin(),
                 &included,
                 values,

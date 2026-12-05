@@ -28,27 +28,42 @@
 
     /// One emitted string's byte range after the sentinel round trip, not its
     /// position in the unrendered template. §FS-rhei-templates.5.3
+    #[derive(Clone)]
     struct InputTextPlacement {
         range: std::ops::Range<usize>,
         origin: usize,
     }
 
+    /// Keep derived strings alive while indexing their per-operand byte ranges.
+    /// Equal text never supplies identity. §FS-rhei-templates.5.3
+    #[derive(Default)]
+    struct TemplateTextTracking {
+        origins: BTreeMap<usize, InputTextOrigin>,
+        strings: BTreeMap<usize, (minijinja::Value, Vec<InputTextPlacement>)>,
+    }
+
     /// Use native MiniJinja values throughout: conditions, indexing, iteration and
     /// filters retain their usual semantics. Arc-backed strings keep allocation
-    /// identity through MiniJinja's Value clones, even for short or equal strings;
-    /// no comparison of text can mistake another input for the one emitted.
+    /// identity through clones; derived strings carry operand ranges separately.
+    /// No comparison of text can mistake another input for the one emitted.
     /// §FS-rhei-templates.5.3
     fn tracked_template_value(
         value: &serde_json::Value,
         origin: &InputTextOrigin,
-        origins: &mut BTreeMap<usize, InputTextOrigin>,
+        tracking: &mut TemplateTextTracking,
     ) -> minijinja::Value {
         use minijinja::Value;
         match value {
             serde_json::Value::String(text) => {
                 let text: std::sync::Arc<str> = text.as_str().into();
-                origins.insert(text.as_ptr() as usize, origin.clone());
-                Value::from(text)
+                let key = text.as_ptr() as usize;
+                let length = text.len();
+                let value = Value::from(text);
+                tracking.origins.insert(key, origin.clone());
+                tracking.strings.insert(key, (value.clone(), vec![InputTextPlacement {
+                    range: 0..length, origin: key,
+                }]));
+                value
             }
             serde_json::Value::Array(items) => items
                 .iter()
@@ -56,12 +71,12 @@
                 .map(|(index, item)| {
                     let mut origin = origin.clone();
                     origin.item.get_or_insert(index + 1);
-                    tracked_template_value(item, &origin, origins)
+                    tracked_template_value(item, &origin, tracking)
                 })
                 .collect(),
             serde_json::Value::Object(fields) => fields
                 .iter()
-                .map(|(key, value)| (key.clone(), tracked_template_value(value, origin, origins)))
+                .map(|(key, value)| (key.clone(), tracked_template_value(value, origin, tracking)))
                 .collect(),
             _ => Value::from_serialize(value),
         }
@@ -75,18 +90,24 @@
         out: &mut minijinja::Output,
         state: &minijinja::State,
         value: &minijinja::Value,
-        origins: &BTreeMap<usize, InputTextOrigin>,
+        tracking: &TemplateTextTracking,
     ) -> Result<(), minijinja::Error> {
-        let origin = value
+        let tracked = value
             .as_str()
-            .map(|text| text.as_ptr() as usize)
-            .filter(|key| origins.contains_key(key));
-        if let Some(key) = origin {
-            out.write_str(&format!("{VALUE_SENTINEL_ESCAPE}[{key}]"))?;
-        }
-        format_escaped_value(out, state, value)?;
-        if origin.is_some() {
-            out.write_str(&format!("{VALUE_SENTINEL_ESCAPE}]"))?;
+            .and_then(|text| tracking.strings.get(&(text.as_ptr() as usize)));
+        if let Some((_, placements)) = tracked {
+            let text = value.as_str().expect("tracked strings are strings");
+            let mut copied = 0;
+            for placement in placements {
+                out.write_str(&escape_value_sentinels(&text[copied..placement.range.start]))?;
+                out.write_str(&format!("{VALUE_SENTINEL_ESCAPE}[{}]", placement.origin))?;
+                out.write_str(&escape_value_sentinels(&text[placement.range.clone()]))?;
+                out.write_str(&format!("{VALUE_SENTINEL_ESCAPE}]"))?;
+                copied = placement.range.end;
+            }
+            out.write_str(&escape_value_sentinels(&text[copied..]))?;
+        } else {
+            format_escaped_value(out, state, value)?;
         }
         Ok(())
     }

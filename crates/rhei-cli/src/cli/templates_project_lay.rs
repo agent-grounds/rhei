@@ -12,6 +12,8 @@
     struct ProjectMember {
         resolved: ResolvedTemplate,
         manifest: TemplateManifest,
+        /// The entry as authored, including relative components. §FS-rhei-templates.5.3
+        reference: String,
     }
 
     /// Resolve every entry of a project template to the member it lays, before
@@ -61,7 +63,9 @@
                     included.name
                 ));
             }
-            members.push(ProjectMember { resolved, manifest: included });
+            members.push(ProjectMember {
+                resolved, manifest: included, reference: entry.template().to_owned(),
+            });
         }
         Ok(members)
     }
@@ -382,10 +386,13 @@
                     Ok(()) => output_dir.to_path_buf(),
                     Err(_) => staged.clone(),
                 };
+                // Retention supplements the value-directed correction and retry.
+                // §FS-rhei-templates.5.3
                 return Err(miette!(
                     help = format!(
-                        "the laid project is retained at '{}' for inspection, because \
+                        "{}the laid project is retained at '{}' for inspection, because \
                          --keep-on-error was passed.",
+                        err.help().map(|help| format!("{help} ")).unwrap_or_default(),
                         display_slash(&retained)
                     ),
                     "{err}"
@@ -452,9 +459,12 @@
         project: &Path,
         dry_run: bool,
     ) -> MietteResult<LaidRhei> {
+        // Name the actual source while retaining the includes entry in the wrapper.
+        // §FS-rhei-templates.5.3 §FS-rhei-errors.4.1
+        let reference = member.resolved.source_reference(&member.reference);
         lay_member_rhei(&MemberLay {
             template_dir: member.resolved.path(),
-            template_ref: &member.manifest.name,
+            template_ref: &reference,
             manifest: &member.manifest,
             layout: TemplateLayout::Workspace,
             values: lay.values,
@@ -471,7 +481,7 @@
                     |help| help.to_string(),
                 ),
                 "`includes:` entry '{}' of project template '{}': {err}",
-                member.manifest.name,
+                member.reference,
                 lay.manifest.name
             )
         })

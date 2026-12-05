@@ -308,7 +308,7 @@ node_policy:
             "inputs:\n  - name: change_ref\n    description: The change\n    type: string\n  - name: reviewers\n    description: How many\n    type: number\n    default: 2\n",
         );
         let manifest = load_template_manifest(&host).expect("the manifest loads");
-        let inputs = union_inputs(&host, &manifest).expect("the inputs union");
+        let inputs = union_inputs(&host, &manifest, "host").expect("the inputs union");
         let names: Vec<&str> = inputs.iter().map(|input| input.name.as_str()).collect();
         assert_eq!(names, vec!["change_ref", "reviewers"], "one `change_ref`, plus the included one");
     }
@@ -330,7 +330,7 @@ node_policy:
             "inputs:\n  - name: reviewers\n    description: How many\n    type: number\n    default: 2\n",
         );
         let manifest = load_template_manifest(&host).expect("the manifest loads");
-        let inputs = union_inputs(&host, &manifest).expect("the inputs union");
+        let inputs = union_inputs(&host, &manifest, "host").expect("the inputs union");
         assert_eq!(inputs.len(), 1, "one input, not two: {inputs:?}");
         assert_eq!(inputs[0].description, "Fixed by the host");
     }
@@ -352,7 +352,7 @@ node_policy:
             "inputs:\n  - name: reviewers\n    description: How many\n    type: number\n    default: 3\n",
         );
         let manifest = load_template_manifest(&host).expect("the manifest loads");
-        let error = union_inputs(&host, &manifest)
+        let error = union_inputs(&host, &manifest, "host")
             .expect_err("two differing defaults with nothing above them is a refusal")
             .to_string();
         assert!(error.contains("one"), "the refusal names the first template: {error}");

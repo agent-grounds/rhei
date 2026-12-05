@@ -47,7 +47,7 @@
         // surface is the union before anything reads it. §FS-rhei-library.3.4
         let mut manifest = manifest;
         check_include_cycles(template_dir, &manifest, &mut Vec::new())?;
-        manifest.inputs = union_inputs(template_dir, &manifest)?;
+        manifest.inputs = union_inputs(template_dir, &manifest, template)?;
 
         if list_inputs {
             print_template_inputs(&manifest, template);

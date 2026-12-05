@@ -318,7 +318,7 @@
         let template_dir = resolved.path();
         let mut manifest = load_template_manifest(template_dir)?;
         check_include_cycles(template_dir, &manifest, &mut Vec::new())?;
-        manifest.inputs = union_inputs(template_dir, &manifest)?;
+        manifest.inputs = union_inputs(template_dir, &manifest, template)?;
         if list_inputs {
             print_template_inputs(&manifest, template);
             return Ok(());

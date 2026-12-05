@@ -171,7 +171,7 @@
     ) -> MietteResult<String> {
         reject_reserved_code_points(raw, path)?;
         let preprocessed = hide_non_syntax_openers(raw);
-        let mut origins = BTreeMap::new();
+        let mut tracking = TemplateTextTracking::default();
         let context: BTreeMap<_, _> = values.iter().map(|(name, value)| {
             let origin = InputTextOrigin {
                 input: name.clone(),
@@ -179,9 +179,9 @@
                 source: values.sources.get(name).cloned()
                     .unwrap_or_else(|| "resolved input".to_string()),
             };
-            (name.clone(), tracked_template_value(value, &origin, &mut origins))
+            (name.clone(), tracked_template_value(value, &origin, &mut tracking))
         }).collect();
-        let origins = std::sync::Arc::new(origins);
+        let tracking = std::sync::Arc::new(std::sync::Mutex::new(tracking));
 
         let mut env = MiniJinjaEnvironment::new();
         env.set_undefined_behavior(UndefinedBehavior::Strict);
@@ -191,21 +191,43 @@
         // newline of their template source.
         env.set_keep_trailing_newline(true);
         // An input value is the author's, not the preprocessor's. §FS-rhei-templates.5.1
-        let formatter_origins = origins.clone();
+        let formatter_tracking = tracking.clone();
         env.set_formatter(move |out, state, value| {
-            format_tracked_template_value(out, state, value, &formatter_origins)
+            format_tracked_template_value(out, state, value,
+                &formatter_tracking.lock().expect("template tracking lock"))
         });
         env.add_filter("slug", |value: String| slugify_target_value(&value));
+        for (filter, operator) in [("__rhei_concat", "~"), ("__rhei_add", "+"), ("__rhei_mul", "*")] {
+            let operation_tracking = tracking.clone();
+            env.add_filter(filter, move |left: minijinja::Value, right: minijinja::Value| {
+                tracked_template_operation(left, right, operator,
+                    &mut operation_tracking.lock().expect("template tracking lock"))
+            });
+        }
 
-        let template = env
-            .template_from_str(&preprocessed)
+        // Parse the author's original syntax before instrumenting concat operands.
+        // Internal rewrites preserve line counts and normal expression evaluation.
+        // §FS-rhei-templates.5.3
+        let original = env.template_from_str(&preprocessed)
             .map_err(|err| template_parse_report(path, raw, &err))?;
-        let rendered = template
-            .render(&context)
+        let instrumented = track_template_concats(&preprocessed);
+
+        let rendered = if instrumented == preprocessed {
+            original.render(&context)
+        } else {
+            let template = env.template_from_str(&instrumented)
+                .map_err(|err| template_parse_report(path, raw, &err))?;
+            template.render(&context).map_err(|err| {
+                // Re-evaluate failed pure expressions in the original source so
+                // diagnostic spans never index instrumented text. §FS-rhei-templates.5.3
+                original.render(&context).err().unwrap_or(err)
+            })
+        }
             .map_err(|err| template_render_report(path, &preprocessed, template_ref, &err))?;
 
         warn_about_hidden_comment_opener(raw, path);
         let (rendered, placements) = restore_tracked_openers(&rendered);
-        refuse_unsafe_yaml_placements(&rendered, &placements, &origins, placement_path)?;
+        refuse_unsafe_yaml_placements(&rendered, &placements,
+            &tracking.lock().expect("template tracking lock").origins, placement_path)?;
         Ok(rendered)
     }

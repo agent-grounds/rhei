@@ -18,7 +18,11 @@ pub fn reconciliation_command(
     let guard = |path: &Path| match dialect {
         // Include dangling symlinks in collision refusal, too.
         Dialect::Posix => format!("test ! -e {0} && test ! -L {0}", dialect.path(path)),
-        Dialect::Cmd => format!("if exist {} (exit /b 1)", dialect.path(path)),
+        // Not `if exist … (exit /b 1)`: cmd folds every `&& …` after it into the IF's own body.
+        Dialect::Cmd => format!(
+            "powershell -NoProfile -Command \"if (Test-Path -LiteralPath '{}') {{ exit 1 }}\"",
+            path.display().to_string().replace('\'', "''")
+        ),
     };
     let copy = |from: &Path, to: &Path| match dialect {
         Dialect::Posix => dialect.copy(from, to),

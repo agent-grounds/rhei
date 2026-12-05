@@ -6,7 +6,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::supervision_tests::setup_supervision_with_agent;
+use super::supervision_tests::{
+    setup_supervision_with_agent_timeout, write_supervision_agent_settings,
+};
 use super::*;
 
 #[path = "live_checkpoint_fixture_regression_tests.rs"]
@@ -50,7 +52,10 @@ const ROOT_APPENDER_PLAN: &str = r#"# Rhei: Live checkpoint validation
 **State:** append
 "#;
 
-const SUPERVISION_MACHINE: &str = r#"name: live-checkpoint-agent
+/// State execution bounds share the settings and rendezvous margin. §REQ-cross-platform.8
+fn supervision_machine() -> String {
+    format!(
+        r#"name: live-checkpoint-agent
 version: 1
 states:
   supervising:
@@ -59,27 +64,29 @@ states:
     execute_on: child-terminal
     concurrent: true
     agent: mock
-    agent_timeout: 10s
+    agent_timeout: {FIXTURE_MARGIN}
     visits: 4
   work:
     description: Execute the appended consumer
     concurrent: true
     agent: mock
-    agent_timeout: 10s
+    agent_timeout: {FIXTURE_MARGIN}
   block:
     description: Occupy a parallel slot
     concurrent: true
     agent: mock
-    agent_timeout: 10s
+    agent_timeout: {FIXTURE_MARGIN}
   completed:
     description: Done
     final: true
 transitions:
-  - { from: supervising, to: completed, condition: openDescendants < 1 }
-  - { from: supervising, to: supervising }
-  - { from: work, to: completed }
-  - { from: block, to: completed }
-"#;
+  - {{ from: supervising, to: completed, condition: openDescendants < 1 }}
+  - {{ from: supervising, to: supervising }}
+  - {{ from: work, to: completed }}
+  - {{ from: block, to: completed }}
+"#
+    )
+}
 
 struct CheckpointFixture {
     _dir: TestDir,
@@ -118,7 +125,8 @@ fn agent_fixture(prefix: &str, prior: &str, parallel: bool) -> CheckpointFixture
     agent_fixture_with_prelude(prefix, prior, parallel, "")
 }
 
-// Test-only injection leaves the ordinary fixture script and its bounds unchanged.
+/// Healthy starts share one margin and hold the parallel slot until append. §FS-rhei-run.3
+/// The prelude injects delays without replacing coordination or execution bounds. §REQ-cross-platform.8
 fn agent_fixture_with_prelude(
     prefix: &str,
     prior: &str,
@@ -131,10 +139,11 @@ fn agent_fixture_with_prelude(
         r#"{prelude}root = pathlib.Path(env('RHEI_ROOT'))
 local = env('RHEI_TASK_ID_LOCAL')
 marker = root / 'runtime' / 'consumer-executed'
+appended = root / 'runtime' / 'consumer-appended'
 
 if local == 'supervisor':
     if {parallel}:
-        deadline = time.monotonic() + 5.0
+        deadline = time.monotonic() + {margin}
         while time.monotonic() < deadline and not (root / 'runtime' / 'blocker-started').exists():
             time.sleep(0.02)
         if not (root / 'runtime' / 'blocker-started').exists():
@@ -145,23 +154,33 @@ if local == 'supervisor':
     text = plan.read_text(encoding='utf-8')
     if 'Task supervisor.consumer' not in text:
         write(plan, text.rstrip('\n') + {child_literal})
+        write(appended, 'appended\n')
         sys.exit(0)
     result('## Result\n\nSupervisor finished.\n')
 elif local == 'blocker':
     write(root / 'runtime' / 'blocker-started', 'started\n')
-    deadline = time.monotonic() + 5.0
-    while time.monotonic() < deadline and not marker.exists():
+    deadline = time.monotonic() + {margin}
+    while time.monotonic() < deadline and not appended.exists() and not marker.exists():
         time.sleep(0.02)
+    if not appended.exists() and not marker.exists():
+        sys.exit(32)
     result('## Result\n\nBlocker finished.\n')
 elif local == 'supervisor.consumer':
     write(marker, 'executed\n')
     result('## Result\n\nConsumer executed.\n')
 "#,
         parallel = if parallel { "True" } else { "False" },
+        margin = FIXTURE_MARGIN_DURATION.as_secs_f64(),
     );
+    let machine_text = supervision_machine();
     if !parallel {
-        let (dir, plan, machine) =
-            setup_supervision_with_agent(prefix, AGENT_PLAN, SUPERVISION_MACHINE, &script);
+        let (dir, plan, machine) = setup_supervision_with_agent_timeout(
+            prefix,
+            AGENT_PLAN,
+            &machine_text,
+            &script,
+            FIXTURE_MARGIN,
+        );
         write_available_export(&dir);
         return CheckpointFixture {
             root: dir.to_path_buf(),
@@ -201,21 +220,9 @@ elif local == 'supervisor.consumer':
         "### Task blocker: Occupy the other worker slot\n**State:** block\n",
     )
     .expect("write blocker task");
-    let machine = write_fixture_file(&root, "states.yaml", SUPERVISION_MACHINE);
+    let machine = write_fixture_file(&root, "states.yaml", &machine_text);
     let agent = write_python_agent(&root, "mock-agent.py", &script);
-    let settings = root.join(".agent-grounds/rhei");
-    fs::create_dir_all(&settings).expect("create parallel settings directory");
-    fs::write(
-        settings.join("settings.json"),
-        format!(
-            r#"{{
-  "defaults": {{ "agent": "mock", "agent_timeout": "10s" }},
-  "agents": {{ "mock": {{ "command": {}, "prompt_flag": "--prompt", "timeout": "10s" }} }}
-}}"#,
-            fixture_command(&agent)
-        ),
-    )
-    .expect("write parallel settings");
+    write_supervision_agent_settings(&root, &agent, FIXTURE_MARGIN);
     write_available_export(&root);
     CheckpointFixture {
         root: root.clone(),
@@ -339,7 +346,51 @@ fn run_fixture(fixture: &CheckpointFixture, args: &[&str]) -> CliRun {
     run_cli("run", &fixture.plan, &fixture.machine, args)
 }
 
+/// A missing or different append is setup evidence, not a validator result. §FS-rhei-run.3
+fn assert_invalid_consumer_was_authored(fixture: &CheckpointFixture, run: &CliRun) {
+    let task = if fixture.plan.is_dir() {
+        fixture.plan.join("tasks/03-supervisor.md")
+    } else {
+        fixture.plan.clone()
+    };
+    let read = |path: &Path| {
+        fs::read_to_string(path).unwrap_or_else(|err| format!("<{}: {err}>", path.display()))
+    };
+    let text = read(&task);
+    let local = fixture.consumer_id.strip_prefix("plan.").expect("fixture consumer is local");
+    let heading = format!("Task {local}: Consume the report\n");
+    let consumer = text
+        .split_once(&heading)
+        .map(|(_, body)| body.split("\n#").next().expect("split always has a first entry"));
+    let prior = format!("**Prior:** {INVALID_PRIOR}");
+    if consumer.is_some_and(|body| {
+        body.lines().any(|line| line == prior)
+            && body.lines().any(|line| line == "**Consumes:** producer:report")
+    }) {
+        return;
+    }
+    let mut evidence = String::new();
+    for name in [
+        "blocker-started",
+        "consumer-appended",
+        "consumer-executed",
+        "observed-supervisor.log",
+        "observed-blocker.log",
+        "blocker-finished",
+        "append-overlap",
+    ] {
+        evidence.push_str(&format!("\n{name}: {}", read(&fixture.root.join("runtime").join(name))));
+    }
+    panic!(
+        "fixture setup failed: expected invalid Task {} with {prior} and **Consumes:** producer:report\n\
+         exit: {:?}\nstdout:\n{}\nstderr:\n{}\ntask {}:\n{}\nfixture evidence:{evidence}",
+        fixture.consumer_id, run.status.code(), run.stdout, run.stderr, task.display(), text
+    );
+}
+
+/// Prove the invalid graph exists before attributing rejection to validation. §FS-rhei-run.3
 fn assert_invalid_append_is_rejected(fixture: &CheckpointFixture, run: &CliRun) {
+    assert_invalid_consumer_was_authored(fixture, run);
     let diagnostic = format!(
         "Task {} consumes export 'report' from Task plan.producer and must list Task plan.producer directly in **Prior:**",
         fixture.consumer_id

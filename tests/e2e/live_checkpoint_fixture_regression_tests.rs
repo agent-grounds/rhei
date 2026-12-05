@@ -96,7 +96,6 @@ fn check_healthy_delay(delayed_worker: &str) {
 /// Port the triage reproducer's healthy blocker delay into the real e2e fixture.
 /// §FS-rhei-run.3 §FS-rhei-plan-language.3.12.1 §REQ-cross-platform.8
 #[test]
-#[ignore = "red until #804: delayed blocker reaches authored invalid append; implement removes this"]
 fn issue_804_delayed_blocker_reaches_invalid_parallel_append() {
     check_healthy_delay("blocker");
 }
@@ -104,7 +103,6 @@ fn issue_804_delayed_blocker_reaches_invalid_parallel_append() {
 /// A healthy supervisor delay must not turn the parallel case into a serial one.
 /// §FS-rhei-run.3 §REQ-cross-platform.8
 #[test]
-#[ignore = "red until #804: blocker holds its slot through healthy delay; implement removes this"]
 fn issue_804_delayed_supervisor_retains_parallel_overlap() {
     check_healthy_delay("supervisor");
 }
@@ -112,7 +110,6 @@ fn issue_804_delayed_supervisor_retains_parallel_overlap() {
 /// Setup failure must retain the live command and authored-task evidence.
 /// §FS-rhei-run.3
 #[test]
-#[ignore = "red until #804: missing append reports setup evidence first; implement removes this"]
 fn issue_804_missing_append_reports_live_setup_evidence() {
     let fixture = observed_fixture("", true);
     let run = run_fixture(&fixture, &["--no-tui", "--parallel", "2"]);
@@ -146,7 +143,6 @@ fn issue_804_missing_append_reports_live_setup_evidence() {
 /// Check generated bounds, including both fixtures and every winning profile.
 /// §FS-rhei-run.3 §REQ-cross-platform.8
 #[test]
-#[ignore = "red until #804: checkpoint execution bounds use shared margin; implement removes this"]
 fn issue_804_checkpoint_execution_bounds_use_shared_margin() {
     let mut wrong = Vec::new();
     for parallel in [false, true] {

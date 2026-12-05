@@ -1090,7 +1090,8 @@ rules, not new runtime semantics.
 ### 3.6. Stall Release
 
 A ticket that stalled under step 5 is out of the running for the rest of that
-pass. A pass that moved *something* — any ticket, any transition — does not
+pass, and holds no non-concurrent state from its siblings meanwhile
+([§FS-rhei-run.3.6.3](rhei-run.spec.md#363-a-ticket-out-of-the-running-holds-no-non-concurrent-state)). A pass that moved *something* — any ticket, any transition — does not
 release those tickets; it records that the run has made progress since the
 last release, and the pass loop goes on to the tickets that are still
 claimable. A pass that ends with a ticket newly stalled and other claimable
@@ -1198,6 +1199,22 @@ to end. The sequential loop has no worker in flight while it holds a stall, so
 it has no wait to re-read during, and it keeps the releases it has. Neither the
 run's exit code nor its halt report (step 9) changes: a run that ends with the
 name still taken names the refused ticket as it does today.
+
+#### 3.6.3. A Ticket Out of the Running Holds No Non-Concurrent State
+
+A non-concurrent state takes one ticket at a time ([§FS-rhei-run.5.2](rhei-run.spec.md#52-concurrent-vs-serial-states)), and the run
+gives that place only to a ticket it will spawn. A ticket out of the running for
+the rest of the pass — one that stalled under step 5, whatever stalled it (a
+failed exit, an exit that wrote no result or that no transition matches, a
+refused spawn), and one whose prompt could not be composed — is passed over
+before the place is given, at the first fill of a pass and at every refill of a
+freed slot alike. The state goes to the next ticket in it that is still
+claimable, which starts beside the workers still in flight rather than after the
+last of them ends. A ticket found out of the running only as it is spawned — a
+strict run's refusal ([§FS-rhei-seal.8.4](rhei-seal.spec.md#84-the-refusal)), a prompt that cannot be composed — has
+taken the place at that admission and holds it no further: the next admission
+passes it over. The stalled ticket keeps its release ([§FS-rhei-run.3.6](rhei-run.spec.md#36-stall-release)) and its
+attempt budget; released, it waits its turn for the state like any other.
 
 ### 3.7. A Worker's Edit That Breaks the Plan
 
@@ -1826,10 +1843,10 @@ so a fan-out ticket with one has no provider-limit deadline either.
 
 ### 5.2. Concurrent vs. Serial States
 
-The [`concurrent`](rhei-states.spec.md#12-per-state-fields) flag on a `StateDef` determines whether multiple ready tasks in the same state may be scheduled together in one pass:
+The [`concurrent`](rhei-states.spec.md#12-per-state-fields) flag on a `StateDef` determines whether multiple ready tasks in the same state may run at once:
 
-- `concurrent: true` — any number of ready tasks in this state may be scheduled together (bounded by `--parallel`).
-- `concurrent: false` (the default) — at most one ready task in this state is scheduled per pass. Additional tasks remain ready and are picked up on the next pass.
+- `concurrent: true` — any number of ready tasks in this state may run together (bounded by `--parallel`).
+- `concurrent: false` (the default) — at most one task in this state runs at a time. The other ready tasks in it wait, and the next one takes the state once it is freed: at the refill of a freed slot in the same pass ([§FS-rhei-run.5](rhei-run.spec.md#5-parallel-execution)), or in the next pass. A task the pass will not spawn does not hold it ([§FS-rhei-run.3.6.3](rhei-run.spec.md#363-a-ticket-out-of-the-running-holds-no-non-concurrent-state)).
 
 The flag does not change state entry/exit semantics or transitions, and it does not affect within-task fanout (`all_targets` / `all_models`): every resolved invocation for a single scheduled task is still spawned together. Those invocations take no `--parallel` slot of their own ([§FS-rhei-run.5.3](rhei-run.spec.md#53-what---parallel-counts)).
 

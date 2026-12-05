@@ -388,6 +388,7 @@ mod reset_unwritable_support;
 mod reset_unwritable_tests;
 mod retry_fanout_tests;
 mod retry_runtime_precedence_tests;
+mod root_guard_lever_tests;
 mod roster_behavior_tests;
 mod roster_json_tests;
 mod roster_scope_tests;

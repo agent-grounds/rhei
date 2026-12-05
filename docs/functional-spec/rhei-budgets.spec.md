@@ -653,7 +653,10 @@ the bound one still holds it
 so on one machine a uuid has at most one live root and one root writes its
 history.
 
-Where that directory is, is the operator's. The one place the witness may **not**
+Where that directory is, is the operator's, but it is one directory for the
+project: root guards live under the same base
+([§FS-rhei-recover.4.1](rhei-recover.spec.md#41-when-the-account-cannot-hold-a-lock)), and a call that moves it alone finds
+no witness and adopts the journal. The one place the witness may **not**
 be is inside the account it witnesses — a chain verifying against itself
 verifies nothing — and that is what Rhei refuses. It does not require the state
 directory to be outside the project.

@@ -1988,6 +1988,11 @@ halts it, naming `rhei retry`, whose grant there allows that many more kills
 ([§FS-rhei-retry.2](rhei-retry.spec.md#2-grant-and-refusals)): `halting Task {id} in state '{state}': killed together with
 its run {k} times on this visit. The ticket stays in '{state}'.`
 
+Both halts that name `rhei retry` here are data as well as prose: the run's JSON
+stream follows each line with a `spent_visit_halt` record ([§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records)),
+and `rhei list --json` marks the ticket `spent_visit`, with no counts, while the
+halt stands ([§FS-rhei-list.4.2](rhei-list.spec.md#42-json---json)).
+
 ### 3.3. Consumed Export Preflight
 
 Prompt composition is all-or-nothing for declared consumed exports. Before a

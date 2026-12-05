@@ -26,7 +26,7 @@ transitions:
   - {from: verifying, to: completed}
 "#;
 
-fn fixture() -> (TestDir, PathBuf, PathBuf) {
+pub(super) fn fixture() -> (TestDir, PathBuf, PathBuf) {
     super::agent_reentry_support::setup(
         "fanout-retry",
         MACHINE,

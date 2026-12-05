@@ -88,6 +88,7 @@ or repurposing a field named here is a breaking change and moves `schema`
 | `budget_snapshot` | Once before scheduling, and again after each receipt is durable | `bounds` (one entry per dimension: `dimension`, `effective`, `value_source`, `limiting_source`, `consumed`, `outstanding`, `remaining`, `mode`, `window`, `currency` on the spend entry, `unpriced`, `unmeasurable`, `unsettled` and `unpriced_details` — `null` on a count entry — and `ceiling` on a delegated entry), and `ceiling_policy` where any ceiling was delegated |
 | `budget_halt` | An admission was refused | `task`, `state`, `dimension`, `effective`, `value_source`, `limiting_source`, `consumed`, `outstanding`, `remaining`, `mode`, `window`, `renews_at`, `remedy`, `reason_code`, `ceiling` and `ceiling_policy` where the dimension's ceiling was delegated, and on a spend halt `currency`, `unpriced`, `unmeasurable`, `unsettled`, `unpriced_details` |
 | `seal_halt` | A strict run refused a start because a sealed input changed ([§FS-rhei-seal.8.4](rhei-seal.spec.md#84-the-refusal)) | `task`, `rhei`, `reason_code`, `generation`, `changes` |
+| `spent_visit_halt` | The run halted a visit whose attempts are spent, or a poll visit whose kills are, naming `rhei retry` ([§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget)) | `task`, `state`, `reason_code`, `hold`, `spent`, `allowance`, `owed`, `remedy`, `identity`; `unread_checkpoints` on a supervising visit; `to` and one of `missing_inputs` or `visits` where `hold` is `destination_refused` |
 | `run_finished` | Once, when the run loop ends ([§FS-rhei-run-json.2.4](rhei-run-json.spec.md#24-where-run_finished-sits)) | `summary`, `evidence_manifest` |
 
 `run_started.rhei_build` and `run_started.checkout_head_at_start` are the run
@@ -237,6 +238,86 @@ by `path`, with the path spelled as the seal spells it and `kind` one of
 `modified`, `added`, `deleted`, `mode`, `link` ([§FS-rhei-seal.4](rhei-seal.spec.md#4-changes)). The record is an
 addition under [§FS-rhei-run-json.2.2](rhei-run-json.spec.md#22-schema-version), so `schema` does not move.
 
+`spent_visit_halt` is the halt of a spent visit as data, so a reader tells a
+ticket that waits on `rhei retry` from one being worked on without parsing the
+halt line, the `message` record that precedes it. That line keeps its level and
+its text, byte for byte ([§FS-rhei-retry.3](rhei-retry.spec.md#3-output-and-halt-advice)), and the record comes right after it, wherever the
+run prints a halt whose advice is `rhei retry` and nowhere else. There are two
+such places. One is the attempt that spent the last of the allowance, by exiting
+without its outputs, by an edit the run reverted ([§FS-rhei-run.3.7](rhei-run.spec.md#37-a-workers-edit-that-breaks-the-plan)), or by a
+charged provider unavailability ([§FS-rhei-agents.2.5](rhei-agents.spec.md#25-recognized-provider-unavailability)). The other is the spawn
+site of a later pass or run that declines the visit, agent or program,
+sequential or pooled, which is also where a poll visit is halted by its kills.
+A dry run writes none, and the callback mode, which has no attempt budget, never
+does.
+
+- `task` is the qualified id and `state` the normalized state, as on
+  `budget_halt`.
+- `reason_code` is the closed set `attempts_spent | kills_spent`.
+  `attempts_spent` is a visit that has used its `attempts:` and every grant;
+  `kills_spent` is a poll visit killed together with its run more often than it
+  allows ([§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget)). It is an enumerated field under the
+  carry-through rule of [§FS-rhei-run-json.2.2](rhei-run-json.spec.md#22-schema-version).
+- `spent` and `allowance` are read from the visit's spawn record
+  ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)). For `attempts_spent`, `spent` is the attempts charged
+  and `allowance` the configured `attempts:` plus every grant
+  ([§FS-rhei-retry.2](rhei-retry.spec.md#2-grant-and-refusals)). For `kills_spent`, `spent` is the visit's kills and
+  `allowance` the kills it tolerates, one free plus one per granted attempt, so
+  `spent` exceeds `allowance`.
+- `hold` is what holds the visit, the closed set `unmet | destination_refused`,
+  under the same carry-through rule. `unmet` is a completion condition still
+  unmet, and every kill halt. `destination_refused` is a last attempt that met
+  its completion condition while the destination refused the edge it selected
+  ([§FS-rhei-errors.1.5.2](rhei-errors.spec.md#152-successful-workers-blocked-by-a-destinations-missing-input)). Then `to` names the destination, and exactly one of
+  two fields names the refusal: `missing_inputs`, each required input the
+  destination lacks, as an array in the `name (path)` spelling its halt line
+  uses, or `visits`, the destination's `visits:` budget, spent
+  ([§FS-rhei-errors.1.5.1](rhei-errors.spec.md#151-successful-workers-blocked-by-counted-entries)). All three are absent under `unmet`. Here the repair
+  comes before the retry, as the run report's Attention next action already
+  says ([§FS-rhei-run-report.3.1](rhei-run-report.spec.md#31-layout)): write the input or raise `visits:`, then
+  `rhei retry`, because a grant alone spawns a worker whose edge is refused
+  again.
+- `owed` is the array of artifacts the invocation's own work still owes, as the
+  halt line names them and as `task_outputs_missing.entries` spells them
+  (`name (path)`). Each arm of a fanned-out state has its own: its record lists
+  that arm's artifacts alone, where its halt line names those of every arm. It
+  is empty when the work owes no file: a completion condition that is an exit
+  code or a transition condition, a last attempt whose edit was reverted, every
+  `destination_refused` hold, and every kill halt. A destination's missing input
+  is in `missing_inputs` and never here.
+- `remedy` is `rhei retry <qualified id>`, the command the halt advice prints
+  ([§FS-rhei-retry.3](rhei-retry.spec.md#3-output-and-halt-advice)), with the project-qualified id and never a `--rhei` flag.
+  It is the retry in a `destination_refused` hold too, and the same string
+  `rhei list --json` carries as `spent_visit` ([§FS-rhei-list.4.2](rhei-list.spec.md#42-json---json)).
+- `identity` names the invocation by the `{identity}` segment its log and spawn
+  record names carry ([§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming)), the target slug or model of a
+  fanned-out or model-specific state, and is `null` for an invocation without
+  one.
+- `unread_checkpoints` is present only on a supervising visit, `0` included,
+  and is the count its halt line names ([§FS-rhei-supervision.3.5](rhei-supervision.spec.md#35-failed-visits)). Its presence
+  is what declares a supervising visit.
+
+The record is written once per ticket, visit, invocation and allowance in a run:
+the run remembers each it has reported, and the prose line keeps its own rules.
+So each spent arm of a fan-out writes its own record, naming its `identity`,
+even when the arms share an allowance. The end of a deadline wait that lets the
+stall back in ([§FS-rhei-run.3.6.1](rhei-run.spec.md#361-a-spent-bound-during-a-deadline-sleep)) writes no second one. A `rhei retry` given
+while the run is live ([§FS-rhei-inflight-refill.5.2](rhei-inflight-refill.spec.md#52-a-spent-or-refused-ticket)) whose attempts are spent as
+well writes a second record with the larger allowance.
+
+A poll whose reverted attempts have spent `poll.max_attempts`
+([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)) is halted at its spawn site too, but `rhei retry` refuses
+it ([§FS-rhei-retry.2](rhei-retry.spec.md#2-grant-and-refusals)) and its halt names no retry. It gets neither the record
+nor the listing's `spent_visit`, so a missing record is not a reading of "not
+halted".
+
+The record is not a `budget_halt` dimension: it reports one visit, the second
+level of [§REQ-bounded-neural-work.1](../requirements/bounded-neural-work.spec.md#1-the-five-levels), and `budget_halt` the levels above it. It
+adds no `idle_blocker` value and changes no `run_finished.summary` field: a run
+whose remaining work it holds still ends with `reason: attention`
+([§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop) step 9). It is an addition under [§FS-rhei-run-json.2.2](rhei-run-json.spec.md#22-schema-version), so
+`schema` does not move.
+
 `usage_reported.report` is `streamed` for a running total observed
 mid-invocation and `final` for the one report that follows the durable record;
 exactly one `final` record exists per invocation that reaches a record
@@ -268,7 +349,8 @@ what the reader thinks it means, so stopping is the only safe answer; an
 unrecognized `outcome` is one field of one record whose every other field still
 means exactly what it says, and a reader that halts on it turns an additive
 release into an outage. `waiting` ([§FS-rhei-states.2.2](rhei-states.spec.md#22-semantics)) arrived this way,
-under `schema: 1`.
+under `schema: 1`. `spent_visit_halt.reason_code` and `spent_visit_halt.hold`
+are enumerated fields in this sense: a value added to either is carried through.
 
 ### 2.3. Agent Output
 

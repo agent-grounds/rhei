@@ -1524,10 +1524,13 @@ with code N for Task <id>` message quote the last error text the agent's own
 stream carried, after the task id and a `: `:
 
 ```text
-  error: agent exited with code 1 for task agora.open-codex-2: Selected model is at capacity. Please try a different model.
-  × agent 'cdx' exited with code 1 for Task agora.open-codex-2: Selected model is at capacity. Please try a different model.
+  error: agent exited with code 1 for task agora.open-codex-2: stream disconnected before completion: error sending request for url (https://api.openai.com/v1/responses)
+  × agent 'cdx' exited with code 1 for Task agora.open-codex-2: stream disconnected before completion: error sending request for url (https://api.openai.com/v1/responses)
     Use --continue-on-error to skip failures.
 ```
+
+Codex's capacity sentence is not such an exit when a provider resolves: it is
+recognized and waits ([§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)).
 
 - **What is quoted.** The family's own error event, whatever it says: for
   `codex` the last top-level `error` message or `turn.failed` `error.message`;

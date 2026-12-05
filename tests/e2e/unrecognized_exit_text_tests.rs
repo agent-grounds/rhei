@@ -2,30 +2,34 @@
 //! quote the last error text the agent's own stream carried (agent-grounds/rhei#795).
 //!
 //! Each fake agent exits `1` on a state with no `exit_code` route. The Codex
-//! stream ends in a capacity refusal; the Claude Code one is the `401` give-up,
+//! stream ends in a dropped connection; the Claude Code one is the `401` give-up,
 //! which is deliberately not `provider_unavailable`. Neither reaches a provider.
+//! Codex's capacity sentence is not used: it is recognized as an outage and waits
+//! (§FS-rhei-provider-unavailability.4).
 // §FS-rhei-run.3.9 §FS-rhei-run.3
 
 use super::provider_unavailable_claude_code_support::*;
 use super::provider_unavailable_pi_support::Pass;
 use serde_json::{json, Value};
 
-/// Codex's capacity refusal, as `codex exec --json` ends a turned-away session.
-const CAPACITY: &str = "Selected model is at capacity. Please try a different model.";
+/// A dropped stream, as `codex exec --json` ends a session whose connection it
+/// lost: no recognizer matches it, so nothing but the quote says why.
+const DISCONNECTED: &str = "stream disconnected before completion: \
+    error sending request for url (https://api.openai.com/v1/responses)";
 
 /// The text of `STATUS_401`'s `is_api_error_message` event.
 const UNAUTHORIZED: &str = "Failed to authenticate. API Error: 401 fake status 401";
 
 /// A Codex stream with an unrelated error item first, then the top-level
 /// `error` event and the `turn.failed` that carries the same message.
-fn codex_capacity_stream() -> String {
+fn codex_disconnected_stream() -> String {
     [
         json!({"type": "thread.started", "thread_id": "fake"}),
         json!({"type": "turn.started"}),
         json!({"type": "item.completed", "item": {"id": "item_0", "type": "error",
             "message": "a tool's own failure, not the session's"}}),
-        json!({"type": "error", "message": CAPACITY}),
-        json!({"type": "turn.failed", "error": {"message": CAPACITY}}),
+        json!({"type": "error", "message": DISCONNECTED}),
+        json!({"type": "turn.failed", "error": {"message": DISCONNECTED}}),
     ]
     .iter()
     .fold(String::new(), |stream, event| stream + &event.to_string() + "\n")
@@ -114,12 +118,16 @@ fn assert_every_mode_quotes(case: &str, outage: fn() -> Outage, text: &str) {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The incident: Codex turned away at capacity. The single worker and the pool,
-/// with and without `--continue-on-error`, quote the refusal.
+/// Codex lost its connection, an ending nothing recognizes. The single worker
+/// and the pool, with and without `--continue-on-error`, quote its error text.
 // §FS-rhei-run.3.9
 #[test]
 fn an_unrecognized_codex_exit_quotes_the_streams_error_text() {
-    assert_every_mode_quotes("codex-capacity", || codex(&codex_capacity_stream()), CAPACITY);
+    assert_every_mode_quotes(
+        "codex-disconnected",
+        || codex(&codex_disconnected_stream()),
+        DISCONNECTED,
+    );
 }
 
 /// Claude Code's `401` give-up is not an outage, so nothing else will say why:

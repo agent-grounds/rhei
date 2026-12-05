@@ -728,7 +728,9 @@ gets a longer one. `## Child Task Results` fences its bodies for the same
 reason, and so do `## Prior Task Results`, `## Consumed Exports`, and the
 handoff sections ([§FS-rhei-memory.4.5](rhei-memory.spec.md#45-fencing-and-rendering)).
 
-`## Child Tasks` is the map and is rendered on every visit. `## Checkpoints`
+`## Child Tasks` is the map and is rendered on every visit. Under `rhei run` it
+marks ` (untouched)` after the state of each child nothing had acted on when the
+attempt spawned, the steps the supervisor may rewrite ([§FS-rhei-supervisor-rewrite.13](rhei-supervisor-rewrite.spec.md#13-the-prompt)). `## Checkpoints`
 renders the recorded `supervision.checkpoints` ([§FS-rhei-supervision.3.3](rhei-supervision.spec.md#33-supervision-metadata)) and is omitted on a
 visit with none — the first visit, where the supervisor's job is to brief the
 first step.
@@ -772,7 +774,10 @@ cancel a step the checkpoint made unnecessary, typically, passing
 `--result "<why>"` because a cancelled ticket still has to say why ([§FS-rhei-supervision.6](rhei-supervision.spec.md#6-interaction-with-other-features)) and
 `--supervisor <this task's id>` because the move is this supervisor's own — and
 may append descendants under its own task in its task file, as any agent
-editing its own file may. The prompt says what that flag is for rather than
+editing its own file may, and rewrite in place the title and body of a
+descendant marked `(untouched)`, keeping its heading id and its `**State:**`,
+`**Prior:**` and `**Assignee:**` lines ([§FS-rhei-supervisor-rewrite.1](rhei-supervisor-rewrite.spec.md#1-what-a-supervising-visit-may-rewrite)); the
+sentence is given in [§FS-rhei-supervisor-rewrite.13](rhei-supervisor-rewrite.spec.md#13-the-prompt). The prompt says what that flag is for rather than
 only that it is passed: it does not permit the move, which the
 dispatch-and-claim hold already allows ([§FS-rhei-supervision.3.1](rhei-supervision.spec.md#31-the-rule)), it keeps the move from returning
 as a checkpoint ([§FS-rhei-supervision.2.1](rhei-supervision.spec.md#21-checkpoint-events)) and waking the supervisor with news it already has. A
@@ -833,9 +838,13 @@ engine; a supervisor that wants a fresh one overwrites it.
   supervisor's own children is invisible to it either way.
 - **Polling descendants.** Poll self-loops are not checkpoints ([§FS-rhei-supervision.2.1](rhei-supervision.spec.md#21-checkpoint-events)); a
   polling descendant between attempts is not in flight.
-- **Appending and cancelling.** The supervisor appends descendants by editing
-  its task file and cancels them with `rhei transition`, both during its
-  visit; the orchestrator re-reads the plan when the visit ends, so
+- **Appending, rewriting and cancelling.** The supervisor appends descendants
+  by editing its task file, rewrites in place the title and body of a held step
+  nothing had acted on when its attempt spawned ([§FS-rhei-supervisor-rewrite](rhei-supervisor-rewrite.spec.md#fs-rhei-supervisor-rewrite-rewriting-a-step-nothing-has-acted-on)),
+  and cancels descendants with `rhei transition`, all during its visit. Under
+  `rhei run` any other change it makes to a descendant is put back and the
+  attempt charged ([§FS-rhei-supervisor-rewrite.8](rhei-supervisor-rewrite.spec.md#8-the-put-back)). The orchestrator re-reads
+  the plan when the visit ends, so
   `openDescendants` ([§FS-rhei-supervision.4.1](rhei-supervision.spec.md#41-the-opendescendants-operand)) and the released subtree reflect the edits. A cancel
   does not have to satisfy the cancelled step's own `outputs:` — cancellation
   abandons the work, so that contract is moot ([§FS-rhei-transitions.4.5](rhei-transitions.spec.md#45-artifact-enforcement)) — but

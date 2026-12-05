@@ -253,6 +253,9 @@ does not silently drift from the current CLI surface.
 | `run` | `--override-inherit` | Static flag completion |
 | `run` | `--task` | Task ids from the selected plan/workspace, scoped to snapshot override selection |
 | `run` | `--target` | No fixed candidates; shell should preserve target slugs |
+| `schedule` | `RHEI_PLAN` | Rhei plan/workspace path completion |
+| `schedule` | `--rhei` | Rhei ids from the selected project |
+| `schedule` | `--parallel` | Small integer suggestions (`1`, `2`, `4`, `8`, `0`) |
 | `snapshot` | subcommand | `list`, `show`, `gc`, `continue` |
 | `snapshot list` | `--plan` | Rhei plan/workspace path completion |
 | `snapshot list` | `--task` | Task ids from the selected plan/workspace |

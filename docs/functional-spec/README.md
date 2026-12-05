@@ -32,6 +32,7 @@ one `FS-<slug>` ID at its H1.
 | [§FS-rhei-validate](rhei-validate.spec.md#fs-rhei-validate-rhei-validate) | `rhei validate` command behavior |
 | [§FS-rhei-migrate](rhei-migrate.spec.md#fs-rhei-migrate-rhei-migrate) | Explicit compatibility migrations for authored plans |
 | [§FS-rhei-render](rhei-render.spec.md#fs-rhei-render-rhei-render) | `rhei render` command behavior |
+| [§FS-rhei-schedule](rhei-schedule.spec.md#fs-rhei-schedule-rhei-schedule) | `rhei schedule`: the whole schedule a plan would run, projected read-only under an assumed outcome policy |
 | [§FS-rhei-states-cmd](rhei-states-cmd.spec.md#fs-rhei-states-cmd-rhei-states) | `rhei states` command behavior |
 | [§FS-rhei-run](rhei-run.spec.md#fs-rhei-run-rhei-run) | `rhei run` command behavior |
 | [§FS-rhei-inflight-refill](rhei-inflight-refill.spec.md#fs-rhei-inflight-refill-refilling-a-free-slot-while-workers-run) | How a free `--parallel` slot takes work made ready while other workers run |

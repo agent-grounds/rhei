@@ -34,7 +34,6 @@ const NOW: &str = "2026-12-05T12:00:00Z";
 /// stages a live owner, so a failure here is the read-only file and nothing else.
 // §FS-rhei-budgets.6.2 §FS-rhei-run-headless.3
 #[test]
-#[ignore = "red until #799: a held run lock that cannot be opened read+write reads as gone and its reservation is released; implement removes this"]
 fn a_held_run_lock_whose_file_is_read_only_keeps_the_runs_reservations() {
     let control = live_owner_scenario("budget-writable-run-lock", false)
         .expect("a writable lock file is never skipped");

@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"019ae9c4-6f1d-7a43-9c2e-3b5d0f816a02"}
+{"type":"turn.started"}
+{"type":"error","message":"Selected model is at capacity. Please try a different model."}
+{"type":"turn.failed","error":{"message":"Selected model is at capacity. Please try a different model."}}

@@ -369,7 +369,7 @@ whose reload fails starts nothing and stops nothing ([§FS-rhei-inflight-refill]
      ([§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result)).
      A non-zero agent exit recognized as a provider refusal
      ([§FS-rhei-agents.2.3](rhei-agents.spec.md#23-recognized-provider-refusals)) or a provider unavailability
-     ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code)) never reaches transition selection: it settles in
+     ([§FS-rhei-provider-unavailability.2](rhei-provider-unavailability.spec.md#2-claude-code), [§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)) never reaches transition selection: it settles in
      place under [§FS-rhei-agents.3.2.1](rhei-agents.spec.md#321-runtime-semantics) step 3, with or without
      `--continue-on-error`, and neither branch below applies to it.
    - **The engine ended the work, or the exit named no edge.** Its timeout
@@ -932,18 +932,25 @@ The execution identity is the pair of resolved agent registry id and resolved
 provider. For a `pi` invocation that resolves no provider, the
 identity's provider is the one [§FS-rhei-provider-unavailability.1](rhei-provider-unavailability.spec.md#1-pi) derives from its model, so a wait
 written under `pi:openai-codex/<model>` holds `pi:openai-codex:<model>` and the
-reverse. Model, mode, and task are deliberately not part of it: the signal
-describes a provider session, not one model and not one ticket. The agent
-registry id stays in because no transport exposes an account identifier, and
-the registry id is the narrowest thing Rhei can observe that tracks one — a
+reverse. Model, mode, and task are deliberately not part of it: a refusal's
+signal and a give-up's describe a provider session, not one model and not one
+ticket, and Codex's capacity sentence ([§FS-rhei-provider-unavailability.4](rhei-provider-unavailability.spec.md#4-codex)), the one signal that
+does name one model, is keyed on the pair all the same, so its wait also holds
+new work on that agent's other models under the provider until its backoff
+ends. The agent registry id stays in because no transport exposes an account
+identifier, and the registry id is the narrowest thing Rhei can observe that tracks one — a
 site running two accounts against one provider runs them under two registry
 entries, with different binaries, configuration homes, and credentials. Keying
-on the pair therefore under-suppresses rather than over-suppresses: two entries
-on one account each spend at most one refusal per limit window learning the
-same limit. That is the better of the two errors, because over-suppression
-parks work the provider would have accepted. Only the reporting task's
-record is persisted, but every active record suppresses not-yet-started work
-with that identity. Already-running work and work with any other identity
+on the pair therefore under-suppresses across accounts rather than
+over-suppresses: two entries on one account each spend at most one refusal per
+limit window learning the same limit. That is the better of the two errors,
+because over-suppression parks work the provider would have accepted, and a
+Codex capacity wait is the one place rhei accepts the other error instead: it
+over-suppresses by the agent's other models under that provider, but only for a
+backoff that starts at one minute and doubles only while capacity endings
+repeat, which costs less than putting the model into the identity of every
+wait. Only the reporting task's record is persisted, but every active record
+suppresses not-yet-started work with that identity. Already-running work and work with any other identity
 continue. If several active records share an identity, suppression lasts until
 their latest applicable deadline.
 
@@ -956,8 +963,8 @@ or update it under the rules above.
 
 A recognized provider unavailability ([§FS-rhei-agents.2.5](rhei-agents.spec.md#25-recognized-provider-unavailability)) writes its wait into
 the same record, with `kind: unavailable` beside `identity` and the family's
-own give-up text as its `signal` — pi's `finalError`, or the text of Claude
-Code's `is_api_error_message` event; a record without `kind` is a limit, and an older
+own give-up text as its `signal` — pi's `finalError`, the text of Claude
+Code's `is_api_error_message` event, or Codex's capacity sentence; a record without `kind` is a limit, and an older
 rhei reads this one as a limit with the same deadline. Its deadline is a
 backoff, not a reset: the visit's `n`-th such ending, counted by the spawn
 record's `unavailable` ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)), waits `2^(n-1)` minutes after

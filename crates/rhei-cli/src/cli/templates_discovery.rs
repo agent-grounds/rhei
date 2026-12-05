@@ -390,6 +390,7 @@
         }
     }
 
+    /// Resolve values and their winning sources together. §FS-rhei-templates.5.3
     fn collect_template_inputs(
         manifest: &TemplateManifest,
         template_ref: &str,
@@ -397,31 +398,36 @@
         input_args: &[String],
         set_values: &[String],
         set_files: &[String],
-    ) -> MietteResult<BTreeMap<String, serde_json::Value>> {
+    ) -> MietteResult<TemplateInputValues> {
         let cwd = std::env::current_dir()
             .map_err(|err| miette!(
                 help = cwd_help(),
                 "failed to determine working directory: {err}"
             ))?;
         let mut raw_values: BTreeMap<String, YamlValue> = BTreeMap::new();
+        let mut sources = BTreeMap::new();
 
         for values_file in values_files {
             let loaded = load_template_values_file(values_file)?;
             for (key, value) in loaded {
+                sources.insert(key.clone(), format!("--values '{}'", values_file.display()));
                 raw_values.insert(key, value);
             }
         }
 
         let parsed_input_args = parse_template_input_args(manifest, input_args)?;
-        for (key, value) in parsed_input_args.positional_values {
+        for (index, (key, value)) in parsed_input_args.positional_values.into_iter().enumerate() {
+            sources.insert(key.clone(), format!("positional argument {} for '{key}'", index + 1));
             raw_values.insert(key, YamlValue::String(value));
         }
         for (key, value) in parsed_input_args.assignments {
+            sources.insert(key.clone(), format!("named argument '{key}=…'"));
             raw_values.insert(key, YamlValue::String(value));
         }
 
         for assignment in set_values {
             let (key, value) = parse_assignment(assignment, "--set")?;
+            sources.insert(key.clone(), format!("--set '{key}=…'"));
             raw_values.insert(key, YamlValue::String(value));
         }
 
@@ -430,6 +436,7 @@
             let path = PathBuf::from(value_path);
             let contents = fs::read_to_string(&path)
                 .map_err(|err| file_io_report(&path, "failed to read --set-file input", err))?;
+            sources.insert(key.clone(), format!("--set-file '{key}={}'", path.display()));
             raw_values.insert(key, YamlValue::String(contents));
         }
 
@@ -505,12 +512,15 @@
             }
 
             resolved.insert(input.name.clone(), value);
+            sources.entry(input.name.clone()).or_insert_with(|| {
+                format!("manifest default for '{}' in template '{template_ref}'", input.name)
+            });
         }
         if !rejected.is_empty() {
             return Err(rejected_template_inputs_report(rejected, template_ref));
         }
 
-        Ok(resolved)
+        Ok(TemplateInputValues { values: resolved, sources })
     }
 
     /// Fold the per-input rejections into one diagnostic, keeping each input's

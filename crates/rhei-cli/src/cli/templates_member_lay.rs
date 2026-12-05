@@ -15,7 +15,8 @@
         template_ref: &'a str,
         manifest: &'a TemplateManifest,
         layout: TemplateLayout,
-        values: &'a BTreeMap<String, serde_json::Value>,
+        /// Effective sources survive placement into projects. §FS-rhei-templates.5.3
+        values: &'a TemplateInputValues,
         output_dir: &'a Path,
         dry_run: bool,
         keep_on_error: bool,
@@ -210,13 +211,14 @@
     /// `rhei instantiate <plan-template> --into <project>`: the member the
     /// default `--output` inside the project lays, at `<project>/<template-name>`,
     /// through the same path and with the same refusals. §FS-rhei-library.2.2
+    /// Preserve effective input sources for rendering refusals. §FS-rhei-templates.5.3
     #[allow(clippy::too_many_arguments)]
     fn lay_member_into_project(
         template_dir: &Path,
         template: &str,
         manifest: &TemplateManifest,
         layout: TemplateLayout,
-        values: &BTreeMap<String, serde_json::Value>,
+        values: &TemplateInputValues,
         input_args: &[String],
         project: &Path,
         dry_run: bool,

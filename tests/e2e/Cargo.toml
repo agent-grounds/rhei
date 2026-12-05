@@ -58,6 +58,11 @@ toml = "=0.8.19"
 # time, at the same versions rhei-cli resolves zones with. §FS-rhei-run.3.3
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10.4"
+# Inspect timestamp ownership through Rust syntax, including import aliases.
+# Test-only: no parser dependency is added to the shipped CLI. §FS-rhei-run-tui.1.7
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"
 fs2 = "0.4.3"
 rhei-cli = { path = "../../crates/rhei-cli" }
 jsonschema = { version = "0.18.3", default-features = false }

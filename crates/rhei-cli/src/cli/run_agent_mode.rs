@@ -347,17 +347,10 @@ impl RunMode for AgentMode {
 
         // Determine which task ids to schedule this pass. `--parallel`
         // counts tasks; fanout invocations for a selected task stay together.
-        let task_limit = if scene.max_parallel == 0 { usize::MAX } else { scene.max_parallel };
-        let mut selected_task_ids = HashSet::new();
-        let mut batch: Vec<(String, String, String, ResolvedAgent)> = Vec::new();
-        for entry in &agent_tasks {
-            if selected_task_ids.contains(&entry.0) {
-                batch.push(entry.clone());
-            } else if selected_task_ids.len() < task_limit {
-                selected_task_ids.insert(entry.0.clone());
-                batch.push(entry.clone());
-            }
-        }
+        let task_limit = parallel_task_limit(scene.max_parallel);
+        let mut admission = TaskAdmission::new(task_limit);
+        let batch: Vec<(String, String, String, ResolvedAgent)> =
+            agent_tasks.iter().filter(|entry| admission.admit(&entry.0)).cloned().collect();
         let snapshot_override_selection =
             self.snapshot_override.select(input, &live.machines, opts, &agent_tasks)?;
 

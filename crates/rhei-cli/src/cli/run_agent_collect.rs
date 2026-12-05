@@ -17,7 +17,7 @@ impl AgentMode {
         loaded: &LoadedPlan,
         ready: &[&rhei_core::ast::Task],
     ) -> MietteResult<AgentPassWork> {
-        let (opts, workspace_root) = (scene.opts, &scene.workspace_root);
+        let (opts, workspace_root) = (scene.opts, scene.workspace_root.as_path());
         let (machines, settings) = (&live.machines, &live.settings);
         let mut work = AgentPassWork::default();
         for task in ready {
@@ -27,106 +27,157 @@ impl AgentMode {
             if self.stalled_tasks.contains(&task_id_str) {
                 continue;
             }
-            // The ticket's own machine governs its advance. §DA-per-rhei-state-machines
-            let machine = machines.for_task(&task.id);
-            let current_state_raw = task.state.as_str().to_string();
-            let current_state = normalized_state_name(&current_state_raw, machine);
-
-            if machine.states.get(&current_state).map(|d| d.gating).unwrap_or(false) {
-                scene.info(format!(
-                    "Task {} is in gating state '{}'. Waiting for human action.",
-                    task_id_str, current_state
-                ));
-                continue;
-            }
-
-            let state_def = machine.states.get(&current_state).ok_or_else(|| {
-                miette!(
-                    help = internal_error_help(),
-                    "state '{}' missing from loaded machine",
-                    current_state
-                )
-            })?;
-
-            if state_def.program.is_some() {
-                if opts.no_program() {
-                    work.callback_tasks.push(CallbackCandidate::new(task, machines, false));
-                    continue;
+            let (current_state_raw, current_state) = (task.state.clone(), task_state_name(task, machines));
+            let notes = Some((&scene.sink, &machines.reset));
+            match ready_ticket_work(task, loaded, machines, settings, opts, workspace_root, &scene.runtime_dir, notes)? {
+                ReadyTicketWork::Gate => {
+                    scene.info(format!(
+                        "Task {} is in gating state '{}'. Waiting for human action.",
+                        task_id_str, current_state
+                    ));
                 }
-                if let Some(resolved) = resolve_program(machine, &current_state, settings, opts)? {
+                ReadyTicketWork::Nothing => {}
+                ReadyTicketWork::Callback { judge_release } => {
+                    work.callback_tasks.push(CallbackCandidate::new(task, machines, judge_release));
+                }
+                ReadyTicketWork::Program(resolved) => {
                     work.program_tasks.push((task_id_str, current_state_raw, current_state, resolved));
                 }
-                continue;
-            }
+                ReadyTicketWork::Agents(pending) => {
+                    // Orchestrator Completion Authority: every invocation that `rhei
+                    // run` will actually spawn must resolve to a finite timeout so that
+                    // a non-returning agent cannot block forever. Admission already
+                    // refused the plan that offends, per state rather than per pass, so
+                    // this is the boundary's own guard.
 
-            let invocations =
-                resolve_agent_invocations_for_task(machine, &current_state, settings, opts, Some(task))?;
-            if invocations.is_empty() {
-                // Unrestricted project runs use this scheduler so a member
-                // admitted later can introduce agent work. Keep the existing
-                // callback-only behavior for a project whose current task has
-                // no agent configured.
-                let project_callback_fallback = loaded.is_panta_project() && opts.rhei_scope().is_empty();
-                if opts.no_agent() || project_callback_fallback {
-                    work.callback_tasks.push(CallbackCandidate::new(task, machines, false));
-                    continue;
+                    // §FS-rhei-agents.3.1 §FS-rhei-agents.3.2.2: Require timeout.
+                    for resolved in &pending {
+                        ensure_orchestrator_timeout(resolved, &current_state)?;
+                    }
+
+                    for resolved in pending {
+                        if resolved_provider_deadline(&loaded.rhei, &machines.set, &resolved, current_unix_secs())
+                            .is_some()
+                        {
+                            continue;
+                        }
+                        work.agent_tasks.push((
+                            task_id_str.clone(),
+                            current_state_raw.clone(),
+                            current_state.clone(),
+                            resolved,
+                        ));
+                    }
                 }
-                return Err(no_agent_configured_error(state_def, settings, workspace_root));
-            }
-
-            // The whole completion condition decides this, not the declared
-            // outputs alone: an invocation that wrote its outputs but not the
-            // result has not finished. §FS-rhei-agents.3.2
-            let task_root = loaded.task_root(&task_id_str, workspace_root);
-            let agent_runtime_dir = if machines.uses_member_local_runtime(&task_id_str) {
-                task_root.join("runtime")
-            } else {
-                scene.runtime_dir.clone()
-            };
-            let pending = agent_invocations_to_spawn(
-                &loaded.rhei,
-                &task_root,
-                &agent_runtime_dir,
-                task,
-                machine,
-                &current_state,
-                state_def,
-                invocations,
-                Some((&scene.sink, &machines.reset)),
-            );
-
-            if pending.is_empty() {
-                work.callback_tasks.push(CallbackCandidate::new(task, machines, true));
-                continue;
-            }
-
-            // Orchestrator Completion Authority: every invocation that `rhei
-            // run` will actually spawn must resolve to a finite timeout so that
-            // a non-returning agent cannot block forever. Admission already
-            // refused the plan that offends, per state rather than per pass, so
-            // this is the boundary's own guard.
-
-            // §FS-rhei-agents.3.1 §FS-rhei-agents.3.2.2: Require timeout.
-            for resolved in &pending {
-                ensure_orchestrator_timeout(resolved, &current_state)?;
-            }
-
-            for resolved in pending {
-                if resolved_provider_deadline(&loaded.rhei, &machines.set, &resolved, current_unix_secs())
-                    .is_some()
-                {
-                    continue;
-                }
-                work.agent_tasks.push((
-                    task_id_str.clone(),
-                    current_state_raw.clone(),
-                    current_state.clone(),
-                    resolved,
-                ));
             }
         }
         Ok(work)
     }
+}
+
+/// What a ready ticket's state asks a pass to do with it, under the run's
+/// settings and options, before anything is claimed or spawned.
+// §FS-rhei-run.3 §AR-agent-orchestrator-workflow.3.3.3
+enum ReadyTicketWork {
+    /// A `gating: true` state: it waits for a person.
+    Gate,
+    /// A program state `rhei run` resolves no program for: nothing this pass.
+    Nothing,
+    /// Advanced through its transition callbacks alone; `judge_release` when
+    /// every invocation of the visit already finished. §FS-rhei-supervision.3.6
+    Callback { judge_release: bool },
+    /// The program the state runs.
+    Program(ResolvedProgram),
+    /// The agent invocations still to spawn in this visit, never empty.
+    Agents(Vec<ResolvedAgent>),
+}
+
+/// Sort one ready ticket into the work a pass dispatches. One function for
+/// `rhei run`'s pass and `rhei schedule`'s projection, so the two cannot
+/// classify a ticket differently. `notes` is where reused work is said.
+/// §FS-rhei-run.3 §AR-agent-orchestrator-workflow.3.3.3
+#[allow(clippy::too_many_arguments)]
+fn ready_ticket_work(
+    task: &rhei_core::ast::Task,
+    loaded: &LoadedPlan,
+    machines: &ExecutionMachines,
+    settings: &RheiSettings,
+    opts: &RunOptions,
+    workspace_root: &Path,
+    runtime_dir: &Path,
+    notes: Option<(&Arc<dyn rhei_tui::EventSink>, &ResetOffer)>,
+) -> MietteResult<ReadyTicketWork> {
+    let task_id_str = task.id.to_string();
+    // The ticket's own machine governs its advance. §DA-per-rhei-state-machines
+    let machine = machines.for_task(&task.id);
+    let current_state = task_state_name(task, machines);
+
+    if machine.states.get(&current_state).map(|d| d.gating).unwrap_or(false) {
+        return Ok(ReadyTicketWork::Gate);
+    }
+
+    let state_def = machine.states.get(&current_state).ok_or_else(|| {
+        miette!(
+            help = internal_error_help(),
+            "state '{}' missing from loaded machine",
+            current_state
+        )
+    })?;
+
+    if state_def.program.is_some() {
+        if opts.no_program() {
+            return Ok(ReadyTicketWork::Callback { judge_release: false });
+        }
+        return Ok(match resolve_program(machine, &current_state, settings, opts)? {
+            Some(resolved) => ReadyTicketWork::Program(resolved),
+            None => ReadyTicketWork::Nothing,
+        });
+    }
+
+    let invocations =
+        resolve_agent_invocations_for_task(machine, &current_state, settings, opts, Some(task))?;
+    if invocations.is_empty() {
+        // Unrestricted project runs use this scheduler so a member
+        // admitted later can introduce agent work. Keep the existing
+        // callback-only behavior for a project whose current task has
+        // no agent configured.
+        let project_callback_fallback = loaded.is_panta_project() && opts.rhei_scope().is_empty();
+        if opts.no_agent() || project_callback_fallback {
+            return Ok(ReadyTicketWork::Callback { judge_release: false });
+        }
+        return Err(no_agent_configured_error(state_def, settings, workspace_root));
+    }
+
+    // The whole completion condition decides this, not the declared
+    // outputs alone: an invocation that wrote its outputs but not the
+    // result has not finished. §FS-rhei-agents.3.2
+    let task_root = loaded.task_root(&task_id_str, workspace_root);
+    let agent_runtime_dir = if machines.uses_member_local_runtime(&task_id_str) {
+        task_root.join("runtime")
+    } else {
+        runtime_dir.to_path_buf()
+    };
+    let pending = agent_invocations_to_spawn(
+        &loaded.rhei,
+        &task_root,
+        &agent_runtime_dir,
+        task,
+        machine,
+        &current_state,
+        state_def,
+        invocations,
+        notes,
+    );
+    Ok(if pending.is_empty() {
+        ReadyTicketWork::Callback { judge_release: true }
+    } else {
+        ReadyTicketWork::Agents(pending)
+    })
+}
+
+/// A ticket's state as its own machine names it.
+fn task_state_name(task: &rhei_core::ast::Task, machines: &ExecutionMachines) -> String {
+    normalized_state_name(task.state.as_str(), machines.for_task(&task.id))
 }
 
 /// The error a ticket whose state resolves no agent ends the run with,

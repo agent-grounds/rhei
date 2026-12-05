@@ -647,23 +647,26 @@ fn execute_transition_with_origin(
             "state '{}' missing from loaded machine", to
         ))?;
 
-    let mut updated_metadata =
-        update_metadata_for_transition(metadata_for_checks, &metadata_key, to, machine)
-            .or_else(|| normalized_metadata.clone());
-    if from_state_def.poll.is_some() && to != from {
-        updated_metadata = clear_poll_state_metadata(
-            updated_metadata.as_ref().or(metadata_for_checks),
-            &metadata_key,
-            from,
+    // The barrier is maintained here so `rhei run`'s auto-advance, `rhei
+    // transition`, `rhei complete`, and a callback redirect all maintain it
+    // identically. §FS-rhei-supervision.2 §FS-rhei-supervision.3.3
+    announce_supervision_gate_handoff(machine, files.artifact_id, from, to);
+    let TransitionMetadata { metadata: mut updated_metadata, to_visit: to_visit_count } =
+        metadata_after_transition(
+            metadata_for_checks,
+            normalized_metadata.as_ref(),
+            machine,
+            &task_info.task,
+            AppliedTransition {
+                metadata_key: &metadata_key,
+                metadata_prefix: files.metadata_id.strip_suffix(task_id_str).unwrap_or(""),
+                local_id: task_id_str,
+                from,
+                to,
+            },
+            supervising_owner,
+            operation_supervisor,
         );
-    }
-    if to != from {
-        updated_metadata = clear_provider_limit_state_metadata(
-            updated_metadata.as_ref().or(metadata_for_checks),
-            &metadata_key,
-            from,
-        );
-    }
     let from_visit_count = Some(render_visit_count(
         metadata_for_checks,
         &metadata_key,
@@ -671,31 +674,6 @@ fn execute_transition_with_origin(
         &current_state_raw,
         machine,
     ));
-    let to_visit_count = updated_metadata
-        .as_ref()
-        .map(|meta| task_visit_count(Some(meta), &metadata_key, to))
-        .filter(|count| *count > 0);
-
-    // The barrier is maintained here so `rhei run`'s auto-advance, `rhei
-    // transition`, `rhei complete`, and a callback redirect all maintain it
-    // identically. §FS-rhei-supervision.2 §FS-rhei-supervision.3.3
-    if let Some(next) = supervision_after_transition(
-        updated_metadata.as_ref().or(metadata_for_checks),
-        machine,
-        &task_info,
-        files,
-        AppliedTransition {
-            metadata_key: &metadata_key,
-            local_id: task_id_str,
-            from,
-            to,
-            to_visit: to_visit_count.unwrap_or(1),
-        },
-        supervising_owner,
-        operation_supervisor,
-    ) {
-        updated_metadata = Some(next);
-    }
 
     // §AR-rhei-panta.2: artifact templates render the project-qualified id
     // against the owning rhei's execution root, matching the paths agents and

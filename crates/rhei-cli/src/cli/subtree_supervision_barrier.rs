@@ -223,55 +223,81 @@ fn announce_supervision_gate_handoff(
 }
 
 /// The move itself, as the shared transition path knows it: which task moved,
-/// under which metadata key, between which two states, and which visit of the
-/// target this entry is. One value because no caller has any of these without
-/// the rest, and supervision reads them only together.
+/// under which metadata key, and between which two states. One value because no
+/// caller has any of these without the rest, and supervision reads them only
+/// together.
 // §FS-rhei-supervision.3.3
 #[derive(Clone, Copy)]
 struct AppliedTransition<'a> {
     /// `metadata.tasks.<id>` key of the transitioning task.
     metadata_key: &'a TaskId,
+    /// What turns a rhei-local id into a metadata key. Empty outside the basin,
+    /// whose metadata shares the project manifest under qualified ids.
+    metadata_prefix: &'a str,
     /// The transitioning task's rhei-local id: what a checkpoint records.
     local_id: &'a str,
     from: &'a str,
     /// The *effective* target, after any callback redirect.
     to: &'a str,
-    /// Visit number of `to` after the move.
-    to_visit: u64,
 }
 
-/// Bind one applied transition on the shared path to the supervision rules.
-///
-/// The shared path knows the transitioning task, the files its rewrites land
-/// in, and the move it is about to commit; everything supervision needs falls
-/// out of those three.
-// §FS-rhei-supervision.2 §FS-rhei-supervision.3.3
-fn supervision_after_transition(
-    existing: Option<&Metadata>,
+/// What one applied transition leaves in the plan's metadata.
+struct TransitionMetadata {
+    /// The metadata to write, `None` when the move changes none.
+    metadata: Option<Metadata>,
+    /// Visit number of `to` after the move, when the target counts visits.
+    to_visit: Option<u64>,
+}
+
+/// Fold one applied transition into the metadata: the target's visit count,
+/// the poll and provider-limit state the source leaves behind, and the
+/// supervision barrier. `unchanged` is what stands when the target counts no
+/// visits. One function for the engine's transition path, so `rhei run`'s
+/// auto-advance, `rhei transition`, `rhei complete` and a callback redirect
+/// maintain the barrier identically, and for `rhei schedule`'s projection, so
+/// a projected move records what a real one would.
+/// §FS-rhei-supervision.2 §FS-rhei-supervision.3.3 §AR-agent-orchestrator-workflow.3.3.3
+fn metadata_after_transition(
+    metadata: Option<&Metadata>,
+    unchanged: Option<&Metadata>,
     machine: &rhei_validator::StateMachine,
-    task_info: &TransitionTaskInfo,
-    files: TransitionFiles<'_>,
+    task: &rhei_core::ast::Task,
     applied: AppliedTransition<'_>,
     supervising_owner: Option<&rhei_core::ast::Task>,
     operation_supervisor: Option<&TaskId>,
-) -> Option<Metadata> {
-    let AppliedTransition { metadata_key, local_id, from, to, to_visit } = applied;
-    announce_supervision_gate_handoff(machine, files.artifact_id, from, to);
-    apply_supervision_transition(
-        existing,
-        SupervisionTransition {
-            machine,
-            task: &task_info.task,
-            supervising_owner,
-            metadata_key,
-            metadata_prefix: files.metadata_id.strip_suffix(local_id).unwrap_or(""),
-            local_id,
-            from,
-            to,
-            to_visit,
-            operation_supervisor,
-        },
-    )
+) -> TransitionMetadata {
+    let AppliedTransition { metadata_key, metadata_prefix, local_id, from, to } = applied;
+    let mut updated = update_metadata_for_transition(metadata, metadata_key, to, machine)
+        .or_else(|| unchanged.cloned());
+    let from_polls = machine.states.get(from).is_some_and(|def| def.poll.is_some());
+    if from_polls && to != from {
+        updated = clear_poll_state_metadata(updated.as_ref().or(metadata), metadata_key, from);
+    }
+    if to != from {
+        updated =
+            clear_provider_limit_state_metadata(updated.as_ref().or(metadata), metadata_key, from);
+    }
+    let to_visit = updated
+        .as_ref()
+        .map(|meta| task_visit_count(Some(meta), metadata_key, to))
+        .filter(|count| *count > 0);
+
+    let move_ = SupervisionTransition {
+        machine,
+        task,
+        supervising_owner,
+        metadata_key,
+        metadata_prefix,
+        local_id,
+        from,
+        to,
+        to_visit: to_visit.unwrap_or(1),
+        operation_supervisor,
+    };
+    if let Some(next) = apply_supervision_transition(updated.as_ref().or(metadata), move_) {
+        updated = Some(next);
+    }
+    TransitionMetadata { metadata: updated, to_visit }
 }
 
 // ---------------------------------------------------------------------------

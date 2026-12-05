@@ -8,6 +8,50 @@
 
 // §AR-source-file-size.3 §FS-rhei-run.3 §FS-rhei-run.5.2.1
 
+/// The ticket limit `--parallel <n>` sets, `0` being unlimited. §FS-rhei-run.5.3
+fn parallel_task_limit(parallel: usize) -> usize {
+    if parallel == 0 { usize::MAX } else { parallel }
+}
+
+/// How many more tickets `--parallel` lets start beside `active` running ones:
+/// it counts tickets, not their arms, and `usize::MAX` is unlimited. The one
+/// answer the pass's first fill, every refill and `rhei schedule` read.
+/// §FS-rhei-run.5.3 §AR-agent-orchestrator-workflow.3.3.3
+fn free_task_capacity(task_limit: usize, active: usize) -> usize {
+    if task_limit == usize::MAX {
+        usize::MAX
+    } else {
+        task_limit.saturating_sub(active)
+    }
+}
+
+/// One admission round under a ticket capacity: work items arrive in the
+/// scheduler's order, a ticket's first item takes a place while one is free,
+/// and its later items (its fan-out arms) follow it in. §FS-rhei-run.5.3
+/// §AR-agent-orchestrator-workflow.3.3.3
+struct TaskAdmission {
+    capacity: usize,
+    selected: HashSet<String>,
+}
+
+impl TaskAdmission {
+    fn new(capacity: usize) -> Self {
+        Self { capacity, selected: HashSet::new() }
+    }
+
+    /// Whether an item of `task_id` starts in this round.
+    fn admit(&mut self, task_id: &str) -> bool {
+        if self.selected.contains(task_id) {
+            return true;
+        }
+        if self.selected.len() >= self.capacity {
+            return false;
+        }
+        self.selected.insert(task_id.to_string());
+        true
+    }
+}
+
 struct ParallelScheduleOutcome {
     spawned: usize,
     advanced: bool,
@@ -56,7 +100,7 @@ fn schedule_agent_work_items(
     nonconcurrent_in_flight: &mut NonConcurrentInFlight,
     handles: &mut Vec<std::thread::JoinHandle<()>>,
 ) -> MietteResult<ParallelScheduleOutcome> {
-    let mut selected_task_ids = HashSet::new();
+    let mut admission = TaskAdmission::new(max_new_tasks);
     let mut spawned = 0usize;
     let mut advanced = false;
     let mut skipped = Vec::new();
@@ -68,11 +112,8 @@ fn schedule_agent_work_items(
             skipped.push(item.task_id_str.clone());
             continue;
         }
-        if !selected_task_ids.contains(&item.task_id_str) {
-            if selected_task_ids.len() >= max_new_tasks {
-                continue;
-            }
-            selected_task_ids.insert(item.task_id_str.clone());
+        if !admission.admit(&item.task_id_str) {
+            continue;
         }
 
         let slot = take_parallel_slot(free_slots, next_extra_slot);
@@ -146,7 +187,7 @@ fn schedule_program_work_items(
     nonconcurrent_in_flight: &mut NonConcurrentInFlight,
     handles: &mut Vec<std::thread::JoinHandle<()>>,
 ) -> MietteResult<ParallelScheduleOutcome> {
-    let mut selected_task_ids = HashSet::new();
+    let mut admission = TaskAdmission::new(max_new_tasks);
     let mut spawned = 0usize;
     let advanced = false;
     let mut skipped = Vec::new();
@@ -158,11 +199,8 @@ fn schedule_program_work_items(
             skipped.push(item.task_id_str.clone());
             continue;
         }
-        if !selected_task_ids.contains(&item.task_id_str) {
-            if selected_task_ids.len() >= max_new_tasks {
-                continue;
-            }
-            selected_task_ids.insert(item.task_id_str.clone());
+        if !admission.admit(&item.task_id_str) {
+            continue;
         }
 
         let slot = take_parallel_slot(free_slots, next_extra_slot);
@@ -252,11 +290,7 @@ fn refill_parallel_worker_pool(
     // Program and agent work share live capacity.
     // Each completion, and each slice that saw a move, reloads the ready set.
     // §FS-rhei-run.3 §FS-rhei-programs.6.3 §FS-rhei-inflight-refill.3
-    let task_capacity = if task_limit == usize::MAX {
-        usize::MAX
-    } else {
-        task_limit.saturating_sub(active_invocation_counts.len())
-    };
+    let task_capacity = free_task_capacity(task_limit, active_invocation_counts.len());
     if task_capacity == 0 {
         return Ok((ParallelScheduleOutcome::none(), None));
     }
@@ -310,11 +344,7 @@ fn refill_parallel_worker_pool(
         handles,
     )?;
 
-    let task_capacity = if task_limit == usize::MAX {
-        usize::MAX
-    } else {
-        task_limit.saturating_sub(active_invocation_counts.len())
-    };
+    let task_capacity = free_task_capacity(task_limit, active_invocation_counts.len());
     if task_capacity == 0 {
         return Ok((program_outcome, Some(reloaded)));
     }

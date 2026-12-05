@@ -27,37 +27,31 @@ fn scenario(name: &str) {
 }
 
 #[test]
-#[ignore = "red until #803: Enter after a 1024-character burst is read; implement removes this"]
 fn tui_paste_boundary_enter() {
     scenario("boundary");
 }
 
 #[test]
-#[ignore = "red until #803: a several-chunk burst sends without wake-up input; implement removes this"]
 fn tui_paste_several_chunks_enter() {
     scenario("burst");
 }
 
 #[test]
-#[ignore = "red until #803: the first separate Enter after paste submits; implement removes this"]
 fn tui_paste_separate_enter() {
     scenario("enter");
 }
 
 #[test]
-#[ignore = "red until #803: the first Ctrl+C after paste interrupts and restores; implement removes this"]
 fn tui_paste_first_ctrl_c() {
     scenario("interrupt");
 }
 
 #[test]
-#[ignore = "red until #803: the plain gate submits the complete pasted result; implement removes this"]
 fn tui_paste_plain_gate_result() {
     scenario("gate");
 }
 
 #[test]
-#[ignore = "red until #803: the finished screen reads Ctrl+C behind a burst; implement removes this"]
 fn tui_paste_finished_screen_ctrl_c() {
     scenario("finished");
 }

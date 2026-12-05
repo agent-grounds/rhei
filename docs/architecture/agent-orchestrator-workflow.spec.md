@@ -429,6 +429,37 @@ needed the index is then refused, with the account and its journal untouched.
 The pending file a replacement stages has a fresh name no other process opens,
 so its write is not retried. [§FS-rhei-budgets.5.4](../functional-spec/rhei-budgets.spec.md#54-absent-damaged-adopted) [§REQ-cross-platform.2](../requirements/cross-platform.md#2-parity)
 
+#### 3.3.2. One Run Driver for Both Execution Modes
+
+`rhei run` executes a plan in one of two modes ([§FS-rhei-run.3](../functional-spec/rhei-run.spec.md#3-execution-loop)): agent mode,
+which spawns agents and programs, and callback mode, which `--no-agent`,
+`--no-program`, or a machine with no autonomous state selects. Both run the
+**same** run lifecycle and pass loop, written once: run identity and the run
+report guard, frontend start and the opening lines, `--rhei` scope, the
+interrupt check, checkpoint and admission, the ready scan, activity
+publication, the human-gate wait and the first-pass halt report, the pass
+header and held tickets, the `--until-idle` stop decision, the dry-run and idle
+endings, and end-of-run finalization (the evidence manifest, `RunFinished`, the
+run report, and the halt error). A user-visible line either mode prints from
+that lifecycle is therefore one line, never a copy per mode — the dry run's
+closing phrase of [§FS-rhei-run-report.3.5](../functional-spec/rhei-run-report.spec.md#35-dry-runs-and-empty-runs) among them.
+
+A mode contributes only its **work hook**, the operations the other mode does
+not have. Agent mode supplies agent and program scheduling: the subprocess
+shutdown guard, the provider-held and spent-bound filter on the ready set, work
+collection, spawning and the worker pool, refusals and stalls, and the
+accounting rollup. Callback mode supplies nothing beyond what the driver
+already does.
+
+Callback-only advancement — moving a ticket whose state has no worker through
+its transition callback — is likewise written once and called by both modes.
+Where the specification leaves the two modes free to differ (how many such
+advances a pass makes, how a repeated visit is reported, the result and help
+lines, the deadline the driver sleeps on and how it announces it), the
+difference is an explicit per-mode parameter the hook passes in, not a second
+copy of the code. A difference that is not such a parameter is a defect: the
+two modes cannot drift apart unseen. [§FS-rhei-run.5.1.1](../functional-spec/rhei-run.spec.md#511-a-blocker-no-clock-releases)
+
 ### 3.4. Durable State and Git Boundary
 
 Rhei-owned durable state is the authored plan/workspace task state plus the

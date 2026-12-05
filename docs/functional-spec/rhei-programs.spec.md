@@ -381,7 +381,7 @@ Would spawn: claude --output-format json -p --model claude-sonnet-4-6 --
   Agent: claude-code, Model: impl-fast (anthropic/claude-sonnet-4-6), Timeout: 30m
   Log: runtime/logs/task-app.3-pending.log
 
-Dry run complete - nothing was executed.
+Dry run complete - no agents were spawned.
 ```
 
 ### 6.6. Gating States

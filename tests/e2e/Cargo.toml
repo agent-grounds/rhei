@@ -41,8 +41,15 @@ path = "fixtures/mcp_surface_fixture.rs"
 name = "codex-mcp-fixture"
 path = "fixtures/codex_mcp_fixture.rs"
 
+[[bin]]
+name = "budget-reservation-fixture"
+path = "fixtures/budget_reservation_fixture.rs"
+
 [dependencies]
 serde_json = "1"
+# The budget reservation fixture appends through the journal API itself, so the
+# receipts it seeds are the ones a run would append. §FS-rhei-budgets.6.2
+rhei-core = { package = "rhei-plan", path = "../../crates/rhei-core" }
 # Parse the native configuration handed to the provider-free Codex stand-in.
 toml = "=0.8.19"
 
@@ -52,7 +59,6 @@ toml = "=0.8.19"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10.4"
 fs2 = "0.4.3"
-rhei-core = { package = "rhei-plan", path = "../../crates/rhei-core" }
 rhei-cli = { path = "../../crates/rhei-cli" }
 jsonschema = { version = "0.18.3", default-features = false }
 serde_yaml = "0.9"

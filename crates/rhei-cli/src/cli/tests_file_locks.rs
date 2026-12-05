@@ -425,4 +425,126 @@ mod file_lock_tests {
         assert!(content.contains("> **Result:** [1](runtime/results/1.md)"), "{content}");
         assert!(!content.contains("**Assignee:**"), "{content}");
     }
+
+    /// A workspace's run lock, holding bytes a probe must leave alone.
+    fn run_lock(dir: &tempfile::TempDir) -> PathBuf {
+        let path = dir.path().join(".rhei/run.lock");
+        fs::create_dir_all(path.parent().expect("lock has a parent")).expect("create .rhei");
+        fs::write(&path, "owner").expect("create the run lock");
+        path
+    }
+
+    /// A file made read-only (mode 0444 on Unix, the attribute on Windows) for
+    /// as long as the guard lives, and given its own permissions back when it
+    /// drops, so the temp dir removes on Windows as well. §REQ-cross-platform.3
+    struct ReadOnlyFile {
+        path: PathBuf,
+        permissions: fs::Permissions,
+    }
+
+    impl ReadOnlyFile {
+        fn set(path: &Path) -> Self {
+            let permissions = fs::metadata(path).expect("lock metadata").permissions();
+            let mut read_only = permissions.clone();
+            read_only.set_readonly(true);
+            fs::set_permissions(path, read_only).expect("make the lock read-only");
+            Self { path: path.to_path_buf(), permissions }
+        }
+
+        /// Whether the file now refuses a read+write open. Unix root ignores the
+        /// mode, so there it says the test is skipped; anywhere else it is a
+        /// broken fixture.
+        fn refuses_writers(&self) -> bool {
+            if fs::OpenOptions::new().read(true).write(true).open(&self.path).is_err() {
+                return true;
+            }
+            let shown = self.path.display();
+            assert!(cfg!(unix), "{shown} opens read+write with the read-only attribute set");
+            eprintln!("skipped: {shown} still opens read+write at mode 0444 (running as root?)");
+            false
+        }
+    }
+
+    impl Drop for ReadOnlyFile {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.path, self.permissions.clone());
+        }
+    }
+
+    /// An absent run lock reads missing, opened either way, and the probe
+    /// creates neither the file nor its directory. §FS-rhei-run-headless.3
+    #[test]
+    fn a_probe_of_an_absent_lock_reads_missing_and_creates_nothing() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let path = dir.path().join(".rhei/run.lock");
+        for access in [LockAccess::Read, LockAccess::ReadWrite] {
+            assert!(matches!(probe_lock_file(&path, access), LockProbe::Missing), "{access:?}");
+            assert!(!dir.path().join(".rhei").exists(), "a probe creates no directory");
+        }
+        fs::create_dir(dir.path().join(".rhei")).expect("create .rhei");
+        for access in [LockAccess::Read, LockAccess::ReadWrite] {
+            assert!(matches!(probe_lock_file(&path, access), LockProbe::Missing), "{access:?}");
+            assert!(!path.exists(), "a probe creates no lock file");
+        }
+    }
+
+    /// A free lock reads free, and the probe releases what it acquired before
+    /// it returns, so a try straight after succeeds. §FS-rhei-run-headless.3
+    #[test]
+    fn a_probe_of_a_free_lock_reads_free_and_releases_it() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let path = run_lock(&dir);
+        for access in [LockAccess::Read, LockAccess::ReadWrite] {
+            assert!(matches!(probe_lock_file(&path, access), LockProbe::Free), "{access:?}");
+            let next = fs::File::open(&path).expect("open the run lock");
+            next.try_lock_exclusive().expect("the probe released the lock it acquired");
+            fs2::FileExt::unlock(&next).expect("release the observation lock");
+        }
+        assert_eq!(fs::read(&path).expect("read"), b"owner", "a probe leaves the bytes alone");
+    }
+
+    /// A lock another handle holds reads held, opened either way. §FS-rhei-run-headless.3
+    #[test]
+    fn a_probe_of_a_lock_another_handle_holds_reads_held() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let path = run_lock(&dir);
+        let holder = fs::File::open(&path).expect("open the holder");
+        holder.try_lock_exclusive().expect("hold the lock");
+        for access in [LockAccess::Read, LockAccess::ReadWrite] {
+            assert!(matches!(probe_lock_file(&path, access), LockProbe::Held), "{access:?}");
+        }
+        fs2::FileExt::unlock(&holder).expect("release the holder");
+    }
+
+    /// A lock file that will not open the way the caller asks is not probed,
+    /// and says the open is what failed. §FS-rhei-run-headless.3
+    #[test]
+    fn a_probe_that_cannot_open_the_lock_reads_not_probed() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let path = run_lock(&dir);
+        let read_only = ReadOnlyFile::set(&path);
+        if !read_only.refuses_writers() {
+            return;
+        }
+        let probe = probe_lock_file(&path, LockAccess::ReadWrite);
+        let opened = matches!(probe, LockProbe::NotProbed { step: LockProbeStep::Open, .. });
+        assert!(opened, "a refused read+write open is not probed: {probe:?}");
+    }
+
+    /// Opened for reading, a read-only lock file nobody holds reads free, so an
+    /// unheld lock a dead run left read-only still proves it gone; held, it
+    /// reads held. §FS-rhei-run-headless.3 §FS-rhei-budgets.6.2
+    #[test]
+    fn a_read_only_probe_of_a_read_only_lock_file_reads_free_or_held() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let path = run_lock(&dir);
+        let _read_only = ReadOnlyFile::set(&path);
+        let probe = probe_lock_file(&path, LockAccess::Read);
+        assert!(matches!(probe, LockProbe::Free), "a free read-only lock reads free: {probe:?}");
+        let holder = fs::File::open(&path).expect("open the holder");
+        holder.try_lock_exclusive().expect("hold the lock");
+        let probe = probe_lock_file(&path, LockAccess::Read);
+        assert!(matches!(probe, LockProbe::Held), "a held read-only lock reads held: {probe:?}");
+        fs2::FileExt::unlock(&holder).expect("release the holder");
+    }
 }

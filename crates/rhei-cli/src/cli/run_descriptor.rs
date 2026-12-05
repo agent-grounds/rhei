@@ -240,28 +240,16 @@ impl RunDescriptor {
 // §FS-rhei-run-headless.3 §FS-rhei-run.2.6
 fn probe_run_lock(workspace_root: &Path) -> RunLockProbe {
     let path = workspace_root.join(".rhei").join("run.lock");
-    let file = match fs::OpenOptions::new().read(true).open(&path) {
-        Ok(file) => file,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return RunLockProbe::Missing(format!("{} does not exist", path.display()));
+    let shown = path.display();
+    match probe_lock_file(&path, LockAccess::Read) {
+        LockProbe::Held => RunLockProbe::Held,
+        LockProbe::Free => RunLockProbe::Free,
+        LockProbe::Missing => RunLockProbe::Missing(format!("{shown} does not exist")),
+        LockProbe::NotProbed { step: LockProbeStep::Open, error } => {
+            RunLockProbe::Unknown(format!("{shown} could not be opened: {error}"))
         }
-        Err(err) => {
-            return RunLockProbe::Unknown(format!(
-                "{} could not be opened: {err}",
-                path.display()
-            ));
-        }
-    };
-    match file.try_lock_exclusive() {
-        Ok(()) => {
-            let _ = fs2::FileExt::unlock(&file);
-            RunLockProbe::Free
-        }
-        // Contention is the whole point of the probe, and the platforms spell
-        // it with different errnos. §FS-rhei-run-headless.3
-        Err(err) if lock_is_contended(&err) => RunLockProbe::Held,
-        Err(err) => {
-            RunLockProbe::Unknown(format!("{} could not be probed: {err}", path.display()))
+        LockProbe::NotProbed { step: LockProbeStep::Try, error } => {
+            RunLockProbe::Unknown(format!("{shown} could not be probed: {error}"))
         }
     }
 }

@@ -385,6 +385,20 @@ live. Reading only one spelling turns every running run on the other platform
 into an *unknown* entry, which is the one verdict that makes `attach`, `stop`,
 and `runs` hedge about a run that is plainly there.
 
+**Every probe of a run lock asks it the same way.** This liveness probe is one
+of three readers of another workspace's `.rhei/run.lock`: the live-run check of
+a removal dry run and of snapshot collection ([§FS-rhei-remove.7](rhei-remove.spec.md#7-dry-run),
+[§FS-rhei-snapshot-operations.1.4](rhei-snapshot-operations.spec.md#14-rhei-snapshot-gc)) and the proof of non-start that releases a
+budget reservation ([§FS-rhei-budgets.6.2](rhei-budgets.spec.md#62-reserve-then-settle)) are the others. Each opens the existing
+file without creating it, tries an exclusive lock once without waiting, takes
+only the contention refusal above as *held*, and releases a lock it acquired
+before it closes the file. Each opens it for reading, except the check removal
+and snapshot collection share, which opens it for writing as a real removal
+does, so that a dry run refuses what the removal would. The answer is one of
+four — held, free, missing, or not probed because the file exists but could not
+be opened or the try failed for another reason — and the readers differ only in
+what each makes of it. None of them reads *not probed* as free.
+
 **A released lock is not everywhere released at the same instant.** Where the
 lock is a `flock`, the kernel drops it with the descriptor, so a run that has
 exited already reads as ended by the time its exit is observable at all. Where

@@ -88,6 +88,7 @@ mod budget_torn_witness_support;
 mod budget_torn_witness_tests;
 mod budget_travel_establish_tests;
 mod budget_travel_halt_tests;
+mod budget_unopenable_run_lock_tests;
 mod budget_unpriced_naming_tests;
 mod budget_window_tests;
 mod byte_order_mark_tests;

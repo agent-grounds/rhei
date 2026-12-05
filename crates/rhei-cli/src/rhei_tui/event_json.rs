@@ -30,7 +30,10 @@ mod seal;
 
 use bounds::{bound_report, bound_value, ceiling_policy_value};
 use outcome::{decode_outcome, put_outcome};
-pub use rfc3339::{format_rfc3339, parse_rfc3339};
+pub use rfc3339::parse_rfc3339;
+
+// Preserve the encoder's formatter export while sharing ownership. §FS-rhei-run-tui.1.7 §FS-rhei-run-json.2
+pub use crate::rhei_tui::timestamp::format_rfc3339;
 
 /// Wire version of the record contract. Moves only when a documented field is
 /// removed or changes meaning; adding records or fields does not move it.

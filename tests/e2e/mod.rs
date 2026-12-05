@@ -179,6 +179,9 @@ mod help_target_run_route_tests;
 mod help_target_subcommand_tests;
 mod help_target_success_line_tests;
 mod help_target_tests;
+// A child holds inherited descriptors between fork and exec only on Unix. §REQ-test-isolation.8
+#[cfg(unix)]
+mod held_lock_release_tests;
 mod includes_under_tests;
 mod inherited_rhei_env_tests;
 mod install_skills_tests;

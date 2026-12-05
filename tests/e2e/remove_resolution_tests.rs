@@ -134,7 +134,7 @@ fn refuses_a_terminal_ticket_with_no_files_behind_it() {
 }
 
 /// Hold `path` exclusively the way another rhei process would.
-fn hold(path: &Path) -> fs::File {
+pub(super) fn hold(path: &Path) -> fs::File {
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)

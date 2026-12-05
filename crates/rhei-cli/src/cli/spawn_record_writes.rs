@@ -146,7 +146,7 @@ fn update_spawn_record(
 /// unavailability: `ending` and `signal` say so, the visit's count grows by one,
 /// and a free ending gives its charge back. The record as rewritten, or `None`
 /// when it cannot be, which leaves it `exited` and charged — the safe error.
-// §FS-rhei-agents.8.4 §FS-rhei-agents.3.2.3
+// §FS-rhei-provider-unavailability.3 §FS-rhei-agents.3.2.3
 fn record_provider_unavailable(record: &Path, verdict: &ProviderUnavailable) -> Option<SpawnRecord> {
     update_spawn_record(record, |stored| {
         let Some(mut stored) = stored else { return Ok(None) };

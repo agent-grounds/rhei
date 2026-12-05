@@ -419,7 +419,7 @@ that names the member and says the run locked it and will not schedule it
 because it lies outside the `--rhei` scope, for example:
 
 ```text
-Locked 1 new rhei member outside the --rhei scope (not scheduled): <ids>
+Locked <N> new rhei member(s) outside the --rhei scope (not scheduled): <ids>
 ```
 
 The line exists because an unattended run's journal is how an operator learns

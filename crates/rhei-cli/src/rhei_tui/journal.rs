@@ -88,6 +88,7 @@ impl EventSink for JournalSink {
                 // declared a `to → to` self-loop.
                 let move_str =
                     if from == to { format!("start@{to}") } else { format!("{from}\u{2192}{to}") };
+                // Columns two spaces apart and none padded, the task id bare. §FS-rhei-run-tui.1.7
                 let line = format!("{ts}  {task}  {move_str}  {log}\n");
                 self.write_line(&line);
             }
@@ -282,6 +283,54 @@ mod tests {
         assert!(lines[1].contains("exit=0"));
         assert!(lines[1].contains("duration=3.4s"));
         assert!(lines[1].contains("outcome=completed"));
+    }
+
+    /// Whole lines after the timestamp: columns two spaces apart, none padded, the task id bare,
+    /// so column 4 starts wherever task ids and events of any length end. §FS-rhei-run-tui.1.7
+    #[test]
+    fn writes_unpadded_two_space_joined_lines_whatever_the_column_widths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sink = JournalSink::open(tmp.path()).unwrap();
+        sink.emit(RunEvent::SlotAssigned {
+            slot: 0,
+            task: "plan.1".to_string(),
+            from: "draft".to_string(),
+            to: "draft".to_string(),
+            agent: None,
+            template_context: None,
+            log_path: tmp.path().join("runtime/logs/task-plan.1-draft.log"),
+            started_at: Instant::now(),
+            wall_clock: fixed_time(),
+        });
+        report(&sink, UsageReport::Final, priced(216_000));
+        sink.emit(RunEvent::SlotReleased {
+            slot: 1,
+            task: "plan.12".to_string(),
+            from: "implement".to_string(),
+            to: "implement".to_string(),
+            log_path: tmp.path().join("runtime/logs/task-plan.12-implement.log"),
+            outcome: TaskOutcome::Completed,
+            finished_at: Instant::now(),
+            wall_clock: fixed_time(),
+            exit_code: Some(0),
+            duration_ms: 3_490,
+            configuration_fallbacks: Vec::new(),
+            reverted: None,
+        });
+
+        let contents = std::fs::read_to_string(sink.path()).unwrap();
+        let lines: Vec<&str> =
+            contents.lines().map(|line| line.split_once("  ").expect("a timestamp").1).collect();
+        assert_eq!(
+            lines,
+            vec![
+                "plan.1  start@draft  runtime/logs/task-plan.1-draft.log".to_string(),
+                usage_line("cost=0.216000 coverage=Complete"),
+                "plan.12  end@implement  runtime/logs/task-plan.12-implement.log  \
+                 exit=0,duration=3.4s,outcome=completed"
+                    .to_string(),
+            ]
+        );
     }
 
     #[test]

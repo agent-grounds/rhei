@@ -215,7 +215,7 @@ The bridge between surfaces is concrete, not thematic:
   `i` info, `!` warn, `x` error) shared by the TUI journal and the dashboard
   journal.
 - **Identical journal lines.** The dashboard journal pane shows the same
-  fixed-column lines as `runtime/transitions.log` [§FS-rhei-run-tui](rhei-run-tui.spec.md#fs-rhei-run-tui-rhei-run-tui-and-run-event-journal) — a reader
+  two-space-separated lines as `runtime/transitions.log` [§FS-rhei-run-tui](rhei-run-tui.spec.md#fs-rhei-run-tui-rhei-run-tui-and-run-event-journal) — a reader
   can `tail -f` the file or watch the browser and see the same text.
 - **Mirrored framing.** The dashboard's tiles, journal, legend, and status strip
   reuse the TUI's spatial arrangement so layout knowledge transfers.

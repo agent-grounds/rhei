@@ -22,7 +22,7 @@ all.
 
 A run could not be consumed by another program. The plain frontend prints
 human prose; a tool wanting task outcomes had to scrape it or read the
-fixed-column journal, which was designed for `tail -f`, not for a parser.
+two-space-separated journal, which was designed for `tail -f`, not for a parser.
 
 The three have one cause and one fix: give the run an identity, publish its
 events in a form something else can read, and make the surface a client.

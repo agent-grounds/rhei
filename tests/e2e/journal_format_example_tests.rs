@@ -219,7 +219,6 @@ fn examples() -> Vec<String> {
 /// the timestamp, which is a second-precision UTC RFC 3339 instant: two spaces
 /// between columns, none padded. §FS-rhei-run-tui.1.7
 #[test]
-#[ignore = "red until #802: 1.7's examples are padded and prefix the task column with task-; implement removes this"]
 fn every_journal_example_is_the_line_the_writer_writes() {
     let workspace = unique_temp_dir("journal-format-example");
     let sink = JournalSink::open(&workspace).expect("the journal opens");
@@ -262,7 +261,6 @@ fn every_journal_example_is_the_line_the_writer_writes() {
 /// `task-<task>-<state>`, and a `usage` line's invocation id starts with it.
 /// §FS-rhei-run-tui.1.7
 #[test]
-#[ignore = "red until #802: 1.7's examples are padded and prefix the task column with task-; implement removes this"]
 fn every_journal_example_names_the_bare_task_id() {
     let mut wrong = Vec::new();
     for example in examples() {

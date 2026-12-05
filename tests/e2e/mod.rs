@@ -455,6 +455,14 @@ mod spent_destination_support;
 mod spent_destination_tests;
 mod spent_visit_attention_support;
 mod spent_visit_attention_tests;
+mod spent_visit_halt_destination_tests;
+mod spent_visit_halt_fanout_tests;
+#[cfg(unix)]
+mod spent_visit_halt_kill_tests;
+mod spent_visit_halt_poll_tests;
+mod spent_visit_halt_record_tests;
+mod spent_visit_halt_supervising_tests;
+mod spent_visit_halt_support;
 mod spent_visit_program_route_tests;
 mod standing_cycle_tests;
 mod state_machine_load_display_tests;

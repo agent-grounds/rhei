@@ -455,6 +455,10 @@ whose reload fails starts nothing and stops nothing ([§FS-rhei-inflight-refill]
      `rhei retry <ID>` recovery advice ([§FS-rhei-retry.3](rhei-retry.spec.md#3-output-and-halt-advice)). For a supervising
      visit it also names the held subtree and unread checkpoint count and
      warns that its self-loop releases instead. Poll behavior is unchanged.
+     The halt is data as well as prose: a `spent_visit_halt` record follows
+     the line on the run's JSON stream ([§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records)), and
+     `rhei list --json` marks the ticket `spent_visit` until a grant, a move
+     or a reset ends the halt ([§FS-rhei-list.4.2](rhei-list.spec.md#42-json---json)).
    - **The subprocess exited `0` in a supervising state and the visit released
      nothing.** The completion condition held, but the edge it selects is the
      supervisor's own self-loop and the visit neither moved the subtree nor
@@ -1876,15 +1880,20 @@ to repair, and the stop's `next_attempt_at` is present and null
 
 The spawn site has the last word on whether the run starts a ticket the ready
 scan takes, so a ticket it refuses is held the same way. A visit that has spent
-its attempt budget ([§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget)), like a poll whose reverted attempts
-have spent `poll.max_attempts` ([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)), is released by
-`rhei retry` ([§FS-rhei-retry](rhei-retry.spec.md#fs-rhei-retry-rhei-retry)) and by no clock, and so is a ticket a strict run
-refused ([§FS-rhei-seal.8.4](rhei-seal.spec.md#84-the-refusal)). None of them contributes a deadline, from its own
+its attempt budget ([§FS-rhei-agents.3.2.3](rhei-agents.spec.md#323-attempt-budget)), or a poll visit its kills have spent, is
+released by `rhei retry` ([§FS-rhei-retry](rhei-retry.spec.md#fs-rhei-retry-rhei-retry)) and by no clock. A poll whose reverted
+attempts have spent `poll.max_attempts` ([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)) is released by no clock
+either, and not by `rhei retry`, which refuses a poll its kills did not halt
+([§FS-rhei-retry.2](rhei-retry.spec.md#2-grant-and-refusals)). A ticket a strict run refused ([§FS-rhei-seal.8.4](rhei-seal.spec.md#84-the-refusal)) is
+released by no clock. None of them contributes a deadline, from its own
 record or from another ticket's: a provider record is a deadline for every
 ticket on its execution identity ([§FS-rhei-run.3.3](rhei-run.spec.md#33-provider-limit-parking)), and it is one only for a
 ticket the run would spawn once it passes. A run whose remaining work is such a
 ticket halts rather than rescanning it every second. Its spawn site prints the
 refusal only when it reaches the ticket, which a live provider record prevents.
+Where it does, a refusal naming `rhei retry` is also a `spent_visit_halt` record
+([§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records)), and `rhei list --json` marks the ticket `spent_visit`
+whether or not any run reaches it ([§FS-rhei-list.4.2](rhei-list.spec.md#42-json---json)).
 
 **One question, every reader of a clock.** A poll deadline or a provider record
 is a ticket's wait only when nothing this point names holds the ticket, and

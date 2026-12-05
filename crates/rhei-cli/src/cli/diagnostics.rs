@@ -470,21 +470,29 @@ fn render_multi_parse_diagnostic(
 /// steers every new author toward.
 // §FS-rhei-validate.4.2: parse diagnostics read the same in both scopes.
 fn nested_parse_report(err: &rhei_core::parser::ParseError) -> Report {
+    nested_parse_report_with_remedy(err).0
+}
+
+/// Wrappers retain precise help even when collection discovers the remedy after
+/// the first, plain error. §FS-rhei-errors.1.2
+fn nested_parse_report_with_remedy(err: &rhei_core::parser::ParseError) -> (Report, bool) {
+    let precise = err.kind.has_specific_remedy();
     let Some(path) = err.file.as_deref() else {
-        return miette!(help = parse_error_help(None, err), "{}", err.message);
+        return (miette!(help = parse_error_help(None, err), "{}", err.message), precise);
     };
     let Ok(source) = std::fs::read_to_string(path) else {
         // The file moved or is unreadable; the message still stands on its own.
-        return miette!(help = parse_error_help(Some(path), err), "{}: {}", diagnostic_location(path), err.message);
+        return (miette!(help = parse_error_help(Some(path), err), "{}: {}", diagnostic_location(path), err.message), precise);
     };
     // The project loader stops at the first error per entry, so the diagnostic
     // that actually explains the mistake — the structural one recovery reaches
     // last — would otherwise never be printed.
     let collected = collect_parse_errors(path, &source);
     if collected.len() > 1 && collected.iter().any(|other| other.message == err.message) {
-        return parse_errors_report(path, &source, &collected);
+        let precise = collected.iter().any(|err| err.kind.has_specific_remedy());
+        return (parse_errors_report(path, &source, &collected), precise);
     }
-    parse_report(path, &source, err)
+    (parse_report(path, &source, err), precise)
 }
 
 /// Report a failure to derive a rhei's identity from the path it was named by.

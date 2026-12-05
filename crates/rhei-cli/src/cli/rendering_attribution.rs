@@ -250,6 +250,16 @@ const RENDERING_RETRY: &str =
     "in the template named above, or the values it was rendered with, then run the same rhei \
      instantiate again.";
 
+/// An existing document keeps its invoking retry even while a template is being
+/// validated beside it. A rendered source retains its own fate's recovery.
+/// §FS-rhei-errors.4.1 §FS-rhei-errors.1.2
+fn rendering_retry_help_for(path: Option<&Path>) -> Option<&'static str> {
+    match path {
+        Some(path) => rendered_origin(path).filter(|origin| origin.discarded).map(|_| RENDERING_RETRY),
+        None => rendering_retry_help(),
+    }
+}
+
 /// What a help says in place of validating a rendering that is gone: fix the
 /// template file or its values, and run the same instantiation again. `None` where
 /// there is no rendering in scope, or the innermost was kept and validating it

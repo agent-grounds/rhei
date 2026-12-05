@@ -81,7 +81,7 @@ pub(super) fn project_member_parse_report(
     staged: &Path,
     proposed: Option<&Path>,
 ) -> Report {
-    let report = nested_parse_report(err);
+    let (report, precise) = nested_parse_report_with_remedy(err);
     let Some(sibling) = err.file.as_deref().filter(|path| {
         path.starts_with(project)
             && !path.starts_with(staged)
@@ -103,9 +103,15 @@ pub(super) fn project_member_parse_report(
         });
     let repair_target = crate::display_path(owner.as_deref().unwrap_or(sibling));
     let sibling = crate::display_path(sibling);
+    // Keep every structured edit and the invoking retry. §FS-rhei-errors.1.2
+    let help = if precise {
+        report.help().expect("parse reports carry help").to_string()
+    } else {
+        format!("repair the existing sibling, then re-run: {}",
+            shell_command(["rhei", "validate", repair_target.as_str()]))
+    };
     miette!(
-        help = format!("repair the existing sibling, then re-run: {}",
-            shell_command(["rhei", "validate", repair_target.as_str()])),
+        help = help,
         "an existing sibling plan at '{}' blocks project validation of the instantiated output.\n\n{}",
         sibling,
         report

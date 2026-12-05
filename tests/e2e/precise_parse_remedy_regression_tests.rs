@@ -107,3 +107,48 @@ fn existing_instantiate_host_keeps_the_original_invocation() {
     assert_success(&repaired);
     assert!(repaired.stdout.contains("would be placed"), "{}", repaired.stdout);
 }
+
+/// Existing sibling refusals retain the edit and the invoking placement, while
+/// plain sibling errors keep their own fallback. §FS-rhei-errors.1.2
+#[test]
+fn existing_instantiate_sibling_keeps_deletion_and_the_original_invocation() {
+    let dir = unique_temp_dir("rhei-796-instantiate-sibling");
+    copy_dir_recursive(&fixture_path("instantiate-project-validation/mini"), &dir.join("mini"));
+    let project = dir.join("project");
+    fs::create_dir_all(&project).unwrap();
+    write_fixture_file(&project, "index.panta.md", "# Panta: Audit\n");
+    let plan = format!("# Rhei: Audit\n{RETIRED}\n## Tasks\n\n{TASK}");
+    write_fixture_file(&project, "audit.rhei.md", &plan);
+    // The invoking command takes no plan target from its working directory.
+    write_fixture_file(&dir, "unrelated.rhei.md", &plan);
+    let args = ["instantiate", "./mini", "--output", "./project/new", "--dry-run"];
+    let run = refuse(&dir, &args);
+    let (help, message) = help_and_message(&run, false);
+    assert!(message.contains("an existing sibling plan"), "{message}");
+    assert!(help.replace('\\', "/").contains("delete line 2 of project/audit.rhei.md"), "{help}");
+    assert!(help.ends_with(&format!("re-run: rhei {}", args.join(" "))), "{help}");
+    assert_eq!(help.matches("re-run:").count(), 1, "{help}");
+    assert!(no_generic_guidance(&help, &message), "{message}\n{help}");
+    write_fixture_file(&project, "audit.rhei.md", &plan.replacen(RETIRED, "", 1));
+    let repaired = rhei_in(&dir, &dir.join(".home"), &args);
+    assert_success(&repaired);
+    assert!(repaired.stdout.contains("Dry run OK"), "{}", repaired.stdout);
+    assert!(!project.join("new").exists());
+
+    // Collection adds remedies beyond the loader's first refusal. §FS-rhei-errors.1.2
+    write_fixture_file(
+        &project,
+        "audit.rhei.md",
+        &format!("# Rhei: Audit\n\n### Task 1: Book\n**State:** pending\n{RETIRED}{RETIRED}"),
+    );
+    let run = refuse(&dir, &args);
+    let (help, message) = help_and_message(&run, false);
+    let help = help.replace('\\', "/");
+    for line in [5, 6] {
+        assert!(help.contains(&format!("delete line {line} of project/audit.rhei.md")), "{help}");
+    }
+    assert!(help.contains("add a `## Tasks` line above line 3 in project/audit.rhei.md"), "{help}");
+    assert!(help.ends_with(&format!("re-run: rhei {}", args.join(" "))), "{help}");
+    assert_eq!(help.matches("re-run:").count(), 1, "{help}");
+    assert!(no_generic_guidance(&help, &message), "{message}\n{help}");
+}

@@ -28,7 +28,9 @@ fn history(case: &Case) -> Vec<u8> {
 
 fn shape(case: &Case, journal: Option<&[u8]>, witness: &[u8]) -> String {
     match classify(&Sides {
-        root: case.root(),
+        // The resolved root, as production passes: sources are recorded resolved,
+        // and a macOS `/var` or Windows 8.3 temp spelling would read as foreign.
+        root: case.account.root(),
         uuid: case.account.uuid(),
         witness_path: &case.witness_path(),
         journal,

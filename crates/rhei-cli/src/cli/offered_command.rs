@@ -9,7 +9,7 @@
 // §AR-source-file-size.3 §FS-rhei-errors.2.1 §REQ-cross-platform.2
 
 use rhei_core::budget::{
-    RESTORE_LEAD_IN, SET_ASIDE_INSTEAD_LEAD_IN, SET_ASIDE_LEAD_IN, TRIM_LEAD_IN,
+    ACCEPT_LEAD_IN, DISCARD_LEAD_IN, RESTORE_LEAD_IN, SET_ASIDE_INSTEAD_LEAD_IN, SET_ASIDE_LEAD_IN, TRIM_LEAD_IN,
 };
 
 /// A name whose directory exists: list that directory. §FS-rhei-errors.6
@@ -56,6 +56,9 @@ const OFFERED_COMMAND_LEAD_INS: &[&str] = &[
     SET_ASIDE_INSTEAD_LEAD_IN,
     TRIM_LEAD_IN,
     RESTORE_LEAD_IN,
+    // §FS-rhei-budgets.5.4.4
+    ACCEPT_LEAD_IN,
+    DISCARD_LEAD_IN,
 ];
 
 /// Whether a diagnostic's text offers a shell command as the next action, which

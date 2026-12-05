@@ -18,6 +18,8 @@
 
 mod account;
 mod admission;
+mod ahead;
+mod ahead_charges;
 mod ancestry;
 mod append;
 mod authority;
@@ -80,6 +82,7 @@ mod window_tests;
 
 pub use account::{Account, Retirement, ACCOUNT_DIR};
 pub use admission::{AdmissionRequest, AppliedEdge, Arm, EffectiveBounds, ReservationGroup};
+pub use ahead::{Unwitnessed, UnwitnessedReceipt, ACCEPT_LEAD_IN, DISCARD_LEAD_IN};
 pub use ancestry::{Ancestry, AncestryDescriptor};
 pub(crate) use authority::pin_base as pin_authority_base;
 

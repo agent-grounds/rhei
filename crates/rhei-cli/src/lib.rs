@@ -168,6 +168,7 @@ include!("cli/budget_program.rs");
 include!("cli/budget_travel.rs");
 include!("cli/budget_command.rs");
 include!("cli/budget_report.rs");
+include!("cli/budget_ahead.rs");
 include!("cli/budget_forget.rs");
 include!("cli/roster_command.rs");
 include!("cli/tooling_resolution.rs");

@@ -635,7 +635,17 @@ lightweight. [§FS-rhei-cost-accounting](rhei-cost-accounting.spec.md#fs-rhei-co
 ```
 
 Rules:
-- Timestamps are UTC, RFC 3339, second precision.
+- Timestamps are UTC, RFC 3339, second precision. One maintained TUI formatter,
+  including its forward civil-date conversion, serves assignment, release and
+  final-usage journal lines and the JSON event encoder
+  ([§FS-rhei-run-json.2](rhei-run-json.spec.md#2-record-envelope)); independent
+  copies of that formatting rule are not permitted. Formatting discards
+  subseconds and falls back to the Unix epoch for a time before the epoch.
+  Assignment and release use the event's wall clock; final usage acquires the
+  current wall clock when writing its line. Sharing formatting does not change
+  those clock sources or the existing formatter exports and `SystemTime -> String`
+  signature. Parsing remains the JSON reader's responsibility, with its accepted
+  input unchanged.
 - The event column uses `start@<state>` for `SlotAssigned`, `end@<state>` for `SlotReleased`, and `usage` for an invocation's `Final` usage report.
 - Paths are workspace-relative if inside the workspace, otherwise absolute.
 - Comma-separated trailing metadata is only added on `SlotReleased` events (`exit`, `duration`, `outcome`, and the keys the rules below add: `provider`, `next_attempt_at`, `reverted`).

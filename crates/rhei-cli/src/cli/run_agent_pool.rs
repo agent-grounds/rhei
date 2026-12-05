@@ -85,11 +85,7 @@ fn run_agent_worker_pool(
     // re-attempts them on every freed slot. §FS-rhei-run.3
     progress.stalled_tasks.extend(program_schedule_outcome.skipped.iter().cloned());
 
-    let agent_capacity = if task_limit == usize::MAX {
-        usize::MAX
-    } else {
-        task_limit.saturating_sub(active_invocation_counts.len())
-    };
+    let agent_capacity = free_task_capacity(task_limit, active_invocation_counts.len());
     let initial_items = batch
         .iter()
         .map(|(task_id_str, _current_state_raw, current_state, resolved)| AgentWorkItem {
@@ -188,7 +184,7 @@ fn run_agent_worker_pool(
     while active_worker_count > 0 {
         // A slot free beside a running worker is refilled within a slice of work becoming
         // ready, with no exit needed; a full pool waits for one. §FS-rhei-inflight-refill.1
-        let slot_free = active_invocation_counts.len() < task_limit;
+        let slot_free = free_task_capacity(task_limit, active_invocation_counts.len()) > 0;
         let completion = match InflightRefill::wait(&workers.rx, slot_free) {
             Ok(ParallelAgentThreadMessage::Completed(completion)) => completion,
             Ok(ParallelAgentThreadMessage::ProgramCompleted(completion)) => {

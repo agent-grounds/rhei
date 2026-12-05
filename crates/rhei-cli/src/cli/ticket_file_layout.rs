@@ -34,6 +34,36 @@ fn ticket_file_layout(loaded: &LoadedPlan) -> TicketFileLayout<'_> {
     }
 }
 
+/// The `--parallel` a run of `loaded` schedules under, and the warning that
+/// says why it differs from the one asked for: every ticket in one plan file
+/// falls back to one at a time. The one decision `rhei run` and `rhei schedule`
+/// both take. §FS-rhei-run.2.5 §FS-rhei-schedule.3
+fn parallel_for_layout(loaded: &LoadedPlan, requested: usize) -> (usize, Option<String>) {
+    match ticket_file_layout(loaded) {
+        TicketFileLayout::AllInOne(_) if requested > 1 => (
+            1,
+            Some(
+                "--parallel > 1 is not supported when every ticket lives in one plan file \
+                 (risk of conflicting edits). Falling back to sequential execution."
+                    .to_string(),
+            ),
+        ),
+        // A project keeps parallelism, but two tickets of one rhei file are
+        // still concurrent work against a single checkout — say so instead
+        // of silently dropping the single-file warning. §FS-rhei-run.2.5
+        TicketFileLayout::Shared(shared) if requested > 1 => (
+            requested,
+            Some(format!(
+                "--parallel > 1 schedules tickets from the same rhei file concurrently ({}); \
+                 plan-file writes serialize on the sibling sidecar, but agents may still \
+                 collide in the shared checkout.",
+                shared.display()
+            )),
+        ),
+        _ => (requested, None),
+    }
+}
+
 /// One warning per `concurrent: true` state that the plan's file layout
 /// serializes: when every top-level ticket is in one file, `rhei run` drops
 /// `--parallel` to 1, so a state holding two or more tasks — counted by each

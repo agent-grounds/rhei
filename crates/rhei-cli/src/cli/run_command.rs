@@ -178,28 +178,10 @@ fn run_command(
     // §FS-rhei-run.2.5: when every ticket lives in one plan file, parallelism
     // can only schedule same-file tickets against one checkout — fall back to
     // sequential, as for a bare single-file plan. Validate reads this same layout.
-    let effective_parallel = match ticket_file_layout(&loaded) {
-        TicketFileLayout::AllInOne(_) if opts.parallel() > 1 => {
-            eprintln!(
-                "warning: --parallel > 1 is not supported when every ticket lives in one \
-                 plan file (risk of conflicting edits). Falling back to sequential execution."
-            );
-            1
-        }
-        // A project keeps parallelism, but two tickets of one rhei file are
-        // still concurrent work against a single checkout — say so instead
-        // of silently dropping the single-file warning. §FS-rhei-run.2.5
-        TicketFileLayout::Shared(shared) if opts.parallel() > 1 => {
-            eprintln!(
-                "warning: --parallel > 1 schedules tickets from the same rhei file \
-                 concurrently ({}); plan-file writes serialize on the sibling sidecar, but \
-                 agents may still collide in the shared checkout.",
-                shared.display()
-            );
-            opts.parallel()
-        }
-        _ => opts.parallel(),
-    };
+    let (effective_parallel, layout_warning) = parallel_for_layout(&loaded, opts.parallel());
+    if let Some(warning) = layout_warning {
+        eprintln!("warning: {warning}");
+    }
 
     // Initial validation pass.
     let mut report = rhei_validator::validate_with_machine_set(&loaded.rhei, &machines.set);

@@ -39,6 +39,7 @@ include!("tests_admission_checkpoint_lines.rs");
 include!("tests_claim_revalidation.rs");
 include!("tests_headless_console_log.rs");
 include!("tests_agent_resolution.rs");
+include!("tests_utc_instant.rs");
 include!("tests_cli_target_overrides.rs");
 include!("tests_provider_limits.rs");
 include!("tests_provider_unavailable.rs");

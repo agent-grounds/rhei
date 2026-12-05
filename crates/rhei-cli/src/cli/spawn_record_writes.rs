@@ -54,6 +54,7 @@ impl SpawnPlan {
             killed: self.previous.as_ref().map_or(0, |previous| previous.killed),
             signal: None,
             reverted: None,
+            put_back: None,
         };
         // §FS-rhei-agents.8.4: re-read under the grant's lock, never overwrite its audit.
         update_spawn_record_with_policy(&self.record, true, |stored| {

@@ -260,9 +260,9 @@ fn spent_visit_at_spawn_site(
     let recovery = visit_halt_recovery(budget, site.machine, site.metadata, site.task);
     let refused = owed.is_empty().then(|| site.refused_visit_edge(rhei, workers)).flatten();
     // A reverted last attempt met nothing, and owes no file. §FS-rhei-run.3.7.4
-    let reverted = plan.previous.as_ref().is_some_and(|last| last.reverted.is_some());
+    let reverted = plan.previous.as_ref().is_some_and(SpawnRecord::edit_undone);
     let own_last_met = plan.previous.as_ref().is_some_and(|last| {
-        last.reverted.is_none() && last.proves_successful_work(&last.task, &last.state, plan.moves)
+        !last.edit_undone() && last.proves_successful_work(&last.task, &last.state, plan.moves)
     });
     let hold = match refused {
         Some(refusal) => SpentVisitHold::Refused { refusal, own_last_met },

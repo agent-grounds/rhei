@@ -119,7 +119,8 @@ fn spawn_parallel_program_work_item(
     let recovery = visit_halt_recovery(budget, machine, loaded.rhei.metadata.as_ref(), task);
     let outlook_for_result = plan.retry_outlook(budget).with_recovery(recovery);
     // Taken here, before the worker exists to edit anything. §FS-rhei-run.3.7.1
-    let lease = begin_worker_region(&loaded, input, &item.task_id_str, &item.current_state, plan.effective_budget(budget)).with_recovery(recovery);
+    let supervision = supervisor_spawn_baseline(&loaded, input, machine, task);
+    let lease = begin_worker_region(&loaded, input, &item.task_id_str, &item.current_state, plan.effective_budget(budget), supervision).with_recovery(recovery);
     let plan_for_thread = plan;
     let resolved_for_thread = item.resolved.clone();
     let workspace_root_for_thread = workspace_root.to_path_buf();

@@ -97,18 +97,18 @@ impl PendingSlotRelease {
 }
 
 impl PendingSlotRelease {
-    /// The worker's edit broke the plan at `location` and was reverted: the
-    /// attempt is failed unless its timeout or the run's interruption ended it,
-    /// even when the run stops before routing it. §FS-rhei-run.3.7.4 §FS-rhei-run.3.7.7
-    fn reverted(&mut self, location: &str) {
+    /// The worker's edit broke the plan at `location` and was reverted, or a
+    /// supervisor's was put back there: the attempt is failed for `reason` unless
+    /// its timeout or the run's interruption ended it, even when the run stops
+    /// before routing it. §FS-rhei-run.3.7.4 §FS-rhei-run.3.7.7 §FS-rhei-supervisor-rewrite.10
+    fn reverted(&mut self, location: &str, reason: &str) {
         self.reverted = Some(location.to_string());
         if let Some(release) = self.release.as_mut() {
             if !matches!(
                 release.outcome,
                 rhei_tui::TaskOutcome::TimedOut | rhei_tui::TaskOutcome::Interrupted
             ) {
-                let reason = "its edit broke the plan and was reverted".to_string();
-                release.outcome = rhei_tui::TaskOutcome::Failed(reason);
+                release.outcome = rhei_tui::TaskOutcome::Failed(reason.to_string());
             }
         }
     }

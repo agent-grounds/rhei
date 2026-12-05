@@ -63,7 +63,8 @@ Rhei is the only agent runtime that combines all of:
   orchestrator wakes it after every finished child, every child transition,
   every finished descendant, or every descendant transition, holds the rest of
   the subtree in between, and lets it steer with
-  briefs, appended children, and cancellations. A review/fix chain no longer runs
+  briefs, appended children, cancellations, and rewrites of steps nothing has
+  acted on yet. A review/fix chain no longer runs
   unattended to the end with the parent's context out of the room. See
   [`examples/subtree-supervision/`](examples/subtree-supervision/) and
   [`docs/functional-spec/rhei-supervision.spec.md`](docs/functional-spec/rhei-supervision.spec.md).

@@ -145,7 +145,8 @@ fn run_sequential_program_work_items(
         });
 
         let recovery = visit_halt_recovery(budget, machine, loaded.rhei.metadata.as_ref(), task);
-        let lease = begin_worker_region(&loaded, input, task_id_str, current_state, plan.effective_budget(budget)).with_recovery(recovery);
+        let supervision = supervisor_spawn_baseline(&loaded, input, machine, task);
+        let lease = begin_worker_region(&loaded, input, task_id_str, current_state, plan.effective_budget(budget), supervision).with_recovery(recovery);
         let spawn_result = spawn_and_wait_program_with_environment(
             resolved,
             &render_context,

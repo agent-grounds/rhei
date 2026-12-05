@@ -45,6 +45,7 @@ mod visit_pairing {
             killed: 0,
             signal: None,
             reverted: None,
+            put_back: None,
         }
     }
 

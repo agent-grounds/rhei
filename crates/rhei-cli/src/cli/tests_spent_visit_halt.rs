@@ -178,6 +178,7 @@ mod spent_visit_halt {
             budget: AttemptBudget::Visit(1),
             recovery,
             of: InvocationVisit { visit: 1, identity: None },
+            put_back: None,
         }
     }
 

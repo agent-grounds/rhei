@@ -324,7 +324,7 @@ fn last_to_end_met<'r>(
         .collect();
     let Some(last) = visit.iter().map(|record| record.ended.as_str()).max() else { return false };
     visit.iter().filter(|record| record.ended == last).all(|record| {
-        record.proves_successful_work(task_id, state, moves) && record.reverted.is_none()
+        record.proves_successful_work(task_id, state, moves) && !record.edit_undone()
     })
 }
 

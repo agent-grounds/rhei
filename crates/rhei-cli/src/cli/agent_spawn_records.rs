@@ -80,6 +80,9 @@ struct SpawnRecord {
     // §FS-rhei-run.3.7.4 §FS-rhei-memory.4.4
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reverted: Option<RevertedEdit>,
+    /// What the run put back after this supervising attempt. §FS-rhei-supervisor-rewrite.10
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    put_back: Option<PutBackRecord>,
 }
 
 fn default_attempt_charged() -> bool {
@@ -284,7 +287,7 @@ impl SpawnPlan {
     /// fires no edge, can leave `poll.max_attempts` spent here.
     // §FS-rhei-agents.3.2.3 §FS-rhei-run.3.7.4
     fn budget_spent(&self, budget: AttemptBudget) -> Option<u64> {
-        let last_reverted = self.previous.as_ref().is_some_and(|prev| prev.reverted.is_some());
+        let last_reverted = self.previous.as_ref().is_some_and(SpawnRecord::edit_undone);
         self.effective_budget(budget).spent(self.charged, last_reverted)
     }
 

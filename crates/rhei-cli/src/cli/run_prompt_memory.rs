@@ -71,6 +71,10 @@ struct PromptMemory {
     /// True only when the selected profile declares a denial adapter. Manual
     /// `rhei next` output always leaves this false. §FS-rhei-agents.3
     exclusions_filesystem_denied: bool,
+    /// What a supervising attempt's spawn judged, which its prompt marks and its
+    /// check then reads: set only where `rhei run` checks the attempt, so `None`
+    /// keeps every other prompt as it was. §FS-rhei-supervisor-rewrite.13
+    supervision: Option<SupervisorBaseline>,
 }
 
 /// Every cap §FS-rhei-memory.4 states, in one place, so a reader can check the
@@ -126,6 +130,7 @@ fn prompt_memory(
         absolute_paths: false,
         exclusions: ResolvedExclusions::default(),
         exclusions_filesystem_denied: false,
+        supervision: None,
     }
 }
 

@@ -32,7 +32,7 @@ fn missing_previous_program_outputs(
     plan: &SpawnPlan,
 ) -> Vec<MissingRequiredOutput> {
     let previous = plan.previous.as_ref().filter(|record| {
-        record.kind == "program" && record.ending == "exited" && record.reverted.is_none()
+        record.kind == "program" && record.ending == "exited" && !record.edit_undone()
     });
     let Some(code) = previous.and_then(|record| record.code) else {
         return Vec::new();

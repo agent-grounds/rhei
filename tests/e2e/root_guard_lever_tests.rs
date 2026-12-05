@@ -46,7 +46,6 @@ fn transition(dir: &Path, plan: &Path, machine: &Path, state: Option<&Path>) -> 
 /// An account state directory that cannot be written: its parent is a regular
 /// file, which is the failure on every platform. §FS-rhei-recover.4.1
 #[test]
-#[ignore = "red until #797: the warning names the budget witness and every call; implement removes this"]
 fn unwritable_state_directory_warning_says_the_lever_also_moves_the_budget_witness() {
     let (dir, plan, machine) = setup_single_file("root-guard-lever", LINEAR_PLAN);
     let blocker = dir.join("not-a-directory");
@@ -59,7 +58,6 @@ fn unwritable_state_directory_warning_says_the_lever_also_moves_the_budget_witne
 /// warning about what else it moves. §FS-rhei-recover.4.1
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #797: the warning names the budget witness and every call; implement removes this"]
 fn unlocatable_state_directory_warning_says_the_lever_also_moves_the_budget_witness() {
     let (dir, plan, machine) = setup_single_file("root-guard-lever-none", LINEAR_PLAN);
     let stderr = transition(&dir, &plan, &machine, None);

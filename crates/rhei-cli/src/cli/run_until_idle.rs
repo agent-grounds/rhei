@@ -320,8 +320,8 @@ fn run_stop_payload(
 /// The line-oriented tail an end-of-run summary prints once it has said how
 /// the run ended: the state counts, then one line per ticket.
 ///
-/// Returned rather than printed because each run mode's `run_info!` is a local
-/// macro over that run's own sink.
+/// Returned rather than printed so the caller emits each line through its own
+/// sink.
 // §FS-rhei-run-report.3.1
 fn final_state_lines(rhei: &rhei_core::ast::Rhei) -> Vec<String> {
     let mut tasks = Vec::new();

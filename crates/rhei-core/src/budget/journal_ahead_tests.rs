@@ -41,7 +41,6 @@ fn shape(case: &Case, journal: Option<&[u8]>, witness: &[u8]) -> String {
 }
 
 #[test]
-#[ignore = "red until #798: every nonempty whole-receipt prefix is journal_ahead; implement removes this"]
 fn journal_ahead_every_nonempty_whole_prefix_is_unwitnessed() {
     let case = Case::new();
     let bytes = history(&case);
@@ -60,7 +59,6 @@ fn journal_ahead_every_nonempty_whole_prefix_is_unwitnessed() {
 }
 
 #[test]
-#[ignore = "red until #798: open and retirement share journal_ahead; implement removes this"]
 fn journal_ahead_open_and_retirement_share_the_refusal_without_mutation() {
     let case = Case::new();
     let witness = fs::read(case.witness_path()).unwrap();

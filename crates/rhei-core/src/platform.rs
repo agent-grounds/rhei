@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub mod process_tree;
+mod recovery;
 pub mod worker_liveness;
+pub use recovery::reconciliation_command;
 
 /// The platform's own shell, holding one command line.
 ///

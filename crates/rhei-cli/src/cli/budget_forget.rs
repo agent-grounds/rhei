@@ -14,8 +14,9 @@ use rhei_core::budget::Retirement;
 /// Journal present and verifying: refused, nothing written — that refusal is
 /// the guarantee of §FS-rhei-budgets.5.3 and not a convenience, because
 /// without it this command would be a way to reset a working balance. Journal
-/// present and damaged: refused too, naming the restore, because that journal
-/// is this project's own. No witness claims the root: refused, naming the path,
+/// present and damaged: refused too, naming reconciliation, because that journal
+/// is this project's own. Journal-ahead offers accept and discard with preserved
+/// originals. §FS-rhei-budgets.5.4.4 No witness claims the root: refused, naming the path,
 /// since the lawful **absent** state has nothing to retire. Journal wholly
 /// absent: retired. A copy of a root that still holds the account: its claim
 /// retired, the holder's history untouched. A tail written from another root:
@@ -73,6 +74,13 @@ fn budget_sound_account(project_root: &Path) -> miette::Report {
 /// is setting the witness aside: the restore would import that root's receipts.
 /// §FS-rhei-budgets.5.4.2
 fn budget_restore_instead(diagnosis: &Diagnosis) -> miette::Report {
+    // §FS-rhei-budgets.5.4.4 §FS-rhei-budgets.10
+    if diagnosis.unwitnessed.is_some() {
+        return miette!(
+            help = budget_ahead_lines(diagnosis).join("\n"),
+            "{}; retiring this account would recreate capacity", diagnosis.ahead_summary()
+        );
+    }
     if let Some(set_aside) = diagnosis.set_aside_command() {
         return miette!(
             help = format!("{SET_ASIDE_LEAD_IN}{set_aside}"),
@@ -102,8 +110,9 @@ fn budget_restore_instead(diagnosis: &Diagnosis) -> miette::Report {
             "{RESTORE_LEAD_IN}{}",
             diagnosis.restore_command().unwrap_or_default()
         ),
-        "the budget journal at {} is this project's own and its tail is what was lost; \
+        "{}; the budget journal at {} is this project's own and requires reconciliation; \
          retiring the root would discard a real account and leave the journal in place",
+        diagnosis.headline(),
         diagnosis.journal.display()
     )
 }

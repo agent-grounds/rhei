@@ -7,7 +7,6 @@ use serde_json::json;
 use std::fs;
 
 #[test]
-#[ignore = "red until #798: unwitnessed charges and headroom are inspectable; implement removes this"]
 fn journal_ahead_reports_charges_headroom_and_foreign_identity() {
     let world = World::new();
     let receipts = rows(&read(&world.journal));
@@ -62,7 +61,6 @@ fn journal_ahead_reports_charges_headroom_and_foreign_identity() {
 }
 
 #[test]
-#[ignore = "red until #798: absent display metadata has identity and null fallbacks; implement removes this"]
 fn journal_ahead_metadata_falls_back_to_identity_then_null() {
     let world = World::new();
     let receipts = rows(&read(&world.journal));
@@ -82,7 +80,6 @@ fn journal_ahead_metadata_falls_back_to_identity_then_null() {
 }
 
 #[test]
-#[ignore = "red until #798: divergence reports both counts and first unequal sequence; implement removes this"]
 fn journal_ahead_true_divergence_keeps_copy_back_with_sequence_context() {
     let world = World::new();
     let original = read(&world.journal);

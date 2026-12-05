@@ -29,7 +29,7 @@ pub const TRIM_LEAD_IN: &str = "cut it back to its last whole receipt with: ";
 /// The restore from the witness. §FS-rhei-budgets.5.4
 pub const RESTORE_LEAD_IN: &str = "restore this project's journal with: ";
 
-/// Which of the six damaged sub-cases of §FS-rhei-budgets.5.4 this is.
+/// Which of the seven damaged sub-cases of §FS-rhei-budgets.5.4 this is.
 ///
 /// A closed vocabulary, because it is what a machine reader gets from
 /// `rhei budget show --format json`, and no value may appear here that
@@ -53,6 +53,9 @@ pub enum Damage {
     /// The witness ends in bytes after its last newline, the fragment of an
     /// append cut short. §FS-rhei-budgets.5.4.3
     WitnessTorn,
+    /// A valid journal strictly extends a nonempty whole witness prefix.
+    /// §FS-rhei-budgets.5.4.4
+    JournalAhead,
 }
 
 impl Damage {
@@ -64,6 +67,7 @@ impl Damage {
             Self::HeldElsewhere => "held_elsewhere",
             Self::ForeignTail => "foreign_tail",
             Self::WitnessTorn => "witness_torn",
+            Self::JournalAhead => "journal_ahead",
         }
     }
 }
@@ -190,6 +194,15 @@ pub struct Diagnosis {
     /// decides whether `forget` is offered beside the trim, so it is a fact of
     /// its own rather than read off the sub-case. §FS-rhei-budgets.5.4.3
     pub journal_present: bool,
+    /// Replay-valid journal count for unwitnessed extensions and true divergence.
+    /// §FS-rhei-budgets.5.4 §FS-rhei-budgets.5.4.4
+    pub journal_receipts: Option<usize>,
+    /// The first byte-unequal receipt in replay-valid divergent histories.
+    /// §FS-rhei-budgets.5.4
+    pub diverges_at: Option<u64>,
+    /// Valid but uncommitted extension, never automatically accepted.
+    /// §FS-rhei-budgets.5.4.4
+    pub unwitnessed: Option<super::ahead::Unwitnessed>,
 }
 
 /// A witness that ends mid-receipt, measured in bytes. §FS-rhei-budgets.5.4.3
@@ -231,6 +244,9 @@ impl Diagnosis {
             foreign: None,
             torn: None,
             journal_present: damage != Damage::JournalAbsent,
+            journal_receipts: None,
+            diverges_at: None,
+            unwitnessed: None,
         }
     }
 
@@ -295,6 +311,8 @@ impl Diagnosis {
     /// the witness ends mid-receipt, because the copy would carry the fragment
     /// into the journal. §FS-rhei-budgets.5.4.1 §FS-rhei-budgets.5.4.2
     /// §FS-rhei-budgets.5.4.3
+    /// A journal-ahead discard preserves both originals before the copy.
+    /// §FS-rhei-budgets.5.4.4
     pub fn restore_command(&self) -> Option<String> {
         let copy = crate::platform::copy_command(&self.witness, &self.journal);
         match self.damage {
@@ -303,6 +321,7 @@ impl Diagnosis {
                 crate::platform::make_directory_command(&self.directory())
             )),
             Damage::JournalTruncated | Damage::ChainBroken => Some(copy),
+            Damage::JournalAhead => Some(self.reconciliation_command(false)),
             Damage::HeldElsewhere | Damage::ForeignTail | Damage::WitnessTorn => None,
         }
     }
@@ -338,7 +357,9 @@ impl Diagnosis {
     /// `history-<what>-<stamp>.jsonl` beside the witness, stamped with its last
     /// whole receipt, so the name says which history it was and never spells a
     /// witness a lookup reads. §FS-rhei-budgets.5.4.2 §FS-rhei-budgets.5.4.3
-    fn kept(&self, what: &str) -> PathBuf {
+    /// Journal-ahead choices use distinct labels and refuse collisions.
+    /// §FS-rhei-budgets.5.4.4
+    pub(super) fn kept(&self, what: &str) -> PathBuf {
         let stamp: String = self
             .history
             .last_written_at
@@ -368,7 +389,10 @@ impl Diagnosis {
         match self.damage {
             Damage::JournalAbsent | Damage::HeldElsewhere => true,
             Damage::WitnessTorn => !self.journal_present,
-            Damage::JournalTruncated | Damage::ChainBroken | Damage::ForeignTail => false,
+            Damage::JournalTruncated
+            | Damage::ChainBroken
+            | Damage::ForeignTail
+            | Damage::JournalAhead => false,
         }
     }
 
@@ -380,8 +404,15 @@ impl Diagnosis {
                 "this project's journal holds fewer receipts than the committed history".to_string()
             }
             Damage::ChainBroken => {
+                if let Some(at) = self.diverges_at {
+                    return format!(
+                        "journal: {} receipts; witness: {} receipts; histories diverge at sequence {at}",
+                        self.journal_receipts.unwrap_or_default(), self.history.receipts
+                    );
+                }
                 "this project's journal does not verify against the committed history".to_string()
             }
+            Damage::JournalAhead => self.ahead_summary(),
             Damage::HeldElsewhere => format!(
                 "budget account panta:{} belongs to another project root{}",
                 self.uuid,

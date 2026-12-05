@@ -27,6 +27,7 @@ one `FS-<slug>` ID at its H1.
 | [§FS-rhei-task-tooling](rhei-task-tooling.spec.md#fs-rhei-task-tooling-tooling-one-task-needs) | MCP servers and skills one task names for its own invocations, and a state that withholds them |
 | [§FS-rhei-programs](rhei-programs.spec.md#fs-rhei-programs-rhei-program-states-specification) | Deterministic program states |
 | [§FS-rhei-supervision](rhei-supervision.spec.md#fs-rhei-supervision-subtree-supervision-specification) | Subtree supervision: a parent woken at task or state checkpoints of its descendants |
+| [§FS-rhei-supervisor-rewrite](rhei-supervisor-rewrite.spec.md#fs-rhei-supervisor-rewrite-rewriting-a-step-nothing-has-acted-on) | A supervising visit rewriting a held step nothing has acted on, and the run putting back what a supervisor may not change |
 | [§FS-rhei-memory](rhei-memory.spec.md#fs-rhei-memory-mid-term-memory) | Mid-term memory: how an invocation reads what the project did before it, by a fixed algorithm |
 | [§FS-rhei-errors](rhei-errors.spec.md#fs-rhei-errors-cli-errors-and-guidance) | CLI error anatomy, help lines, and copy-paste safety |
 | [§FS-rhei-validate](rhei-validate.spec.md#fs-rhei-validate-rhei-validate) | `rhei validate` command behavior |

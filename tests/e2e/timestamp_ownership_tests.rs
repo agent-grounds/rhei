@@ -5,7 +5,6 @@ use super::timestamp_ownership_support::Graph;
 use std::path::Path;
 
 #[test]
-#[ignore = "red until #805: journal and event JSON share timestamp formatting; implement removes this"]
 fn timestamp_surfaces_share_one_formatter() {
     let mut graph = Graph::default();
     graph.load(

@@ -487,6 +487,8 @@ mod timeout_charge_halt_tests;
 mod timeout_preflight_tests;
 mod transition_tests;
 mod transition_writer_lock_tests;
+#[cfg(target_os = "linux")]
+mod tui_paste_tests;
 mod union_artifact_coalescing_tests;
 mod union_artifact_paths_support;
 mod union_artifact_paths_tests;

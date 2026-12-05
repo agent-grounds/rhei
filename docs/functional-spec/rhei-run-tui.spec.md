@@ -466,6 +466,11 @@ browser, not separate mutation paths ([§FS-rhei-viz.5](rhei-viz.spec.md#5-runni
   whose agent is reachable through the intervention sink. `Enter` sends, `Esc`
   cancels, and delivery/failure is echoed in the journal. Intervene never edits
   or transitions the plan.
+- **Pasted input** — the intervention and plain-gate result composers consume
+  all queued unbracketed text, including pastes spanning multiple terminal
+  reads, without a further key press to wake input. The first `Enter`, whether
+  written in the same burst as the text or pressed separately after the paste,
+  submits the complete message once, applying the existing composer semantics.
 - **Human gate** — `Enter` on a selected live task in a `gating` state opens
   its **gate block**. The block renders the brief the dashboard renders
   ([§FS-rhei-viz.5.1.1](rhei-viz.spec.md#511-the-brief)), from the same model: the title with the ticket, gate state, visit
@@ -677,6 +682,11 @@ it.
 
 ### 1.8. Failure Modes
 
+- **Queued input before an interrupt** — the first Ctrl+C after a long paste
+  must reach the interruption path without any further key press, even when
+  text remains queued in the terminal. This applies while the run is live and
+  on its finished screen; the terminal is restored in either case. For a live
+  run, the interruption, process cleanup and exit `130` rules below still apply.
 - **Panic in the execution engine** — a panic hook registered by `TuiSink` calls `ratatui::restore()` before re-raising, so the terminal is never left in raw mode.
 - **Ctrl+C** — because the TUI runs the terminal in raw mode, Ctrl+C arrives as a key event rather than an automatic `SIGINT`. `TuiSink` restores the terminal, explicitly re-raises `SIGINT` for the process, and then exits its render loop. The re-raised signal enters the run's interruption contract ([§FS-rhei-run.3.2](rhei-run.spec.md#32-interruption-and-process-ownership)) exactly as a `SIGINT` from outside would: in-flight invocations are terminated as process groups and reaped, no ticket transitions, and `rhei run` exits `130`. Because the render loop has already ended, the shutdown notice — including "press Ctrl+C again to kill immediately" — reaches the restored terminal rather than the journal pane; see below.
 - **Engine messages after the screen is restored** — from the moment the TUI leaves the alternate screen, by any route (Ctrl+C, the operator quitting, a panic, or the end of the run), warnings and errors the engine emits are written to stderr instead of the journal pane, which no longer exists. Every other event is dropped: a restored terminal has nowhere to show slot state, and nothing that is not text is worth interrupting the operator with. The engine keeps emitting through the one event stream either way — where a message is legible is the frontend's decision, not the engine's. Without this an external `SIGTERM` arriving mid-render wrote the shutdown notice into the alternate screen, and one arriving in the gap between the restore and the render thread's return was accepted by the channel and silently discarded.

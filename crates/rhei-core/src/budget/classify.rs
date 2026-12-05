@@ -55,9 +55,9 @@ pub(crate) fn whole_receipts(witness: &[u8]) -> &[u8] {
 /// Decide the sub-case, in the precedence §FS-rhei-budgets.5.4.3 gives:
 /// `held_elsewhere` is settled before the journal is opened, so it is not here;
 /// then `foreign_tail`, whose set-aside already moves a fragment away; then
-/// `witness_torn`; then the three that offer the copy, which a fragment would
-/// carry into the journal. Among those three the order is the one
-/// §FS-rhei-budgets.5.4 has always had.
+/// `witness_torn`; then journal absence, truncation, unwitnessed extension or
+/// divergence. No fragment can authorize acceptance or discard.
+/// §FS-rhei-budgets.5.4 §FS-rhei-budgets.5.4.4
 pub(crate) fn classify(sides: &Sides) -> Reading {
     let whole = whole_receipts(sides.witness).len();
     let torn = (whole < sides.witness.len())
@@ -101,11 +101,53 @@ pub(crate) fn classify(sides: &Sides) -> Reading {
         Ok(Some(_)) if sides.witness.starts_with(journal) => {
             sides.damaged(Damage::JournalTruncated, sides.mismatch_refusal())
         }
-        Ok(Some(_)) => sides.damaged(Damage::ChainBroken, sides.mismatch_refusal()),
+        // The witness ends at a whole receipt here. Valid internal replay is
+        // insufficient authority to commit a nonempty unwitnessed extension.
+        // §FS-rhei-budgets.5.4.4 §AR-neural-admission.4
+        Ok(Some(replayed)) if journal.starts_with(sides.witness) => {
+            let tail = match super::ahead::Unwitnessed::read(sides, &replayed) {
+                Ok(tail) => tail,
+                Err(error) => return sides.damaged(Damage::ChainBroken, error),
+            };
+            let mut diagnosis = sides.diagnosis(Damage::JournalAhead);
+            diagnosis.journal_receipts = Some(replayed.receipts.len());
+            diagnosis.unwitnessed = Some(tail);
+            let error = BudgetError::corrupt(format!(
+                "{}; stop account writers and inspect the full tail and both choices with rhei budget show",
+                diagnosis.ahead_summary()
+            ));
+            Reading::Damaged(Box::new(diagnosis), error)
+        }
+        Ok(Some(replayed)) => sides.divergence(&replayed),
     }
 }
 
 impl Sides<'_> {
+    /// A genuine divergence retains copy-back, with both replay-valid counts
+    /// and the first byte-unequal receipt. Invalid witness replay adds no claim.
+    /// §FS-rhei-budgets.5.4
+    fn divergence(&self, replayed: &Replayed) -> Reading {
+        let mut diagnosis = self.diagnosis(Damage::ChainBroken);
+        if replay_chain(&format!("panta:{}", self.uuid), self.witness).is_ok() {
+            diagnosis.journal_receipts = Some(replayed.receipts.len());
+            diagnosis.diverges_at = self
+                .journal
+                .unwrap_or_default()
+                .split(|b| *b == b'\n')
+                .zip(self.witness.split(|b| *b == b'\n'))
+                .position(|(journal, witness)| journal != witness)
+                .map(|at| at as u64 + 1);
+        }
+        let error = match diagnosis.diverges_at {
+            Some(_) => BudgetError::corrupt(format!(
+                "{}; restore the journal by copying the witness back over it",
+                diagnosis.headline()
+            )),
+            None => self.mismatch_refusal(),
+        };
+        Reading::Damaged(Box::new(diagnosis), error)
+    }
+
     /// What the recorded history holds is read from the witness's whole
     /// receipts alone. §FS-rhei-budgets.5.4.3
     fn diagnosis(&self, damage: Damage) -> Diagnosis {
@@ -198,11 +240,10 @@ fn foreign_tail_refusal(diagnosis: &Diagnosis) -> BudgetError {
 
 /// The refusal a wholly absent journal raises.
 ///
-/// Where a journal is present its tail is what was lost, so the sub-cases that
-/// offer the copy keep the words they have always had — deliberately, because
-/// restoring from the witness is still right there. The reason code stays
+/// Truncation still offers restoration; an unwitnessed extension offers a
+/// deliberate reconciliation instead. The reason code stays
 /// `untrustworthy_ledger` throughout, so a harness routing on the stable
-/// identifier is not broken by any of this. §FS-rhei-budgets.5.4
+/// identifier is not broken by any of this. §FS-rhei-budgets.5.4 §FS-rhei-budgets.5.4.4
 fn absent_journal_refusal(witness: &Path, history: &History) -> BudgetError {
     let last = history
         .last_written_at

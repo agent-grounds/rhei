@@ -398,8 +398,9 @@ impl State {
         self.counter(None)
     }
 
-    /// Invocations, optionally narrowed to one day key. §AR-neural-admission.5
-    fn counter(&self, day: Option<&str>) -> Result<Counter> {
+    /// Invocations, optionally narrowed to one day key. Diagnosis reuses these
+    /// counters for unwitnessed charges. §AR-neural-admission.5 §FS-rhei-budgets.5.4.4
+    pub(super) fn counter(&self, day: Option<&str>) -> Result<Counter> {
         let mut counter = Counter::default();
         for r in self.reservations.values() {
             if r.released || day.is_some_and(|day| r.window != day) {

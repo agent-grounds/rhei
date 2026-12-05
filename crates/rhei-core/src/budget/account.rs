@@ -316,10 +316,9 @@ pub enum Retirement {
     /// The journal verifies: retiring it would recreate capacity, so nothing
     /// was written. §FS-rhei-budgets.5.3
     Sound,
-    /// The journal is damaged but **present**, so it is this project's own and
-    /// its tail is what was lost: the remedy is the restore this carries, and
-    /// nothing was written. Under `foreign_tail` the remedy is the set-aside
-    /// instead, and under `witness_torn` the trim. §FS-rhei-budgets.5.4
+    /// The journal is damaged but **present**, so nothing was retired. The
+    /// shared diagnosis carries restoration, set-aside, trim, or both deliberate
+    /// journal-ahead choices. §FS-rhei-budgets.5.4 §FS-rhei-budgets.5.4.4
     /// §FS-rhei-budgets.5.4.2 §FS-rhei-budgets.5.4.3
     RestoreInstead(Box<Diagnosis>),
     /// No witness claims this root — the lawful **absent** state has nothing

@@ -5,7 +5,6 @@
 use super::budget_journal_ahead_support::*;
 
 #[test]
-#[ignore = "red until #798: manual account consumers share the ahead refusal; implement removes this"]
 fn journal_ahead_init_adjust_transition_and_removal_share_the_diagnosis() {
     let world = World::new();
     let before = world.snapshot();
@@ -34,7 +33,6 @@ fn journal_ahead_init_adjust_transition_and_removal_share_the_diagnosis() {
 }
 
 #[test]
-#[ignore = "red until #798: program and agent admission summarize unwitnessed history; implement removes this"]
 fn journal_ahead_sequential_and_pool_admission_refuse_before_starting() {
     let mut reports = Vec::new();
     for agent in [false, true] {
@@ -59,7 +57,6 @@ fn journal_ahead_sequential_and_pool_admission_refuse_before_starting() {
 }
 
 #[test]
-#[ignore = "red until #798: rhei selection cannot hide account damage; implement removes this"]
 fn journal_ahead_show_rhei_selection_narrows_display_only() {
     let world = World::new();
     // A second, uncharged rhei still belongs to the same project account.

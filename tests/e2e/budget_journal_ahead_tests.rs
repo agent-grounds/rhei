@@ -6,7 +6,6 @@ use serde_json::json;
 use std::fs;
 
 #[test]
-#[ignore = "red until #798: show names the valid unwitnessed tail; implement removes this"]
 fn journal_ahead_show_reports_both_histories_and_the_ordered_tail() {
     let world = World::new();
     let before = world.snapshot();
@@ -50,7 +49,6 @@ fn journal_ahead_show_reports_both_histories_and_the_ordered_tail() {
 }
 
 #[test]
-#[ignore = "red until #798: work and forget refuse with safe context; implement removes this"]
 fn journal_ahead_run_and_forget_refuse_without_changing_history_or_tasks() {
     let world = World::new();
     world.prepare_run(false);
@@ -74,7 +72,6 @@ fn journal_ahead_run_and_forget_refuse_without_changing_history_or_tasks() {
 }
 
 #[test]
-#[ignore = "red until #798: long-tail refusal summarizes instead of enumerating; implement removes this"]
 fn journal_ahead_long_tail_keeps_the_run_refusal_concise() {
     let world = World::new();
     fs::copy(&world.journal, &world.witness).unwrap();
@@ -110,7 +107,6 @@ fn journal_ahead_long_tail_keeps_the_run_refusal_concise() {
 }
 
 #[test]
-#[ignore = "red until #798: trim exposes a journal ahead of the whole witness; implement removes this"]
 fn journal_ahead_torn_prefix_offers_only_trim_then_both_choices() {
     let world = World::new();
     let mut torn = world.old_witness.clone();

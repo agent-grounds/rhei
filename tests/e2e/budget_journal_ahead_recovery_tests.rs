@@ -53,19 +53,16 @@ fn recover(accept: bool) {
 }
 
 #[test]
-#[ignore = "red until #798: accepting keeps both histories through retirement; implement removes this"]
 fn journal_ahead_accept_keeps_receipts_charges_and_retired_originals() {
     recover(true);
 }
 
 #[test]
-#[ignore = "red until #798: discard backs up both histories before dropping receipts; implement removes this"]
 fn journal_ahead_discard_keeps_originals_without_reverting_task_state() {
     recover(false);
 }
 
 #[test]
-#[ignore = "red until #798: kept-file collisions cannot erase originals; implement removes this"]
 fn journal_ahead_recovery_backup_collision_preserves_existing_copies() {
     for key in ["accept", "restore"] {
         let world = World::new();
@@ -97,7 +94,6 @@ fn journal_ahead_recovery_backup_collision_preserves_existing_copies() {
 }
 
 #[test]
-#[ignore = "red until #798: a failed backup stops replacement; implement removes this"]
 fn journal_ahead_recovery_backup_failure_stops_the_overwrite() {
     for key in ["accept", "restore"] {
         let world = World::new();

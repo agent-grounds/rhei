@@ -115,8 +115,9 @@ fn reset_metadata_targets(
 /// supervisor `edit` names with its checkpoints. §FS-rhei-reset.2 §FS-rhei-reset.2.5.3
 fn reset_metadata_text(path: &Path, raw: &str, edit: &MetadataReset) -> MietteResult<String> {
     let metadata = rhei_core::metadata::parse_metadata_file(path, raw).map_err(|err| {
+        // Metadata reloads retain the parser's precise remedy. §FS-rhei-errors.1.2
         miette!(
-            help = plan_authoring_help(),
+            help = parse_error_help(Some(path), &err.error),
             "failed to parse metadata document for reset: {}", err.error.message
         )
     })?;

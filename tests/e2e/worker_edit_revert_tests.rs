@@ -12,9 +12,6 @@ use super::worker_edit_revert_support::*;
 /// The help the old diagnostic printed, which sent the reader to task metadata.
 const METADATA_HELP: &str = "**State:**, **Prior:**";
 
-/// The loader's plan-authoring help, which a break under no task's heading gets.
-const LOADER_HELP: &str = "check the plan's task metadata (**State:**";
-
 /// The sentence of the help about a task body's text.
 const HEADING_HELP: &str = "a heading inside a task body declares a child task";
 
@@ -230,6 +227,7 @@ fn an_edit_to_another_tasks_body_stops_the_run_attributed() {
 /// line in the index, stops the run the way a plan broken before it started
 /// refuses: no task named, the loader's help, nothing reverted, nobody charged.
 // §FS-rhei-run.3.7.6
+// §FS-rhei-plan-language.2.2 §FS-rhei-errors.1.2
 #[test]
 fn a_header_line_written_mid_run_stops_the_run_with_the_loaders_help() {
     for mode in MODES {
@@ -241,7 +239,26 @@ fn a_header_line_written_mid_run_stops_the_run_with_the_loaders_help() {
         assert!(out.contains("the plan broke at index.rhei.md:2 ("), "{}", ran.output());
         assert!(out.contains("is no longer part of the plan language"), "{}", ran.output());
         assert!(!out.contains("'s text broke the plan"), "no task named\n{}", ran.output());
-        assert!(out.contains(LOADER_HELP), "the loader's help\n{}", ran.output());
+        assert!(
+            out.contains("delete line 2 of ") && out.contains("ws/index.rhei.md"),
+            "the loader's source deletion\n{}",
+            ran.output()
+        );
+        assert!(!out.contains(METADATA_HELP), "no generic metadata help\n{}", ran.output());
+        assert!(!out.contains("check the markdown structure"), "{}", ran.output());
+        let quote =
+            |path: &std::path::Path| rhei_core::platform::shell_quote(&path.display().to_string());
+        let mut retry = format!(
+            "rhei --state-machine {} run {} --no-tui --no-callbacks",
+            quote(&case.machine),
+            quote(&case.ws)
+        );
+        for flag in mode.flags() {
+            retry.push(' ');
+            retry.push_str(flag);
+        }
+        let retry = retry.replace('\\', "/");
+        assert!(out.contains(&format!("re-run: {retry}")), "the invoking retry\n{}", ran.output());
         assert!(!out.contains(HEADING_HELP), "not the task-body help\n{}", ran.output());
         let index = fs::read_to_string(case.ws.join("index.rhei.md")).expect("read the index");
         assert!(index.contains("**States:** x"), "nothing is reverted:\n{index}");

@@ -255,8 +255,9 @@ fn execute_transition_with_origin(
     let metadata = if task_file == metadata_file {
         rhei_core::parse(&metadata_raw)
             .map_err(|err| {
+                // Metadata reloads retain the parser's precise remedy. §FS-rhei-errors.1.2
                 miette!(
-                    help = plan_authoring_help(),
+                    help = parse_error_help(Some(metadata_file), &err),
                     "failed to parse plan for transition metadata: {}", err.message
                 )
             })?

@@ -39,8 +39,8 @@ pub fn parse(input: &str) -> Result<Rhei> {
 }
 
 /// Parser error with a message, an optional line number, and — once the error
-/// has crossed a file boundary — the file the line belongs to. Misplaced task
-/// headings also carry a kind for recovery and help. §FS-rhei-errors.1.7
+/// has crossed a file boundary — the file the line belongs to. Remedy-carrying
+/// refusals have a kind for recovery and precise help. §FS-rhei-errors.1.2
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParseError {
     pub message: String,
@@ -56,17 +56,30 @@ pub struct ParseError {
     pub kind: ParseErrorKind,
 }
 
-/// The refusals a caller tells apart without reading their message. §FS-rhei-errors.1.7
+/// The refusals a caller tells apart without reading their message. §FS-rhei-errors.1.2
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ParseErrorKind {
     /// Any other refusal: the message and the line say all there is.
     #[default]
     Plain,
+    /// Delete the error's line from its source document. §FS-rhei-plan-language.2.2
+    RetiredStatesLine,
     /// Task metadata under a task heading that sits before `## Tasks`; the
     /// error's line is the heading's. `tasks_section_follows` says whether a
     /// `## Tasks` comes later, which decides the edit: move the task under
     /// it, or add it above the heading. §FS-rhei-errors.1.7
     TaskHeadingAboveTasks { tasks_section_follows: bool },
+}
+
+impl ParseErrorKind {
+    /// Whether closing guidance has a precise edit instead of generic advice.
+    /// §FS-rhei-errors.1.2
+    pub fn has_specific_remedy(self) -> bool {
+        match self {
+            Self::Plain => false,
+            Self::RetiredStatesLine | Self::TaskHeadingAboveTasks { .. } => true,
+        }
+    }
 }
 
 impl ParseError {
@@ -93,12 +106,15 @@ fn is_retired_states_line(line: &str) -> bool {
 /// The refusal of the retired `**States:**` line: its line number, and the one
 /// remedy, which is to delete it. §FS-rhei-plan-language.2.2
 fn retired_states_line(line_number: usize) -> ParseError {
-    ParseError::new(
-        "`**States:**` is no longer part of the plan language — delete this line. A rhei runs \
-         under the `states.yaml` in its own directory, else the project's `states.yaml`, else \
-         the built-in `rhei` machine; `rhei states` shows which one it resolves.",
-        Some(line_number),
-    )
+    ParseError {
+        kind: ParseErrorKind::RetiredStatesLine,
+        ..ParseError::new(
+            "`**States:**` is no longer part of the plan language — delete this line. A rhei runs \
+             under the `states.yaml` in its own directory, else the project's `states.yaml`, else \
+             the built-in `rhei` machine; `rhei states` shows which one it resolves.",
+            Some(line_number),
+        )
+    }
 }
 
 fn parse_structure(metadata: Option<&Metadata>, start_line: usize) -> Result<Structure> {

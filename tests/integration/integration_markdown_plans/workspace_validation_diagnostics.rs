@@ -364,6 +364,13 @@ fn project_and_file_keep_retired_states_and_the_tasks_edit_in_either_order() {
                     "add a `## Tasks` line above line 3"
                 };
                 assert!(help.contains(edit), "the precise structural edit must survive: {scope}");
+                assert!(
+                    help.contains(&format!("delete line {states_line} of ")),
+                    "the independent deletion must survive: {scope}"
+                );
+                let edits = help.split_once(", then re-run:").expect("one retry after the edits").0;
+                assert_eq!(edits.matches("italy.rhei.md").count(), 2, "each edit names its source: {help}");
+                assert_eq!(help.matches("re-run:").count(), 1, "{help}");
                 assert!(!help.contains("check the plan's task metadata"), "{scope}");
             }
             assert_eq!(

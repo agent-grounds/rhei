@@ -49,6 +49,8 @@ pub fn parse_collect(input: &str) -> (Option<Rhei>, Vec<ParseError>) {
                 missing_tasks_reported |= missing_tasks;
                 let recoverable = match err.kind {
                     ParseErrorKind::TaskHeadingAboveTasks { .. } => true,
+                    // The deletion is local and independent. §FS-rhei-plan-language.2.2
+                    ParseErrorKind::RetiredStatesLine => true,
                     ParseErrorKind::Plain => is_recoverable_error(&err.message),
                 };
                 let Some(line) = err.line.filter(|_| recoverable) else {
@@ -100,8 +102,6 @@ fn is_recoverable_error(message: &str) -> bool {
         "**State:** must appear before **Prior:**",
         "**State:** must appear before **Assignee:**",
         "Duplicate **Assignee:**",
-        // The retired declaration is an independent, removable line. §FS-rhei-plan-language.2.2
-        "`**States:**` is no longer part of the plan language",
     ];
     RECOVERABLE_MARKERS.iter().any(|m| message.contains(m))
 }

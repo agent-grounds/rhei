@@ -868,6 +868,18 @@ error: panta/tool-reports/index.panta.md:2: `**States:**` is no longer part of t
   `rhei states` shows which one it resolves.
 ```
 
+The closing help repeats the precise edit: delete line N of the actual source
+file. When a project loads a nested rhei or workspace index, this is the file
+containing the retired line, not the outer project or the path used to invoke
+the command. It never points at a task's `**State:**`, `**Prior:**`, or
+`**Assignee:**` metadata, and the diagnostic carries no generic structural
+`Hint:`. An offered retry after deletion preserves the invoking command and
+supplied arguments, quoted for the shell, as required by
+[§FS-rhei-errors.1.2](rhei-errors.spec.md#12-help), including in JSON `error.help`
+and `run`'s loader refusal. Deleting that line from an otherwise valid document
+allows validation to succeed; the refusal and state-machine resolution rules
+are unchanged.
+
 The refusal is a parse error, so every command that reads the document refuses
 it, the read-only ones included: `rhei list`, `rhei validate`, `rhei states`,
 `rhei render` and `rhei viz` exit non-zero on such a tree exactly as

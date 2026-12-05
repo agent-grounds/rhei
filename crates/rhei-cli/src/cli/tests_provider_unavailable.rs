@@ -273,7 +273,7 @@ mod provider_unavailable {
 
     /// The output check rewrites the record in place: a free ending gives its
     /// charge back; an answered one or the seventh keeps it; a record that
-    /// cannot be read is left alone. §FS-rhei-agents.8.4 §FS-rhei-agents.3.2.3
+    /// cannot be read is left alone. §FS-rhei-provider-unavailability.3 §FS-rhei-agents.3.2.3
     #[test]
     fn the_rewrite_gives_back_only_a_free_endings_charge() {
         let dir = tempfile::tempdir().unwrap();

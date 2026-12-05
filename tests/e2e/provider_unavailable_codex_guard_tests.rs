@@ -3,11 +3,13 @@
 //! guards pass before the fix and must keep passing after it.
 // §FS-rhei-provider-unavailability.4
 
+#[cfg(unix)]
 use super::provider_limit_support::*;
 use super::provider_unavailable_claude_code_support::{
-    assert_not_recognized, finish, record_of, run_in, run_once, start, starts, task_wait, MODES,
-    STREAM_OUT, TASK,
+    assert_not_recognized, record_of, run_in, run_once, task_wait, MODES, TASK,
 };
+#[cfg(unix)]
+use super::provider_unavailable_claude_code_support::{finish, start, starts, STREAM_OUT};
 use super::provider_unavailable_codex_support::*;
 
 /// A named stream and the session that plays it.

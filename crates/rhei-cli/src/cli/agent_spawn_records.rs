@@ -60,7 +60,8 @@ struct SpawnRecord {
     // §FS-rhei-agents.3.2.1
     ending: String,
     /// This visit's `provider_unavailable` endings, charged or not; absent reads
-    /// as `0`, and further attempts carry it forward. §FS-rhei-agents.8.4
+    /// as `0` (§FS-rhei-agents.8.4), and further attempts carry it forward.
+    /// §FS-rhei-provider-unavailability.3
     #[serde(default, skip_serializing_if = "is_zero")]
     unavailable: u64,
     /// This visit's attempts killed together with their run, charged or not;

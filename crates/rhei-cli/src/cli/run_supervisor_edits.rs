@@ -19,6 +19,9 @@ struct SupervisorBaseline {
     prefix: String,
     /// The descendants judged untouched when the attempt spawned, by qualified id.
     untouched: BTreeSet<String>,
+    /// Every descendant in the plan as loaded at spawn, by qualified id.
+    /// §FS-rhei-supervisor-rewrite.8.1
+    descendants: BTreeSet<String>,
     /// Each transition ledger and its text at spawn. §FS-rhei-supervisor-rewrite.6
     ledgers: Vec<(PathBuf, String)>,
     /// The machine the descendants' states are named in.
@@ -41,6 +44,7 @@ fn supervisor_spawn_baseline(
     let id = task.id.to_string();
     let route = loaded.task_route(&id, input);
     let prefix = id.strip_suffix(route.local_id.as_str())?.to_string();
+    let descendants = descendant_ids(task);
     let mut untouched = BTreeSet::new();
     let mut pending: Vec<&rhei_core::ast::Task> = task.children.iter().collect();
     while let Some(descendant) = pending.pop() {
@@ -66,7 +70,18 @@ fn supervisor_spawn_baseline(
             (ledger, text)
         })
         .collect();
-    Some(SupervisorBaseline { prefix, untouched, ledgers, machine: machine.clone() })
+    Some(SupervisorBaseline { prefix, untouched, descendants, ledgers, machine: machine.clone() })
+}
+
+/// Every task below `task` in a loaded plan, by qualified id. §FS-rhei-supervisor-rewrite.8.1
+fn descendant_ids(task: &rhei_core::ast::Task) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    let mut pending: Vec<&rhei_core::ast::Task> = task.children.iter().collect();
+    while let Some(descendant) = pending.pop() {
+        pending.extend(descendant.children.iter());
+        ids.insert(descendant.id.to_string());
+    }
+    ids
 }
 
 /// One node heading and the lines under it, up to the next node heading at any
@@ -81,17 +96,19 @@ struct PlanSection<'a> {
     text: &'a str,
 }
 
-/// Every section of `text`, its node headings found as the region reader finds
-/// them: one quoted in a fence or a frontmatter value is none.
-// §FS-rhei-supervisor-rewrite.4 §FS-rhei-plan-language.2.1
+/// Every section of `text`, at each line the parser reads as a node heading:
+/// trimmed, with any whitespace inside; one quoted in a fence or a frontmatter
+/// value is none. §FS-rhei-supervisor-rewrite.4 §FS-rhei-plan-language.2.1
 fn plan_sections(
     text: &str,
     mut in_code: rhei_core::header::DocumentFence,
 ) -> Vec<PlanSection<'_>> {
     let mut starts: Vec<(usize, usize, &str)> = Vec::new();
     for (offset, line) in region_lines_with_offsets(text) {
-        if let Some((depth, id)) = node_heading_outside_code(line, &mut in_code) {
-            starts.push((offset, depth, id));
+        // The fence reads every line, a heading's included, as the parser's does.
+        let structure = outside_fence(&mut in_code, line);
+        if let Some(heading) = rhei_core::node_heading::read_node_heading(line).filter(|_| structure) {
+            starts.push((offset, usize::from(heading.level), heading.id));
         }
     }
     let ends = starts.iter().skip(1).map(|next| next.0).chain(std::iter::once(text.len()));
@@ -250,6 +267,9 @@ struct RegionVerdict {
     /// A ledger was rewritten and a State, result or Assignee line differs from
     /// spawn, which was therefore left as it is. §FS-rhei-supervisor-rewrite.6.1
     ledger_rewritten: bool,
+    /// The sections did not match the plan as loaded, so nothing was compared.
+    /// §FS-rhei-supervisor-rewrite.8.1
+    unconfirmed: bool,
 }
 
 /// The verdict on a region and where the region lies in the text judged.
@@ -261,7 +281,8 @@ struct RegionJudgement {
 
 /// Compare the region `current` holds now with `snapshot`, its text at spawn,
 /// descendant by descendant, matched by id; `moves` is `None` when a ledger was
-/// rewritten. `None` when the region cannot be found in either.
+/// rewritten, and `reloaded` holds the descendants of the plan `current` loads
+/// as. `None` when the region cannot be found in either.
 // §FS-rhei-supervisor-rewrite.4 §FS-rhei-supervisor-rewrite.5 §FS-rhei-supervisor-rewrite.8
 fn judge_region(
     baseline: &SupervisorBaseline,
@@ -269,11 +290,20 @@ fn judge_region(
     snapshot: &RegionSnapshot,
     local_id: &str,
     current: &str,
+    reloaded: &BTreeSet<String>,
 ) -> Option<RegionJudgement> {
     use rhei_core::header::DocumentFence;
     // A region holds no frontmatter: it starts at a node heading.
     let then = region_sections(&snapshot.text, DocumentFence::body(), local_id)?;
     let now = region_sections(current, DocumentFence::of_role(snapshot.role, current), local_id)?;
+    // Nothing is put back from sections the loaded plan does not confirm. §FS-rhei-supervisor-rewrite.8.1
+    let split = |sections: &RegionSections| -> BTreeSet<String> {
+        sections.descendants.iter().map(|section| format!("{}{}", baseline.prefix, section.id)).collect()
+    };
+    if split(&then) != baseline.descendants || split(&now) != *reloaded {
+        let verdict = RegionVerdict { unconfirmed: true, ..RegionVerdict::default() };
+        return Some(RegionJudgement { start: now.start, end: now.end, verdict });
+    }
     let present: BTreeSet<&str> = now.descendants.iter().map(|section| section.id).collect();
     let at_spawn: BTreeMap<&str, &PlanSection> =
         then.descendants.iter().map(|section| (section.id, section)).collect();

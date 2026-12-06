@@ -8,7 +8,7 @@
 
 mod supervisor_edit_lines {
     use super::super::*;
-    use super::supervisor_edits::{judge, machine, put_back, CHAIN};
+    use super::supervisor_edits::{baseline, judge, machine, parsed_descendants, put_back, snapshot, CHAIN};
 
     /// `CHAIN` with `old`, which it holds once, replaced by `new`.
     fn edited(old: &str, new: &str) -> String {
@@ -87,6 +87,41 @@ mod supervisor_edit_lines {
         assert_eq!(put_back(&verdict), appended);
     }
 
+    /// The heading of `1.3` retitled, in each shape the parser reads as the same node.
+    const RETITLED_1_3: [&str; 3] = [
+        "  #### Task 1.3: Re-review the lexer\n",
+        "####\tTask 1.3: Re-review the lexer\n",
+        "#### Task\t1.3: Re-review the lexer\n",
+    ];
+
+    /// §FS-rhei-supervisor-rewrite.4: a section starts at every line the parser
+    /// reads as a node heading, so an indented heading or one with a tab in it
+    /// is the same step retitled, and a child appended under such a heading is
+    /// appended, with nothing of the step above it changed.
+    #[test]
+    fn a_heading_the_parser_reads_as_the_same_node_starts_its_section() {
+        for heading in RETITLED_1_3 {
+            let now = edited("#### Task 1.3: Re-review\n", heading);
+            let fence = rhei_core::header::DocumentFence::body();
+            let ids: Vec<&str> = plan_sections(&now, fence).iter().map(|section| section.id).collect();
+            assert_eq!(ids, ["1", "1.1", "1.2", "1.3"], "{heading:?}");
+            assert_eq!(judge(&["1.2", "1.3"], Some(&[]), &now), RegionVerdict::default(), "{heading:?}");
+        }
+        let child = "\n #### Task 1.4: Follow-up\n**State:** fix\n**Prior:** Task 1.3\n\nMore.\n";
+        assert_eq!(judge(&["1.2", "1.3"], Some(&[]), &format!("{CHAIN}{child}")), RegionVerdict::default());
+    }
+
+    /// §FS-rhei-supervisor-rewrite.8: beside an indented heading, a forbidden
+    /// edit is put back and the indented step is left as the visit wrote it.
+    #[test]
+    fn a_forbidden_edit_beside_an_indented_heading_is_put_back_alone() {
+        let indented = edited("#### Task 1.3: Re-review\n", RETITLED_1_3[0]);
+        let now = indented.replace("**Prior:** Task 1.1\n", "**Prior:** Task 1.3\n");
+        let verdict = judge(&["1.2", "1.3"], Some(&[]), &now);
+        assert_eq!(verdict.items, ["Task ss.1.2's **Prior:** line"]);
+        assert_eq!(put_back(&verdict), indented);
+    }
+
     /// §FS-rhei-supervisor-rewrite.2: Prior ids are compared as the parser keeps
     /// them, so a repeated id is a change and an order is none.
     #[test]
@@ -100,6 +135,30 @@ mod supervisor_edit_lines {
         let both = prior(&["#### Task 1.3: R\n", "**Prior:** Task 1.1, Task 1.2\n"]);
         assert_eq!(both, prior(&["#### Task 1.3: R\n", "**Prior:** 1.2\n", "**Prior:** Task 1.1\n"]));
         assert_ne!(both, prior(&["#### Task 1.3: R\n", "**Prior:** Task 1.1, Task 1.2, 1.2\n"]));
+    }
+
+    /// §FS-rhei-supervisor-rewrite.8.1: where the split disagrees with the plan
+    /// as loaded, at spawn or at the reload, nothing is compared or put back,
+    /// even an edit that would be, and the run says why, uncharged.
+    #[test]
+    fn sections_the_loaded_plan_does_not_confirm_put_nothing_back() {
+        let rewired = edited("**Prior:** Task 1.1\n", "**Prior:** Task 1.3\n");
+        let mut spawn_disagrees = baseline(&["1.2", "1.3"]);
+        spawn_disagrees.descendants.insert("ss.1.9".into());
+        let exit = parsed_descendants(&rewired);
+        let unconfirmed = RegionVerdict { unconfirmed: true, ..RegionVerdict::default() };
+        let judged = judge_region(&spawn_disagrees, Some(&BTreeMap::new()), &snapshot(CHAIN), "1", &rewired, &exit);
+        assert_eq!(judged.expect("region").verdict, unconfirmed, "the spawn split disagrees");
+        let mut reloaded = exit.clone();
+        reloaded.remove("ss.1.3");
+        let at_spawn = baseline(&["1.2", "1.3"]);
+        let judged = judge_region(&at_spawn, Some(&BTreeMap::new()), &snapshot(CHAIN), "1", &rewired, &reloaded);
+        assert_eq!(judged.expect("region").verdict, unconfirmed, "the exit split disagrees");
+        assert_eq!(
+            sections_unconfirmed_warning("ss.1"),
+            "warning: Task ss.1's visit: the run could not read its subtree's sections as the \
+             parser does,\n         so it checked nothing on this attempt; the attempt is not charged."
+        );
     }
 
     /// A supervisor over a finished step and an untouched one whose spawn Prior
@@ -125,6 +184,7 @@ mod supervisor_edit_lines {
         let supervision = SupervisorBaseline {
             prefix: "ws.".into(),
             untouched: ["ws.1.2".to_string()].into(),
+            descendants: ["ws.1.1".to_string(), "ws.1.2".to_string()].into(),
             ledgers: Vec::new(),
             machine: machine(),
         };

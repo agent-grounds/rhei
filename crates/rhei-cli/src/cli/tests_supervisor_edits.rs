@@ -78,9 +78,19 @@ transitions:
         SupervisorBaseline {
             prefix: "ss.".to_string(),
             untouched: untouched.iter().map(|id| format!("ss.{id}")).collect(),
+            descendants: parsed_descendants(CHAIN),
             ledgers: Vec::new(),
             machine: machine(),
         }
+    }
+
+    /// What the plan parser makes of `1`'s descendants in `text`, a task file's
+    /// body, `ss.`-qualified: the set a loaded plan holds. §FS-rhei-supervisor-rewrite.8.1
+    pub(super) fn parsed_descendants(text: &str) -> BTreeSet<String> {
+        let kinds = "---\nstructure:\n  nodeKinds: [task, bug]\n---\n";
+        let rhei = rhei_core::parse(&format!("# Rhei: t\n{kinds}\n## Tasks\n\n{text}")).expect("parses");
+        let top = rhei.tasks.iter().find(|task| task.id.to_string() == "1").expect("Task 1");
+        descendant_ids(top).into_iter().map(|id| format!("ss.{id}")).collect()
     }
 
     pub(super) fn snapshot(text: &str) -> RegionSnapshot {
@@ -103,7 +113,7 @@ transitions:
             moves_after("", &ledger, &baseline.machine, &mut moves).expect("rows parse");
             moves
         });
-        let judged = judge_region(&baseline, moves.as_ref(), &snapshot(CHAIN), "1", now)
+        let judged = judge_region(&baseline, moves.as_ref(), &snapshot(CHAIN), "1", now, &parsed_descendants(now))
             .expect("the region is found");
         assert_eq!((judged.start, judged.end), (0, now.len()), "the region is the whole file");
         judged.verdict
@@ -224,7 +234,8 @@ transitions:
             }
             let mut moves = BTreeMap::new();
             moves_after("", "ss.1.2 fix@cancelled\n", &judged.machine, &mut moves).expect("row");
-            let verdict = judge_region(&judged, Some(&moves), &snapshot(&claimed), "1", &cancelled)
+            let reloaded = parsed_descendants(&cancelled);
+            let verdict = judge_region(&judged, Some(&moves), &snapshot(&claimed), "1", &cancelled, &reloaded)
                 .expect("region")
                 .verdict;
             assert_eq!(verdict, RegionVerdict::default(), "untouched: {untouched}");
@@ -232,7 +243,8 @@ transitions:
         let dropped = claimed.replace("**Assignee:** someone\n", "");
         let mut judged = baseline.clone();
         judged.untouched.insert("ss.1.2".into());
-        let verdict = judge_region(&judged, Some(&BTreeMap::new()), &snapshot(&claimed), "1", &dropped)
+        let reloaded = parsed_descendants(&dropped);
+        let verdict = judge_region(&judged, Some(&BTreeMap::new()), &snapshot(&claimed), "1", &dropped, &reloaded)
             .expect("region")
             .verdict;
         assert_eq!(verdict.items, ["Task ss.1.2's **Assignee:** line"]);
@@ -436,6 +448,7 @@ transitions:
         memory.supervision = Some(SupervisorBaseline {
             prefix: "flow.".into(),
             untouched: ["flow.1.2".to_string(), "flow.1.3".to_string()].into(),
+            descendants: descendant_ids(task),
             ledgers: Vec::new(),
             machine: machine.clone(),
         });

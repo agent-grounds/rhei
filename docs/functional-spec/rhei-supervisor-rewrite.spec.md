@@ -106,10 +106,13 @@ can no longer be rewritten.
 ## 4. Sections
 
 A descendant's **section** is its node heading and the lines under it, up to
-the next node heading at any depth or the end of the supervisor's region. Node
-headings are found as the region reader finds them: a copy of a heading line
-in a fenced block or a frontmatter value is not one ([§FS-rhei-plan-language.2.1](rhei-plan-language.spec.md#21-fenced-code-blocks)).
-A child's section is its own, judged on its own.
+the next node heading at any depth or the end of the supervisor's region. A
+node heading is every line the parser reads as one ([§FS-rhei-plan-language.2](rhei-plan-language.spec.md#2-grammar-ebnf)): once
+its surrounding whitespace is removed, three to six `#`, the node kind and the
+id with its colon, separated by any whitespace, so an indented heading or one
+with a tab in it starts a section exactly as it starts a node. A copy of a
+heading line in a fenced block or a frontmatter value is not one
+([§FS-rhei-plan-language.2.1](rhei-plan-language.spec.md#21-fenced-code-blocks)). A child's section is its own, judged on its own.
 
 Sections are matched by **id**, not by position or title. An id in the plan at
 exit and not at spawn is an appended descendant, with nothing to compare. Lines
@@ -204,6 +207,19 @@ After the put-back the run reloads. A plan that then fails to load, or fails
 validation with an error it did not have before the put-back, stops the run,
 attributed, as a refused restore does ([§FS-rhei-run.3.7.6](rhei-run.spec.md#376-stopping-attributed)).
 
+### 8.1. Sections the Parser Does Not Confirm
+
+The run puts back only what it has read as the parser reads it. Before
+anything is put back, the sections are checked against the plan as loaded: the
+descendant ids the snapshot splits into must be the supervisor's descendants in
+the plan loaded at spawn, and those the exit text splits into must be its
+descendants in the plan loaded at the reload, which the check loads again under
+the lock; a plan that no longer loads there confirms none. Where either
+differs, the run cannot say which lines belong to which step, so, as for a
+rewritten ledger ([§FS-rhei-supervisor-rewrite.6.1](rhei-supervisor-rewrite.spec.md#61-a-ledger-rewritten-during-the-visit)), it says why and holds back:
+nothing is put back, nothing is charged, no transition is held back, and the
+warning says it checked nothing on this attempt ([§FS-rhei-supervisor-rewrite.10](rhei-supervisor-rewrite.spec.md#10-what-the-operator-and-the-retry-read)).
+
 ## 9. The Charge
 
 A put-back is charged as a restore is ([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)). **No transition
@@ -249,6 +265,14 @@ transition is held back, and the run still warns:
 ```text
 warning: Task ss.1's visit: the transition ledger no longer starts with what it held when this attempt spawned,
          so no **State:**, result or **Assignee:** line was put back; the attempt is not charged.
+```
+
+Where the sections do not match the plan as loaded
+([§FS-rhei-supervisor-rewrite.8.1](rhei-supervisor-rewrite.spec.md#81-sections-the-parser-does-not-confirm)), the run warns in their place:
+
+```text
+warning: Task ss.1's visit: the run could not read its subtree's sections as the parser does,
+         so it checked nothing on this attempt; the attempt is not charged.
 ```
 
 The **reverted-text file** takes the name [§FS-rhei-run.3.7.7](rhei-run.spec.md#377-what-the-operator-reads) gives it and holds

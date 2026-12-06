@@ -18,6 +18,39 @@ fn evidence_run_ids(root: &Path) -> Vec<String> {
     runs
 }
 
+/// Every log path the store's records name, with the keys of the processes
+/// whose records name it: a start record's `log_path`, an end record's `log`.
+/// A narrowed reset reads it under the writer locks it holds and before it
+/// removes anything; a live run's finished records are written once, so no run
+/// lock is taken. §FS-rhei-evidence.10.1 §FS-rhei-reset.2.5.5
+fn evidence_log_owners(input: &Path) -> BTreeMap<String, BTreeSet<String>> {
+    let root = evidence_root_for(input);
+    let mut owners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for run in evidence_run_ids(&root) {
+        let Ok(entries) = fs::read_dir(evidence_dir(&root).join("runs").join(run)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(key) =
+                name.strip_suffix(".start.json").or_else(|| name.strip_suffix(".end.json"))
+            else {
+                continue;
+            };
+            let Some(record) = fs::read(entry.path())
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            else {
+                continue;
+            };
+            if let Some(log) = record["log_path"].as_str().or_else(|| record["log"]["path"].as_str()) {
+                owners.entry(log.to_string()).or_default().insert(key.to_string());
+            }
+        }
+    }
+    owners
+}
+
 /// The reset event document. Ordering comes from `runs`, never from `at`.
 /// §FS-rhei-evidence.10.1
 fn reset_event_value(
@@ -40,12 +73,14 @@ fn reset_event_value(
 }
 
 /// Write one reset event into the run root's store, when there is a store to
-/// keep; returns its id. §FS-rhei-evidence.10.1
+/// keep; returns its id. `log_owners` is what [`evidence_log_owners`] read
+/// before the reset removed anything. §FS-rhei-evidence.10.1
 fn write_reset_event(
     loaded: &LoadedPlan,
     input: &Path,
     scope: ResetScope<'_>,
     removed: &[PathBuf],
+    log_owners: &BTreeMap<String, BTreeSet<String>>,
 ) -> Option<String> {
     let root = evidence_root_for(input);
     if !evidence_dir(&root).is_dir() {
@@ -61,14 +96,24 @@ fn write_reset_event(
         .map(|path| evidence_relative(&root, path))
         .filter(|path| !Path::new(path).is_absolute())
         .collect();
+    // `{path, owner}` for each removed log and each process whose records
+    // named it, an optional v1 field. §FS-rhei-evidence.10.1 §FS-rhei-evidence.9.1
+    let owners: Vec<serde_json::Value> = removed
+        .iter()
+        .filter_map(|path| Some((path, log_owners.get(path)?)))
+        .flat_map(|(path, keys)| {
+            keys.iter().map(move |owner| serde_json::json!({ "path": path, "owner": owner }))
+        })
+        .collect();
     let event_id = uuid::Uuid::new_v4().to_string();
-    let event = reset_event_value(
+    let mut event = reset_event_value(
         &event_id,
         rheis,
         tickets,
         evidence_run_ids(&root),
         removed.into_iter().collect(),
     );
+    event["owners"] = serde_json::json!(owners);
     let path = evidence_dir(&root).join("events").join(format!("{event_id}.json"));
     match write_evidence_exclusively(&path, &event) {
         Ok(()) => Some(event_id),

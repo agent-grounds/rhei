@@ -51,7 +51,12 @@
       "required": ["path", "sha256"],
       "properties": {
         "path": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\][^\\\\]*$" },
-        "sha256": { "$ref": "#/$defs/sha256" }
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "On a log entry, optional: the key of the process whose records name the log; a path two processes wrote has one entry per owner. FS-rhei-evidence.9.1"
+        }
       }
     }
   }

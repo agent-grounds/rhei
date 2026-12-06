@@ -17,6 +17,18 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\][^\\\\]*$" }
+    },
+    "owners": {
+      "description": "Optional: each removed log with each process key whose records named it when the event was written; only those references are pruned. FS-rhei-evidence.10.1",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "owner"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "owner": { "type": "string", "minLength": 1 }
+        }
+      }
     }
   }
 }

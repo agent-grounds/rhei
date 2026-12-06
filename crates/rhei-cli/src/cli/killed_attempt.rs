@@ -234,11 +234,16 @@ fn killed_starts(root: &Path, log: &Path) -> Vec<KilledStart> {
             if canonical(&evidence_join(root, log_path)) != planned {
                 continue;
             }
+            // This process's own entry, where a reset left the path two owners.
+            // §FS-rhei-evidence.9.1
             let recorded_sha256 = manifest["files"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|file| file["path"].as_str() == Some(log_path))
+                .find(|file| {
+                    file["path"].as_str() == Some(log_path)
+                        && file["owner"].as_str().is_none_or(|owner| owner == key)
+                })
                 .and_then(|file| file["sha256"].as_str())
                 .map(str::to_string);
             let group = read(&dir.join(format!("{key}.group.json")))

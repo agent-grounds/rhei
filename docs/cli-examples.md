@@ -311,6 +311,23 @@ path a narrowed `rhei reset --rhei` or `rhei reset --task` removed is reported
 as pruned, not missing.
 See [§FS-rhei-verify](functional-spec/rhei-verify.spec.md#fs-rhei-verify-rhei-verify) and [§FS-rhei-evidence](functional-spec/rhei-evidence.spec.md#fs-rhei-evidence-per-invocation-evidence).
 
+A supervisor can reopen a child the live run has already finished, during its
+own visit, so that the same run works the child again:
+
+```bash
+rhei reset WORKSPACE --task plan.1.1 --yes
+rhei verify WORKSPACE --json
+```
+
+The run spawns the child again under an `invocation_id` of its own, and the
+first spawn's start record stays as it was written. The child's log path is
+used a second time in that run, so the reset event names the first spawn as the
+owner of the log it removed. Once the run has ended, `rhei verify` reports the
+first spawn's reference as pruned and checks the replacement's bytes, so an
+edit to the replacement is a mismatch; `rhei archive` packs that path once,
+with the replacement.
+See [§FS-rhei-reset.2.5.3](functional-spec/rhei-reset.spec.md#253-the-held-supervisor) and [§FS-rhei-evidence.10.1](functional-spec/rhei-evidence.spec.md#101-the-reset-event).
+
 Keep a run's evidence after its workspace is gone, or hand it to someone who
 has neither the workspace nor its snapshot cache. `rhei archive` packs one
 finished run into one uncompressed tar, checking it in place first and each

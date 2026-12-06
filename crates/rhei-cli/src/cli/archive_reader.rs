@@ -285,6 +285,8 @@ fn archive_member_findings(source: &ArchiveSource, findings: &mut Vec<VerifyFind
         .and_then(|bytes| serde_json::from_slice(bytes).ok())
         .unwrap_or_default();
     let named = source.named_members(&manifest);
+    // A pruned path a surviving reference still names holds its replacement. §FS-rhei-archive.2
+    let gone = pruned.gone(&manifest_named(&manifest));
     let events = source.listed(&source.index["events"]);
     let reported: BTreeSet<String> = findings
         .iter()
@@ -292,7 +294,7 @@ fn archive_member_findings(source: &ArchiveSource, findings: &mut Vec<VerifyFind
         .filter_map(|finding| finding.path.clone())
         .collect();
     for path in source.members.keys() {
-        if (!named.contains(path) || pruned.contains(path)) && !reported.contains(path) {
+        if (!named.contains(path) || gone.contains(path)) && !reported.contains(path) {
             findings.push(VerifyFinding::new("unlisted", run, Some(path.clone())));
         }
     }

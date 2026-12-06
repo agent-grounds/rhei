@@ -8,6 +8,9 @@ const EVIDENCE_MANIFEST_SCHEMA: &str = "rhei.evidence.manifest.v1";
 struct EvidenceContents {
     invocations: Vec<serde_json::Value>,
     files: BTreeMap<String, String>,
+    /// Each log, by its path and the key of the process whose records name it:
+    /// a path two processes of the run wrote keeps an entry per owner.
+    logs: BTreeMap<(String, String), String>,
     snapshots: Vec<serde_json::Value>,
     /// Each seal generation file a record names, with its hash now.
     seals: BTreeMap<String, String>,
@@ -47,6 +50,11 @@ fn evidence_contents(root: &Path, run_dir: &Path) -> EvidenceContents {
         let Ok(bytes) = fs::read(&path) else { continue };
         contents.files.insert(evidence_relative(root, &path), sha256_hex(&bytes));
         let Ok(record) = serde_json::from_slice::<serde_json::Value>(&bytes) else { continue };
+        // A process's records share one key, the stem of their names. §FS-rhei-evidence.2.1
+        let owner = [".start.json", ".end.json", ".group.json"]
+            .iter()
+            .find_map(|end| name.strip_suffix(end))
+            .unwrap_or_default();
         let objects = ["prompt", "config"]
             .iter()
             .filter_map(|field| record.get(*field))
@@ -56,7 +64,7 @@ fn evidence_contents(root: &Path, run_dir: &Path) -> EvidenceContents {
         }
         if let Some(log) = record.get("log").filter(|log| log.is_object()) {
             if let (Some(path), Some(hex)) = (log["path"].as_str(), log["sha256"].as_str()) {
-                contents.files.insert(path.to_string(), hex.to_string());
+                contents.logs.insert((path.to_string(), owner.to_string()), hex.to_string());
             }
         }
         let Some(key) = name.strip_suffix(".start.json") else { continue };
@@ -64,7 +72,7 @@ fn evidence_contents(root: &Path, run_dir: &Path) -> EvidenceContents {
         if !completed {
             if let Some(log) = record.get("log_path").and_then(|v| v.as_str()) {
                 if let Ok(found) = fs::read(evidence_join(root, log)) {
-                    contents.files.insert(log.to_string(), sha256_hex(&found));
+                    contents.logs.insert((log.to_string(), key.to_string()), sha256_hex(&found));
                 }
             }
         }
@@ -113,10 +121,25 @@ struct ManifestRun<'a> {
 fn evidence_manifest_value(root: &Path, run: ManifestRun<'_>) -> serde_json::Value {
     let run_dir = evidence_dir(root).join("runs").join(run.run_id);
     let contents = evidence_contents(root, &run_dir);
-    let files: Vec<serde_json::Value> = contents
+    // In path order, as before; a log entry also names its `owner`. §FS-rhei-evidence.9.1
+    let mut files: Vec<(&str, Option<&str>, &str)> = contents
         .files
         .iter()
-        .map(|(path, hex)| serde_json::json!({ "path": path, "sha256": hex }))
+        .map(|(path, hex)| (path.as_str(), None, hex.as_str()))
+        .chain(contents.logs.iter().map(|((path, owner), hex)| {
+            (path.as_str(), Some(owner.as_str()), hex.as_str())
+        }))
+        .collect();
+    files.sort();
+    let files: Vec<serde_json::Value> = files
+        .into_iter()
+        .map(|(path, owner, hex)| {
+            let mut entry = serde_json::json!({ "path": path, "sha256": hex });
+            if let Some(owner) = owner {
+                entry["owner"] = serde_json::json!(owner);
+            }
+            entry
+        })
         .collect();
     let mut accounting: Vec<serde_json::Value> = run
         .accounting

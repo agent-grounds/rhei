@@ -87,6 +87,50 @@ mod verify_findings {
         assert_eq!(codes(&verify_evidence(&root, None)), ["missing"]);
     }
 
+    /// What one reset event of `run-a` that removed `runtime/logs/a.log`
+    /// prunes, naming `owners` for it, or naming none as an older event did.
+    fn pruning(owners: Option<&[&str]>) -> PrunedReferences {
+        let mut event = serde_json::json!({
+            "kind": "reset", "runs": ["run-a"], "removed": ["runtime/logs/a.log"],
+        });
+        if let Some(owners) = owners {
+            let named: Vec<_> = owners
+                .iter()
+                .map(|owner| serde_json::json!({ "path": "runtime/logs/a.log", "owner": owner }))
+                .collect();
+            event["owners"] = serde_json::json!(named);
+        }
+        pruned_by_events(&[serde_json::to_vec(&event).expect("event")])["run-a"].clone()
+    }
+
+    /// A manifest's reference to `runtime/logs/a.log`, with its owner if any.
+    fn reference(owner: Option<&str>) -> serde_json::Value {
+        let mut entry = serde_json::json!({ "path": "runtime/logs/a.log", "sha256": "0" });
+        if let Some(owner) = owner {
+            entry["owner"] = serde_json::json!(owner);
+        }
+        entry
+    }
+
+    /// An event that names a removed log's owners prunes only their references:
+    /// the replacement a later spawn of the run wrote at that path is checked,
+    /// and survives into the archive. A reference with no owner, or an event
+    /// that names none, prunes path-wide, as an older event always did.
+    /// §FS-rhei-evidence.10.1 §FS-rhei-verify.3 §FS-rhei-archive.2
+    #[test]
+    fn a_reset_event_with_owners_prunes_only_the_references_they_wrote() {
+        let named = pruning(Some(&["first"]));
+        assert!(named.prunes(&reference(Some("first"))));
+        assert!(!named.prunes(&reference(Some("later"))), "the replacement is checked");
+        assert!(named.prunes(&reference(None)), "an owner-less reference is pruned path-wide");
+        let both = [reference(Some("first")), reference(Some("later"))];
+        assert!(named.gone(&both).is_empty(), "the replacement keeps its path");
+        assert!(named.gone(&both[..1]).contains("runtime/logs/a.log"));
+
+        let older = pruning(None);
+        assert!(older.prunes(&reference(Some("later"))), "an older event prunes path-wide");
+    }
+
     #[test]
     fn a_record_the_manifest_does_not_name_is_unlisted() {
         let (_dir, root) = store(b"log\n", b"log\n");

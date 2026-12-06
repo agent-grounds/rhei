@@ -24,6 +24,15 @@ impl SpawnPlan {
     fn invocation_visit(&self) -> InvocationVisit {
         InvocationVisit { visit: self.moves, identity: self.identity.clone() }
     }
+
+    /// Tell the run this plan's process is starting, so that a halt of its
+    /// visit after this writes a record of its own. Every spawn site calls it
+    /// at its launch, agent or program, alone or pooled, and none calls it
+    /// where it declines the visit. §FS-rhei-run-json.2.1 §FS-rhei-reset.2.5.3
+    fn launching(&self, task_id: &str, sink: &Arc<dyn rhei_tui::EventSink>) {
+        let of = self.invocation_visit();
+        sink.visit_launched(task_id, of.visit, of.identity.as_deref());
+    }
 }
 
 /// What holds a spent visit: its completion condition, still unmet, or the
@@ -163,8 +172,9 @@ type ReportedHalt = (String, u64, Option<String>, u64);
 
 /// The run's memory of the halts it has reported, around the run's sink: one
 /// record per ticket, visit, invocation and allowance in a run, whatever prints
-/// the line again. Every other event, the line included, passes as it is.
-/// §FS-rhei-run-json.2.1 §FS-rhei-run.3.6.1 §FS-rhei-inflight-refill.5.2
+/// the line again, until that visit's invocation is spawned again. Every other
+/// event, the line included, passes as it is.
+/// §FS-rhei-run-json.2.1 §FS-rhei-run.3.6.1 §FS-rhei-inflight-refill.5.2 §FS-rhei-reset.2.5.3
 struct SpentVisitsReported {
     inner: Arc<dyn rhei_tui::EventSink>,
     reported: Mutex<HashSet<ReportedHalt>>,
@@ -192,6 +202,14 @@ impl rhei_tui::EventSink for SpentVisitsReported {
 
     fn emit_together(&self, events: Vec<rhei_tui::RunEvent>) {
         self.inner.emit_together(events.into_iter().filter(|event| self.passes(event)).collect());
+    }
+
+    /// Forget the visit's record for this invocation, whatever its allowance;
+    /// another arm's stays. The spawn token is never part of a key.
+    fn visit_launched(&self, task: &str, visit: u64, identity: Option<&str>) {
+        let mut reported = self.reported.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        reported.retain(|(t, v, i, _)| !(t == task && *v == visit && i.as_deref() == identity));
+        self.inner.visit_launched(task, visit, identity);
     }
 }
 

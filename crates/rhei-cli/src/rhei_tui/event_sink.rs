@@ -23,6 +23,13 @@ pub trait EventSink: Send + Sync {
             self.emit(event);
         }
     }
+
+    /// A process of `task`'s visit `visit`, by the invocation `identity` names,
+    /// is about to start. The run spawns only a visit that is not spent, so a
+    /// sink that remembers the spent-visit halts it reported forgets that one:
+    /// a halt after this is a new spending. Every other sink ignores it.
+    /// §FS-rhei-run-json.2.1 §FS-rhei-reset.2.5.3
+    fn visit_launched(&self, _task: &str, _visit: u64, _identity: Option<&str>) {}
 }
 
 /// Composite sink that forwards every event to each inner sink in order.
@@ -47,6 +54,12 @@ impl EventSink for Tee {
     fn emit_together(&self, events: Vec<RunEvent>) {
         for sink in self.inners.iter() {
             sink.emit_together(events.clone());
+        }
+    }
+
+    fn visit_launched(&self, task: &str, visit: u64, identity: Option<&str>) {
+        for sink in self.inners.iter() {
+            sink.visit_launched(task, visit, identity);
         }
     }
 }

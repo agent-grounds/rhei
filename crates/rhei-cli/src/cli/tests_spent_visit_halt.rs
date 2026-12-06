@@ -107,6 +107,45 @@ mod spent_visit_halt {
         assert_eq!(allowances, vec![1, 2]);
     }
 
+    /// A halt printed again with no launch of its visit in between writes no
+    /// second record, whatever else launched: another arm of the visit, a later
+    /// visit, another ticket. §FS-rhei-run-json.2.1 §FS-rhei-run.3.6.1
+    #[test]
+    fn a_reprint_with_no_launch_of_its_visit_between_writes_one_record() {
+        let (recorded, sink) = run_sink();
+        halt(1, Some("model-a"), 1).emit(&sink);
+        sink.visit_launched("plan.1", 1, Some("model-b"));
+        sink.visit_launched("plan.1", 1, None);
+        sink.visit_launched("plan.1", 2, Some("model-a"));
+        sink.visit_launched("plan.2", 1, Some("model-a"));
+        halt(1, Some("model-a"), 1).emit(&sink);
+        assert_eq!(recorded.records().len(), 1, "a reprint is not a spending");
+        assert_eq!(recorded.lines().len(), 2, "the line is printed each time");
+    }
+
+    /// A visit spawned again since its record, as a `--task` reset inside the
+    /// run lets it be, is spent anew: its next halt writes a second record
+    /// under the same key, and a reprint after that still writes none.
+    /// §FS-rhei-run-json.2.1 §FS-rhei-reset.2.5.3
+    #[test]
+    fn a_launch_of_the_visit_between_two_halts_writes_a_second_record() {
+        let (recorded, sink) = run_sink();
+        halt(1, Some("model-a"), 1).emit(&sink);
+        halt(1, Some("model-b"), 1).emit(&sink);
+        sink.visit_launched("plan.1", 1, Some("model-a"));
+        for _ in 0..2 {
+            halt(1, Some("model-a"), 1).emit(&sink);
+            halt(1, Some("model-b"), 1).emit(&sink);
+        }
+        let keys: Vec<(u64, Option<String>, u64)> = recorded
+            .records()
+            .into_iter()
+            .map(|record| (record.visit, record.identity, record.allowance))
+            .collect();
+        let arm = |model: &str| (1, Some(model.to_string()), 1);
+        assert_eq!(keys, vec![arm("model-a"), arm("model-b"), arm("model-a")]);
+    }
+
     /// The line and its record are one emission, the record right after it.
     /// §FS-rhei-run-json.2.1
     #[test]

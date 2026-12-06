@@ -272,6 +272,7 @@ fn run_sequential_agent_invocation(
 
     let started_at = TuiInstant::now();
     let started_wall = SystemTime::now();
+    plan.launching(task_id_str, sink);
     sink.emit(RunEvent::SlotAssigned {
         slot: 0,
         task: task_id_str.clone(),

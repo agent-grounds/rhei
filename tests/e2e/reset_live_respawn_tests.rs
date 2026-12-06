@@ -1,9 +1,11 @@
 //! A child its supervisor reopens with `rhei reset --task` while the run that
 //! already finished it is still live runs again in that run, under an identity
 //! of its own, and the run's evidence still verifies (agent-grounds/rhei#837).
+//! A ticket reopened after the run halted it on a spent visit runs again too,
+//! and its next spending writes its own `spent_visit_halt` record.
 
 // §FS-rhei-reset.2.5.3 §FS-rhei-evidence.2.1 §FS-rhei-evidence.3.3 §FS-rhei-evidence.10.1
-// §FS-rhei-verify.3 §FS-rhei-archive.2
+// §FS-rhei-verify.3 §FS-rhei-archive.2 §FS-rhei-run-json.2.1
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -13,8 +15,9 @@ use super::archive_support::{
 };
 use super::evidence_support::assert_valid;
 use super::reset_live_respawn_support::{
-    agent_world, assert_no_collision, program_world, said, LiveReset,
+    agent_world, assert_no_collision, program_world, said, LiveReset, SpentReset,
 };
+use super::spent_visit_halt_support::{digest, halt_lines, payload, records_in, spent_records};
 use super::supervision_tests::assert_state_anywhere;
 use super::verify_findings_tests::finding;
 use super::*;
@@ -229,4 +232,58 @@ fn a_checkpoint_taken_before_a_live_reset_refuses_the_respawns_record() {
         "{first} is a spawn of the child: {identities:?}"
     );
     assert_ne!(record["invocation_id"], first, "the record now answers for the respawn");
+}
+
+/// Author note 5 on #789: `plan.1`'s only attempt spends its visit, `plan.2`
+/// reopens it with `rhei reset --task` in the live run, and the run spawns it
+/// again, which spends the reopened visit again. Each spending writes its halt
+/// line and its own `spent_visit_halt`, though both records name the same
+/// ticket, visit, invocation and allowance. A halt line reprinted by a spawn
+/// site that declines the visit, as the pool does once more, writes none.
+/// §FS-rhei-run-json.2.1 §FS-rhei-reset.2.5.3
+fn assert_each_spending_writes_its_record(parallel: bool) {
+    let mode = if parallel { "--parallel 2" } else { "sequential" };
+    let world = SpentReset::new();
+    let run = world.run(parallel);
+    assert_no_collision(&run);
+    assert_eq!(
+        run.status.code(),
+        Some(1),
+        "{mode}: the spent visit halts the run:\n{}",
+        said(&run)
+    );
+    let log = world.reset_log(&run);
+    assert!(log.starts_with("exit=0\nwaited for the halt: True"), "{mode}: the reset:\n{log}");
+    assert_eq!(world.spawns_of("plan.1"), 2, "{mode}: plan.1 runs again:\n{}", said(&run));
+    assert_eq!(world.spawns_of("plan.2"), 1, "{mode}: plan.2 delivers once");
+
+    let records = records_in(&run.stdout);
+    let found = spent_records(&records, "plan.1");
+    assert_eq!(found.len(), 2, "{mode}: a record per spending:\n{}", digest(&records));
+    assert_eq!(payload(found[0]), payload(found[1]), "{mode}: one key, twice");
+    // A halt after a spawn of plan.1 is a spending; any other is a reprint.
+    let (mut launched, mut spendings) = (false, 0);
+    let halts = halt_lines(&records, "plan.1");
+    for (at, record) in records.iter().enumerate() {
+        launched |= record["event"] == "slot_assigned" && record["task"] == "plan.1";
+        if !halts.iter().any(|halt| std::ptr::eq(*halt, record)) {
+            continue;
+        }
+        let recorded = records.get(at + 1).is_some_and(|next| next["event"] == "spent_visit_halt");
+        let seq = &record["seq"];
+        assert_eq!(recorded, launched, "{mode}: the halt at seq {seq}:\n{}", digest(&records));
+        spendings += usize::from(launched);
+        launched = false;
+    }
+    assert_eq!(spendings, 2, "{mode}: two spendings:\n{}", digest(&records));
+}
+
+#[test]
+fn a_spent_visit_reopened_in_its_live_run_writes_a_second_spent_visit_halt_record() {
+    assert_each_spending_writes_its_record(false);
+}
+
+#[test]
+fn a_spent_visit_reopened_in_its_live_pool_writes_a_second_spent_visit_halt_record() {
+    assert_each_spending_writes_its_record(true);
 }

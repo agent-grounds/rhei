@@ -131,6 +131,7 @@ fn run_sequential_program_work_items(
 
         let started_at = std::time::Instant::now();
         let started_wall = std::time::SystemTime::now();
+        plan.launching(task_id_str, sink);
         sink.emit(RunEvent::SlotAssigned {
             slot: 0,
             task: task_id_str.clone(),

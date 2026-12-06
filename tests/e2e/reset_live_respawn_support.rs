@@ -5,11 +5,15 @@
 //! The supervisor snapshots every evidence start record before each reset, so
 //! a case can tell that the reset kept the first spawn's record byte for byte,
 //! and takes a summary checkpoint, which a case replays after the run.
+//!
+//! A second world reopens a ticket the run halted on a spent visit rather than
+//! one it finished, for the `spent_visit_halt` record its next spending writes.
 
-// §FS-rhei-reset.2.5.3 §FS-rhei-evidence.2.1 §FS-rhei-evidence.10.1
+// §FS-rhei-reset.2.5.3 §FS-rhei-evidence.2.1 §FS-rhei-evidence.10.1 §FS-rhei-run-json.2.1
 use std::fs;
 use std::path::PathBuf;
 
+use super::budget_support::{agent_defaults, home_for, write_machine_settings};
 use super::supervision_tests::{
     setup_supervision, setup_supervision_with_agent, supervision_agent_script, supervision_machine,
     REVIEW_FIX_PLAN,
@@ -203,4 +207,106 @@ pub(super) fn assert_no_collision(run: &CliRun) {
         "the re-spawn collided with the first spawn's evidence start record:\n{}",
         said(run)
     );
+}
+
+/// `plan.1` has one attempt and never writes its declared output, so each of
+/// its visits is spent. Separate ticket files and a concurrent state keep
+/// `--parallel 2` in the worker pool (§FS-rhei-run.2.5).
+const SPENT_MACHINE: &str = r#"name: spent-visit
+version: 1
+states:
+  work:
+    initial: true
+    concurrent: true
+    description: Deliver
+    agent: mock
+    attempts: 1
+    outputs:
+      - name: delivery
+        path: runtime/exports/{task_id}/delivery.md
+  done: { description: Finished, final: true }
+  cancelled: { description: Dropped, final: true }
+transitions:
+  - { from: work, to: done, description: Delivered }
+  - { from: "*", to: cancelled, description: Dropped }
+"#;
+
+/// Each ticket logs its spawn and writes its result. `plan.2`, independent of
+/// `plan.1`, waits until the run has written `plan.1`'s first
+/// `spent_visit_halt` to `runtime/events.jsonl`. Then it reopens `plan.1` from
+/// the workspace root, logs what the reset said and delivers its own output.
+const SPENT_AGENT: &str = r#"import subprocess
+import time
+# Relative where the root is also the working directory. §FS-rhei-agents.4.1
+root = pathlib.Path(os.path.abspath(env('RHEI_ROOT')))
+task = env('RHEI_TASK_ID')
+append(root / 'runtime' / 'spawns.log', task + '\n')
+write(root / 'runtime' / 'results' / (task + '.md'), 'tried\n')
+if task == 'plan.2':
+    events = root / 'runtime' / 'events.jsonl'
+    until = time.monotonic() + 60
+    halted = False
+    while not halted and time.monotonic() < until:
+        text = events.read_text(encoding='utf-8') if events.exists() else ''
+        halted = any('"spent_visit_halt"' in line and '"plan.1"' in line
+                     for line in text.splitlines())
+        if not halted:
+            time.sleep(0.05)
+    reset = subprocess.run(
+        [RHEI_BINARY, '--state-machine', 'states.yaml', 'reset', '.', '--task', 'plan.1', '--yes'],
+        cwd=str(root), capture_output=True, text=True)
+    write(root.parent / 'reset.log', 'exit={}\nwaited for the halt: {}\n{}{}'.format(
+        reset.returncode, halted, reset.stdout, reset.stderr))
+    write(root / 'runtime' / 'exports' / task / 'delivery.md', 'done\n')
+"#;
+
+/// The world of author note 5 on #789: a spent visit reopened in its live run.
+pub(super) struct SpentReset {
+    temp: TestDir,
+    dir: PathBuf,
+}
+
+impl SpentReset {
+    pub(super) fn new() -> Self {
+        let temp = unique_temp_dir("rhei-837-spent-reset");
+        let dir = temp.join("plan");
+        fs::create_dir_all(dir.join("tasks")).expect("create the plan");
+        write_fixture_file(&dir, "index.rhei.md", "# Rhei: Spent visit reopened\n");
+        write_fixture_file(&dir, "tasks/1.md", "### Task 1: Deliver\n**State:** work\n");
+        write_fixture_file(&dir, "tasks/2.md", "### Task 2: Reopen\n**State:** work\n");
+        write_fixture_file(&dir, "states.yaml", SPENT_MACHINE);
+        let body = SPENT_AGENT.replace("RHEI_BINARY", &py(&rhei_binary().display().to_string()));
+        let agent = write_python_agent(&temp, "agent.py", &body);
+        write_machine_settings(&dir, &agent_defaults(&agent, ""));
+        Self { temp, dir }
+    }
+
+    /// `rhei run . --json`, alone or with `--parallel 2`.
+    pub(super) fn run(&self, parallel: bool) -> CliRun {
+        let mut args = vec!["run", ".", "--json", "--no-callbacks", "--no-dashboard"];
+        if parallel {
+            args.extend(["--parallel", "2"]);
+        }
+        let mut command = rhei_command(home_for(&self.dir));
+        let out = command
+            .current_dir(&self.dir)
+            .env("GIT_CEILING_DIRECTORIES", &self.dir)
+            .args(["--state-machine", "states.yaml"])
+            .args(args)
+            .output()
+            .expect("rhei run starts");
+        CliRun::from(&out)
+    }
+
+    /// What `plan.2`'s reset printed, `exit=<code>` first; `run` says why not.
+    pub(super) fn reset_log(&self, run: &CliRun) -> String {
+        fs::read_to_string(self.temp.join("reset.log"))
+            .unwrap_or_else(|err| panic!("plan.2 never reset plan.1: {err}\n{}", said(run)))
+    }
+
+    /// How often `ticket` was spawned.
+    pub(super) fn spawns_of(&self, ticket: &str) -> usize {
+        let log = fs::read_to_string(self.dir.join("runtime/spawns.log")).unwrap_or_default();
+        log.lines().filter(|line| *line == ticket).count()
+    }
 }

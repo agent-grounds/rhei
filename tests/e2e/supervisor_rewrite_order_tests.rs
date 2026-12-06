@@ -174,3 +174,27 @@ fn a_supervising_exit_held_under_parallel_is_checked_when_it_settles() {
     assert_success(&second.run);
     assert_task_state(&chain.ws, &chain.machine, "1", "completed");
 }
+
+/// After the last step finished, the supervisor appends a follow-up step with
+/// the usual blank line before its heading. That blank line falls in the
+/// finished step's section by position only, so nothing is put back, nothing
+/// is charged, and the follow-up runs.
+// §FS-rhei-supervisor-rewrite.4 §FS-rhei-supervisor-rewrite.1
+#[test]
+fn a_step_appended_after_the_finished_last_step_is_no_edit_to_it() {
+    let chain = Chain::new(
+        "append-after-finished",
+        Machine::Example,
+        r#"if visit == 5 and attempt == 1:
+    append_text('\n#### Task 1.5: Follow-up\n**State:** fix\n**Prior:** Task 1.4\n\nDo the follow-up.\n')"#,
+    );
+    let ran = chain.run(&[]);
+    assert!(!ran.combined().contains("may not change"), "{}", ran.output());
+    assert!(chain.supervisor_reverts().is_empty(), "nothing charged\n{}", chain.journal());
+    let spawns = chain.spawns();
+    assert!(spawns.iter().any(|l| l == "ss.1.5 fix visit=1 attempt=1"), "1.5 runs: {spawns:#?}");
+    assert!(!spawns.iter().any(|l| l == "ss.1 supervising visit=5 attempt=2"), "{spawns:#?}");
+    assert_success(&ran.run);
+    assert_task_state(&chain.ws, &chain.machine, "1.5", "completed");
+    assert_task_state(&chain.ws, &chain.machine, "1", "completed");
+}

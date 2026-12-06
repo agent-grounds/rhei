@@ -103,7 +103,22 @@ fn restored_whole(then: &[&str], now: &[&str], allowance: &Allowance) -> String 
     if allowance.rewritten || allowance.terminal() {
         replace_result_links(&mut out, &result_links(now));
     }
+    keep_trailing_blanks(&mut out, now);
     out.concat()
+}
+
+/// `out` ending in the blank lines `now` ends in, which are not compared, so a
+/// put-back leaves them as the visit left them. §FS-rhei-supervisor-rewrite.4
+fn keep_trailing_blanks(out: &mut Vec<String>, now: &[&str]) {
+    let blank = |line: &str| line.trim().is_empty();
+    while out.last().is_some_and(|line| blank(line)) {
+        out.pop();
+    }
+    let kept = now.iter().rev().take_while(|line| blank(line)).count();
+    if let Some(last) = out.last_mut().filter(|last| kept > 0 && !last.ends_with('\n')) {
+        last.push_str(ending_of(now[0]));
+    }
+    out.extend(now[now.len() - kept..].iter().map(|line| line.to_string()));
 }
 
 /// A deleted descendant's text from spawn, its State line naming what the

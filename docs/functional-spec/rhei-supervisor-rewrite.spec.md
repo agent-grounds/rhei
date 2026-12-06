@@ -113,7 +113,11 @@ A child's section is its own, judged on its own.
 Sections are matched by **id**, not by position or title. An id in the plan at
 exit and not at spawn is an appended descendant, with nothing to compare. Lines
 are compared as the region reader reads them, ignoring line endings and a
-leading byte-order mark ([§REQ-cross-platform.9](../requirements/cross-platform.md#9-an-authored-file-reads-the-same-whatever-editor-saved-it)).
+leading byte-order mark ([§REQ-cross-platform.9](../requirements/cross-platform.md#9-an-authored-file-reads-the-same-whatever-editor-saved-it)). The blank lines at the end of a
+section are not compared, and a put-back leaves them as the visit left them:
+the blank line in front of a heading belongs to the section above it only by
+position, so a descendant appended after a step, the usual blank line before
+its heading included, changes nothing of that step.
 
 The supervisor's own section ends at its first child's heading. Text appended
 at the end of its task file therefore lands in the last descendant's section

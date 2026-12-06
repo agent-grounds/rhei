@@ -18,8 +18,9 @@ const KILLED_ENDING: &str = "killed";
 #[derive(Debug)]
 enum TakenLog {
     /// A killed attempt of this visit: every condition of §FS-rhei-evidence.11.1
-    /// holds. Its start record's `started_at`.
-    Killed { started: String },
+    /// holds. Its start record's `started_at` and `invocation_id`, which its
+    /// recovered spawn record keeps (§FS-rhei-agents.8.4).
+    Killed { started: String, invocation_id: Option<String> },
     /// A program whose run was killed while it ran: only the `kind` fails.
     Program,
     /// The killed worker's group is not gone, and these are what is left in it.
@@ -189,6 +190,7 @@ impl KilledStart {
         match (record["kind"].as_str(), program, &self.group) {
             (Some("agent"), false, Some(WorkerLiveness::Gone)) => TakenLog::Killed {
                 started: record["started_at"].as_str().unwrap_or_default().to_string(),
+                invocation_id: record["invocation_id"].as_str().map(str::to_string),
             },
             (Some("program"), true, Some(WorkerLiveness::Gone)) => TakenLog::Program,
             (Some("agent"), false, None) => TakenLog::NoGroupRecord,

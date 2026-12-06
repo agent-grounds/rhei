@@ -183,6 +183,7 @@ include!("cli/task_tooling_references.rs");
 include!("cli/orchestrator_timeout_validation.rs");
 include!("cli/agent_log_files.rs");
 include!("cli/agent_spawn_records.rs");
+include!("cli/spawn_identity.rs");
 include!("cli/spawn_record_writes.rs");
 include!("cli/retry_discovery.rs");
 include!("cli/retry_command.rs");

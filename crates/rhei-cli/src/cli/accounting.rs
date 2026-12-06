@@ -588,6 +588,8 @@ fn accounting_capture_path_for_spawn(
     )))
 }
 
+/// An agent's readable `<task>::<state>::<target>::visit-<visit>` prefix, which
+/// [`attempt_invocation_id`] completes. §FS-rhei-cost-accounting.3.7
 fn accounting_invocation_id(
     task_id: &str,
     state: &str,
@@ -595,32 +597,8 @@ fn accounting_invocation_id(
     visit: u64,
 ) -> String {
     let target_slug = resolved_agent_target_slug(resolved);
-    format!(
-        "{}::{}::{}::visit-{}",
-        safe_accounting_file_segment(task_id),
-        safe_accounting_file_segment(state),
-        safe_accounting_file_segment(target_slug.as_deref().unwrap_or(resolved.agent.id())),
-        visit
-    )
-}
-
-/// The opaque identity of one attempt, built from the run and the persisted
-/// spawn-plan facts rather than a second retry counter.
-// §FS-rhei-cost-accounting.3.7 §FS-rhei-cost-accounting.8.1
-fn accounting_attempt_invocation_id(
-    task_id: &str,
-    state: &str,
-    resolved: &ResolvedAgent,
-    visit: u64,
-    run_id: &str,
-    moves: u64,
-    attempt: u64,
-) -> String {
-    format!(
-        "{}::run-{}::move-{moves}::attempt-{attempt}",
-        accounting_invocation_id(task_id, state, resolved, visit),
-        safe_accounting_file_segment(run_id),
-    )
+    let target = target_slug.as_deref().unwrap_or(resolved.agent.id());
+    invocation_visit_prefix(task_id, state, target, visit)
 }
 
 /// Configure streamed usage with the spawn plan's already-created identity.

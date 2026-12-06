@@ -86,7 +86,7 @@ impl NamedSpawn<'_> {
         let program = self.machine.states.get(state_name).is_some_and(|def| def.program.is_some());
         while plan.log.exists() {
             let verdict = classify_taken_log(&plan, self.task_root, task_id, state_name, program);
-            let TakenLog::Killed { started } = &verdict else {
+            let TakenLog::Killed { started, invocation_id } = &verdict else {
                 // §FS-rhei-agents.8.1: a log the record at its name puts at an earlier stay.
                 let verdict = match (verdict, plan.earlier_stay_record()) {
                     (TakenLog::Unaccounted, Some(record)) => TakenLog::EarlierStay {
@@ -97,6 +97,11 @@ impl NamedSpawn<'_> {
                 };
                 return Err(PlanRefusal::Taken { log: plan.log, verdict });
             };
+            // The plan is the killed attempt's, so it takes that process's identity
+            // for its record; the plan that follows mints its own. §FS-rhei-agents.8.4
+            plan.invocation = invocation_id.clone().map(|invocation_id| {
+                AccountingAttemptIdentity { invocation_id, run_id: None }
+            });
             let killed = match worker {
                 Some(worker) => write_killed_record(&plan, started, task_id, state_name, worker)
                     .map_err(|error| PlanRefusal::Unrecorded { log: plan.log.clone(), error })?,
@@ -148,6 +153,7 @@ fn killed_record(
         grants: base.map(|base| base.grants.clone()).unwrap_or_default(),
         attempt_charged,
         kind: "agent".to_string(),
+        invocation_id: plan.invocation.as_ref().map(|identity| identity.invocation_id.clone()),
         worker: worker.to_string(),
         log: plan.log.clone(),
         started: started.to_string(),

@@ -92,7 +92,6 @@ fn spawn_parallel_agent_work_item(
             return Ok(ParallelAgentSpawnOutcome::PlanRefused);
         }
     };
-    attach_agent_accounting(&mut plan, task_id, state, &item.resolved, visit_count, run_id);
     let budget =
         resolve_attempt_budget(machine.states.get(item.current_state.as_str()), settings);
     plan.evidence_state = agent_evidence_state(machine.states.get(item.current_state.as_str()), budget);
@@ -132,13 +131,17 @@ fn spawn_parallel_agent_work_item(
         budget_run,
     )?;
     // Initial fills, refills and fanout retain evidence per invocation. §FS-rhei-run.3.4
-    let Some(budget_arm) = spawn_refusals.admission(
+    let Some(admitted) = spawn_refusals.admission(
         task_id, state, identity.as_deref(), log_number, admitted, sink,
     ) else {
         return Ok(ParallelAgentSpawnOutcome::Skipped);
     };
     // Named by every receipt this arm writes. §FS-rhei-budgets.6.2.1
-    plan.budget_arm = budget_arm;
+    plan.budget_arm = admitted.arm;
+    // The sequential site's identity rule, through the same function. §FS-rhei-cost-accounting.3.7
+    attach_agent_accounting(
+        &mut plan, task_id, state, &item.resolved, visit_count, run_id, admitted.token,
+    );
     // Bound while both roots still have their own names: the rebind below
     // shadows the project root, and the two differ only in a Panta project.
     // §FS-rhei-snapshots.7
@@ -456,7 +459,7 @@ fn spawn_parallel_agent_work_item(
                     sink: &sink_for_thread,
                 },
                 plan_for_thread
-                    .accounting
+                    .invocation
                     .as_ref()
                     .expect("agent spawn plans carry accounting identity"),
             );

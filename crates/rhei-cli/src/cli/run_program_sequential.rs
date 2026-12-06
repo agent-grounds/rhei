@@ -23,6 +23,7 @@ fn run_sequential_program_work_items(
     opts: &RunOptions,
     executable_environment: &RunningExecutableEnvironment,
     workspace_root: &Path,
+    run_id: &str,
     sink: &Arc<dyn rhei_tui::EventSink>,
     progress: &mut AgentPassProgress<'_>,
 ) -> MietteResult<()> {
@@ -87,7 +88,7 @@ fn run_sequential_program_work_items(
         let site = SpawnSite { machine, task, loaded: &loaded, settings, reset: &machines.reset };
         let plan =
             site.plan(&task_workspace_root, &task_runtime_dir, current_state, visit_count, None, "");
-        let plan = match progress.spawn_refusals.observe(
+        let mut plan = match progress.spawn_refusals.observe(
             task_id_str, current_state, None, plan, sink,
         ) {
             Ok((plan, _)) => plan,
@@ -117,6 +118,8 @@ fn run_sequential_program_work_items(
             progress.stalled_tasks.insert(task_id_str.clone());
             continue;
         }
+        // Once the visit may run, the process gets its identity. §FS-rhei-evidence.2.1
+        attach_program_identity(&mut plan, task_id_str, current_state, visit_count, run_id);
         let log = plan.log.clone();
 
         run_info!("\nSpawning program for Task {}: {}", task_id_str, task.title);

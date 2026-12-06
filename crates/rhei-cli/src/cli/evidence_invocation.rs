@@ -16,24 +16,6 @@ struct EvidenceInvocation {
     start_path: PathBuf,
 }
 
-/// A program's invocation id: the agent's spelling with `program` as its
-/// target segment. §FS-rhei-evidence.2.1
-fn program_invocation_id(
-    task_id: &str,
-    state: &str,
-    visit: u64,
-    run_id: &str,
-    moves: u64,
-    attempt: u64,
-) -> String {
-    format!(
-        "{}::{}::program::visit-{visit}::run-{}::move-{moves}::attempt-{attempt}",
-        safe_accounting_file_segment(task_id),
-        safe_accounting_file_segment(state),
-        safe_accounting_file_segment(run_id),
-    )
-}
-
 /// The argument list handed to the OS, with the prompt shown as `<prompt>`.
 /// §FS-rhei-evidence.3.2
 fn evidence_argv(cmd: &std::process::Command, prompt: Option<&str>) -> Vec<String> {
@@ -163,7 +145,7 @@ struct AgentEvidenceStart<'a> {
 /// A record that cannot be written refuses the spawn. §FS-rhei-evidence.3.3
 fn begin_agent_evidence(start: AgentEvidenceStart<'_>) -> MietteResult<Option<EvidenceInvocation>> {
     let Some(run) = evidence_run_holding(start.log_path) else { return Ok(None) };
-    let Some(id) = start.plan.accounting.as_ref().map(|a| a.invocation_id.clone()) else {
+    let Some(id) = start.plan.invocation.as_ref().map(|a| a.invocation_id.clone()) else {
         return Ok(None);
     };
     let argv = evidence_argv(start.cmd, Some(start.prompt));
@@ -208,14 +190,10 @@ fn begin_program_evidence(
     let Some(run) = evidence_run_holding(log_path) else { return Ok(None) };
     let task_id = &context.task.id.to_string();
     let state_name = context.state_name;
-    let visit = render_visit_count(
-        context.metadata,
-        &context.task.id,
-        state_name,
-        context.current_state_raw,
-        context.machine,
-    );
-    let id = program_invocation_id(task_id, state_name, visit, &run.run_id, plan.moves, plan.attempt);
+    // The spawn site gave the process its identity, by the agents' rule. §FS-rhei-evidence.2.1
+    let Some(id) = plan.invocation.as_ref().map(|identity| identity.invocation_id.clone()) else {
+        return Ok(None);
+    };
     let argv = evidence_argv(cmd, None);
     let config = serde_json::json!({
         "program": {

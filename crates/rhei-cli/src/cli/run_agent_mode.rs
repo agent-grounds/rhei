@@ -252,6 +252,7 @@ impl RunMode for AgentMode {
                     opts,
                     live.executable_environment(),
                     workspace_root,
+                    &scene.identity.id,
                     &scene.sink,
                     &mut progress,
                 )

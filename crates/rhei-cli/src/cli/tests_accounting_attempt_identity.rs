@@ -179,3 +179,69 @@ fn attempt_identity_ambiguous_timing_and_inconsistent_facts_remain_conflicts() {
         error.contains("inconsistent.json") && error.contains("valid.json")
     }));
 }
+
+/// A spawn record of `plan.1` in `work`, as the run writes one: the first
+/// attempt of visit 0, naming the exact process it answers for.
+fn write_spawn_record(root: &Path, invocation_id: &str) {
+    let dir = spawn_records_dir(&root.join("runtime"));
+    fs::create_dir_all(&dir).expect("spawns directory");
+    let record = serde_json::json!({
+        "task": "plan.1", "state": "work", "moves": 0, "attempt": 1, "charged": 1,
+        "kind": "agent", "invocation_id": invocation_id, "worker": "codex", "log": "l",
+        "started": "2026-09-01T10:01:00Z", "ended": "2026-09-01T10:01:01Z",
+        "duration": "1s", "code": 0, "ending": "exited",
+    });
+    fs::write(dir.join("task-plan.1-work.json"), serde_json::to_vec(&record).expect("json"))
+        .expect("write spawn record");
+}
+
+/// An attempt-scoped record of `plan.1` in `work` with spawn token `token`.
+fn spawned_attempt(token: &str, started_at: &str, total: u64) -> AccountingInvocationRecord {
+    let mut record = legacy_attempt(Some("same-run"), started_at, started_at, total);
+    record.invocation_id =
+        format!("plan.1::work::codex::visit-1::spawn-{token}::run-same-run::move-0::attempt-1");
+    record
+}
+
+/// After a reset inside one run, the reopened spawn repeats its first spawn's
+/// task, state, moves and attempt. Its spawn record names its own process, so
+/// the first spawn's record does not answer for it: until its own record is
+/// there, it is unrecorded. §FS-rhei-cost-accounting.6.2.1
+#[test]
+fn a_reopened_spawn_is_not_answered_by_an_older_record_with_its_moves_and_attempt() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("root");
+    let first = spawned_attempt("first", "2026-09-01T10:00:00Z", 100);
+    let reopened = spawned_attempt("reopened", "2026-09-01T10:01:00Z", 200);
+    write_attempt_record(&root, "first.json", &first);
+    write_spawn_record(&root, &reopened.invocation_id);
+    let entries = [roots_entry(&root, &["plan"], false)];
+
+    let inspection = read_cost_inspection_over(&entries, &None);
+    assert_eq!(inspection.unrecorded.len(), 1, "the reopened spawn has no record yet");
+    let summary = inspection.summary.expect("a summary");
+    assert_eq!(summary.unrecorded_agent_invocation_count, 1);
+
+    write_attempt_record(&root, "reopened.json", &reopened);
+    let inspection = read_cost_inspection_over(&entries, &None);
+    assert!(inspection.unrecorded.is_empty(), "its own record answers for it");
+    let summary = inspection.summary.expect("a summary");
+    assert_eq!(summary.invocation_count, 2, "two processes, both counted");
+    assert_eq!(summary.total.value, Some(300));
+}
+
+/// Exact-copy deduplication holds for an id that carries a spawn token: the
+/// same record read twice is one invocation, and no conflict.
+/// §FS-rhei-cost-accounting.3.7 §FS-rhei-panta.6.5
+#[test]
+fn a_spawn_scoped_record_read_twice_is_counted_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("root");
+    let record = spawned_attempt("only", "2026-09-01T10:00:00Z", 100);
+    write_attempt_record(&root, "one.json", &record);
+    write_attempt_record(&root, "copy.json", &record);
+    let inspection = read_cost_inspection_over(&[roots_entry(&root, &["plan"], false)], &None);
+    assert_eq!(inspection.invocations.len(), 1, "an exact copy is one record");
+    assert!(inspection.errors.is_empty(), "an exact copy is no conflict: {:?}", inspection.errors);
+    assert_eq!(inspection.summary.expect("a summary").total.value, Some(100));
+}

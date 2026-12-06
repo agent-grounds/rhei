@@ -242,6 +242,7 @@ Raise it.
                 grants: Vec::new(),
                 attempt_charged: true,
                 kind: "program".into(),
+                invocation_id: None,
                 worker: "note".into(),
                 log: attempt.log.clone(),
                 started: String::new(),

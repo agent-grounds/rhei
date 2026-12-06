@@ -37,7 +37,15 @@ enum BudgetAdmission {
     /// `arm` is the reservation this spawn was admitted on: the name every later
     /// receipt of *this* arm is written against, so a fanout's sibling arms never
     /// stand in for each other. §FS-rhei-budgets.6.2.1
-    Admitted { bounds: Vec<rhei_tui::BoundReport>, note: Option<String>, arm: Option<String> },
+    ///
+    /// `token` is the UUID of the arm's `attempt:<uuid>`, which the spawn takes
+    /// as its spawn token rather than minting a second. §FS-rhei-cost-accounting.3.7
+    Admitted {
+        bounds: Vec<rhei_tui::BoundReport>,
+        note: Option<String>,
+        arm: Option<String>,
+        token: String,
+    },
     /// A bound, or an account that cannot be trusted, refused the spawn. The
     /// text is the whole halt of §FS-rhei-budgets.8, ready to print, and the
     /// record carries the same facts in a form a reader can route on.
@@ -353,7 +361,8 @@ fn budget_admit_spawn(
     // goes to the first arm of a visit and later arms take an invocation unit
     // alone. One applied edge, however many arms. §FS-rhei-budgets.4.2
     let travel = with_claims(|claims| !claims.contains_key(task_id_str));
-    let attempts = [format!("attempt:{}", uuid::Uuid::new_v4())];
+    let token = uuid::Uuid::new_v4().to_string();
+    let attempts = [format!("attempt:{token}")];
     // An envelope of one lets a nested `rhei run` draw a single admission
     // through the ancestry path, which is the one door anything a program
     // does is counted through. §FS-rhei-budgets.7
@@ -418,7 +427,7 @@ fn budget_admit_spawn(
             });
             // One arm per admission, so its one reservation names it. §FS-rhei-budgets.6.2.1
             let arm = group.reservation_ids.first().cloned();
-            Ok(BudgetAdmission::Admitted { bounds: reports, note, arm })
+            Ok(BudgetAdmission::Admitted { bounds: reports, note, arm, token })
         }
         Err(refusal) => Ok(BudgetAdmission::Refused {
             halt: budget_halt_text(&refusal, &bounds, &journal),

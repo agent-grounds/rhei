@@ -13,6 +13,14 @@ struct SpawnRefusal {
     reason: String,
 }
 
+/// What an admitted spawn carries on: the arm every receipt of it names, and
+/// the token admission minted for it, `None` both where nothing is accounted.
+/// §FS-rhei-budgets.6.2.1 §FS-rhei-cost-accounting.3.7
+struct SpawnAdmitted {
+    arm: Option<String>,
+    token: Option<String>,
+}
+
 /// Run-local refusals, retained across passes so a poll's refused next look
 /// explains the eventual halt too. Admission and allocation evidence have
 /// independent lifetimes for each invocation. §FS-rhei-run.3.4
@@ -27,7 +35,7 @@ impl SpawnRefusals {
     /// every pool fill, and retain its cause for the final halt. Success clears
     /// only this invocation's admission evidence, never an allocation refusal
     /// or another fanout arm's evidence. `None` takes the caller's stall path;
-    /// `Some` carries the admitted accounting arm, if any. §FS-rhei-run.3.4
+    /// `Some` carries the admitted accounting arm and token, if any. §FS-rhei-run.3.4
     fn admission(
         &mut self,
         task: &str,
@@ -36,19 +44,19 @@ impl SpawnRefusals {
         arrival: LogNumber,
         admitted: BudgetAdmission,
         sink: &Arc<dyn rhei_tui::EventSink>,
-    ) -> Option<Option<String>> {
+    ) -> Option<SpawnAdmitted> {
         self.admissions.retain(|entry| {
             entry.task != task || entry.state != state || entry.identity.as_deref() != identity
         });
         match admitted {
-            BudgetAdmission::Admitted { bounds, note, arm } => {
+            BudgetAdmission::Admitted { bounds, note, arm, token } => {
                 sink.emit(rhei_tui::RunEvent::BudgetSnapshot { bounds });
                 if let Some(note) = note {
                     emit_run_message(sink, rhei_tui::MessageLevel::Info, note);
                 }
-                Some(arm)
+                Some(SpawnAdmitted { arm, token: Some(token) })
             }
-            BudgetAdmission::NotAccounted => Some(None),
+            BudgetAdmission::NotAccounted => Some(SpawnAdmitted { arm: None, token: None }),
             BudgetAdmission::Refused { halt, event, bounds } => {
                 // Keep the full facts/events even though the final help repeats
                 // only their lead and points above. §FS-rhei-run.3.4 §FS-rhei-budgets.9

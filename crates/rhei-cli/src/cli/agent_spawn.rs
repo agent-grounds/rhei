@@ -205,7 +205,7 @@ fn spawn_and_wait_agent_with_environment(
     let usage_capture = usage_capture_for_attempt(
         resolved,
         usage_capture_path.as_deref(),
-        plan.accounting
+        plan.invocation
             .as_ref()
             .expect("agent spawn plans carry accounting identity"),
         task_id,

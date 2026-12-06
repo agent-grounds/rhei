@@ -26,12 +26,19 @@ mod evidence_store {
         assert!(!key.contains("::"), "a raw id is never a file name");
     }
 
+    /// The agents' rule, through the same function: `program` as the target
+    /// segment, and a spawn token minted on the plan. §FS-rhei-evidence.2.1
     #[test]
     fn a_program_id_takes_the_agent_spelling_with_program_as_its_target() {
-        assert_eq!(
-            program_invocation_id("plan.1", "measure", 2, "run-a", 3, 1),
-            "plan.1::measure::program::visit-2::run-run-a::move-3::attempt-1"
-        );
+        let mut plan = SpawnPlan { moves: 3, ..spawn_plan_for_test(Path::new("measure.log")) };
+        plan.invocation = None;
+        attach_program_identity(&mut plan, "plan.1", "measure", 2, "run-a");
+        let id = plan.invocation.expect("a spawn site gives an identity").invocation_id;
+        let (prefix, rest) = id.split_once("::spawn-").expect("a spawn token");
+        let (token, suffix) = rest.split_once("::").expect("the run after the token");
+        assert_eq!(prefix, "plan.1::measure::program::visit-2");
+        assert!(uuid::Uuid::parse_str(token).is_ok(), "a minted uuid: {id}");
+        assert_eq!(suffix, "run-run-a::move-3::attempt-1");
     }
 
     #[test]

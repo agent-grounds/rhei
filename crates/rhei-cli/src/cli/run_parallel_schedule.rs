@@ -179,6 +179,7 @@ fn schedule_program_work_items(
     settings: &RheiSettings,
     executable_environment: &Arc<RunningExecutableEnvironment>,
     workspace_root: &Path,
+    run_id: &str,
     sink: &Arc<dyn rhei_tui::EventSink>,
     spawn_refusals: &mut SpawnRefusals,
     free_slots: &mut BTreeSet<rhei_tui::Slot>,
@@ -213,6 +214,7 @@ fn schedule_program_work_items(
             settings,
             Arc::clone(executable_environment),
             workspace_root,
+            run_id,
             sink,
             spawn_refusals,
         )? {
@@ -334,6 +336,7 @@ fn refill_parallel_worker_pool(
         settings,
         live.executable_environment(),
         workspace_root,
+        run_id,
         sink,
         spawn_refusals,
         free_slots,

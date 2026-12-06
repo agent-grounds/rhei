@@ -69,7 +69,6 @@ fn assert_every_spawn_charged(world: &LiveReset) {
 /// visits in a row, and the run spawns it twice more and finishes.
 /// §FS-rhei-reset.2.5.3 §FS-rhei-evidence.2.1
 #[test]
-#[ignore = "red until #837: the re-spawn repeats the first spawn's invocation id and its start record collides; implement removes this"]
 fn a_finished_child_its_supervisor_reopens_runs_again_in_the_same_run() {
     let visits = [2, 3];
     let world = agent_world("reset-live-respawn-agent", &visits);
@@ -83,7 +82,6 @@ fn a_finished_child_its_supervisor_reopens_runs_again_in_the_same_run() {
 /// A program child is held to the same identity rule as an agent one.
 /// §FS-rhei-evidence.2.1
 #[test]
-#[ignore = "red until #837: a reopened program repeats its program invocation id and its start record collides; implement removes this"]
 fn a_reopened_program_child_runs_again_under_its_own_identity() {
     let visits = [2];
     let world = program_world("reset-live-respawn-program", &visits);

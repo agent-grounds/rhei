@@ -554,6 +554,16 @@ checkpoint to record is not held. The supervisor's state line, counted suffix,
 result and history stay as they are. A supervisor the scope reopens itself returns
 with no supervision block, which is already held, and is not held a second time.
 
+This covers a child the run has already **finished** while that run is still
+live — the supervisor resetting it during its own visit is the usual case. The
+held supervisor's next visit briefs the child again, and the same run spawns it
+again: that spawn is a new process with an `invocation_id` of its own
+([§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity)), its evidence is written beside the first
+spawn's, which the reset kept, and the run goes on to finish. The reset refunds
+nothing the first spawn spent ([§REQ-bounded-neural-work.4](../requirements/bounded-neural-work.spec.md#4-nothing-creates-capacity)). A reset that reopens
+a child whose process is still running in that run — a start record with no end
+record yet — is left as it is: this point does not specify it.
+
 #### 2.5.4. Resolving the Ids
 
 Each id is read as `rhei list --parent` reads one: a qualified id or an
@@ -571,6 +581,11 @@ The closure is computed again from the plan re-read under the writer locks of
 document. A closure that has grown past the held stack between the first read
 and the locks — a dependent added, an ancestor finished — is refused, non-zero
 and with nothing changed, and running the reset again takes the new closure.
+
+The owners of each removed log ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event)) are read from the
+evidence store under those same locks, before anything is removed. The reset
+takes no run lock for it: the live run's records it reads are its finished
+spawns', written once and never rewritten.
 
 Records keyed by a bare rhei-local id are swept only at an execution root where
 every ticket of every rhei sharing it is in scope ([§FS-rhei-panta.6.4](rhei-panta.spec.md#64-reset-validate-list-viz)); anywhere else

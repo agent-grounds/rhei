@@ -56,6 +56,7 @@ include!("tests_writable_roots.rs");
 include!("tests_spawn_records.rs");
 include!("tests_spent_visit_halt.rs");
 include!("tests_evidence_store.rs");
+include!("tests_evidence_collision.rs");
 include!("tests_intervention_evidence.rs");
 include!("tests_agent_log_writer.rs");
 include!("tests_intervention_shutdown.rs");

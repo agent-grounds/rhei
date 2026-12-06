@@ -1,0 +1,154 @@
+//! A child its supervisor reopens with `rhei reset --task` while the run that
+//! already finished it is still live runs again in that run, under an identity
+//! of its own, and the run's evidence still verifies (agent-grounds/rhei#837).
+
+// §FS-rhei-reset.2.5.3 §FS-rhei-evidence.2.1 §FS-rhei-evidence.3.3 §FS-rhei-evidence.10.1
+// §FS-rhei-verify.3 §FS-rhei-archive.2
+
+use std::collections::BTreeSet;
+use std::fs;
+
+use super::archive_support::{archive, elsewhere, members, rhei_in, verify_archive_json};
+use super::reset_live_respawn_support::{
+    agent_world, assert_no_collision, program_world, said, LiveReset,
+};
+use super::supervision_tests::assert_state_anywhere;
+use super::verify_findings_tests::finding;
+use super::*;
+
+/// The run finished every task, after the collision check that says why not.
+fn assert_finished(world: &LiveReset, run: &CliRun) {
+    assert_no_collision(run);
+    assert!(run.status.success(), "the run finishes:\n{}", said(run));
+    assert_task_state(&world.plan, &world.machine, "1", "completed");
+    for child in ["1.1", "1.2"] {
+        assert_state_anywhere(&world.plan, &world.machine, child, "completed");
+    }
+}
+
+/// Every reset the supervisor ran succeeded, and `plan.1.1` was spawned once
+/// more than there were resets, each spawn under an identity of its own.
+fn assert_respawned(world: &LiveReset, visits: &[u32]) {
+    for visit in visits {
+        let log = world.reset_log(*visit);
+        assert!(log.starts_with("exit=0"), "the visit-{visit} reset succeeds:\n{log}");
+        assert!(log.contains("plan.1.1: completed → review"), "it reopens the child:\n{log}");
+    }
+    let spawns = visits.len() + 1;
+    assert_eq!(world.review_spawns(), spawns, "plan.1.1 reviews once per entry");
+    let ids = world.review_identities();
+    assert_eq!(ids.len(), spawns, "one start record per spawn: {ids:#?}");
+    let distinct: BTreeSet<&String> = ids.iter().collect();
+    assert_eq!(distinct.len(), spawns, "every spawn has its own invocation_id: {ids:#?}");
+}
+
+/// Each start record the store held before a reset holds the same bytes after
+/// the run: a reset keeps evidence and no later spawn writes over it.
+fn assert_starts_unchanged(world: &LiveReset, visits: &[u32]) {
+    for visit in visits {
+        let before = world.snapshot_before(*visit);
+        assert!(!before.is_empty(), "fixture: the store held start records before reset {visit}");
+        for (path, bytes) in before {
+            let now =
+                fs::read(&path).unwrap_or_else(|err| panic!("{} is gone: {err}", path.display()));
+            assert_eq!(now, bytes, "{} changed after reset {visit}", path.display());
+        }
+    }
+}
+
+/// A reset reopens work and refunds nothing: every agent the run spawned,
+/// before and after a reset, is charged once against the same bounds.
+/// §REQ-bounded-neural-work.1 §REQ-bounded-neural-work.4 §FS-rhei-cost-accounting.3.7
+fn assert_every_spawn_charged(world: &LiveReset) {
+    let spawned = world.agent_spawns();
+    let budget = world.budget();
+    assert_eq!(budget["lifetime_invocations"]["consumed"], spawned, "{budget:#}");
+}
+
+/// The headline case: the supervisor reopens its finished child on two
+/// visits in a row, and the run spawns it twice more and finishes.
+/// §FS-rhei-reset.2.5.3 §FS-rhei-evidence.2.1
+#[test]
+#[ignore = "red until #837: the re-spawn repeats the first spawn's invocation id and its start record collides; implement removes this"]
+fn a_finished_child_its_supervisor_reopens_runs_again_in_the_same_run() {
+    let visits = [2, 3];
+    let world = agent_world("reset-live-respawn-agent", &visits);
+    let run = world.run();
+    assert_finished(&world, &run);
+    assert_respawned(&world, &visits);
+    assert_starts_unchanged(&world, &visits);
+    assert_every_spawn_charged(&world);
+}
+
+/// A program child is held to the same identity rule as an agent one.
+/// §FS-rhei-evidence.2.1
+#[test]
+#[ignore = "red until #837: a reopened program repeats its program invocation id and its start record collides; implement removes this"]
+fn a_reopened_program_child_runs_again_under_its_own_identity() {
+    let visits = [2];
+    let world = program_world("reset-live-respawn-program", &visits);
+    let run = world.run();
+    assert_finished(&world, &run);
+    assert_respawned(&world, &visits);
+    assert_starts_unchanged(&world, &visits);
+    assert_every_spawn_charged(&world);
+}
+
+/// The reopened child's log path is used twice in one run. Verify prunes the
+/// first spawn's reference, checks the replacement's bytes, and fails once the
+/// replacement is tampered with; the archive packs that path once, with the
+/// replacement's bytes. §FS-rhei-verify.3 §FS-rhei-archive.2 §FS-rhei-evidence.9.1
+#[test]
+#[ignore = "red until #837: the run dies on the re-spawn's start-record collision before its log is reused; implement removes this"]
+fn a_log_path_reused_in_one_run_verifies_and_archives_its_replacement() {
+    let world = agent_world("reset-live-respawn-verify", &[2]);
+    let run = world.run();
+    assert_finished(&world, &run);
+
+    let reviews: Vec<serde_json::Value> = world
+        .start_records()
+        .into_iter()
+        .map(|(_, record)| record)
+        .filter(|record| record["task_id"] == "plan.1.1" && record["state"] == "review")
+        .collect();
+    assert_eq!(reviews.len(), 2, "two spawns of the child");
+    let log = reviews[0]["log_path"].as_str().expect("log_path").to_string();
+    assert_eq!(reviews[1]["log_path"], log.as_str(), "fixture: the reset reuses the log path");
+    let replacement = fs::read(world.root.join(&log)).expect("the replacement log");
+
+    let root = world.root.display().to_string();
+    let home = world.root.join(".home");
+    let verify = || {
+        let result = rhei_in(&world.root, &home, &["verify", &root, "--json"]);
+        let json: serde_json::Value = serde_json::from_str(&result.stdout).unwrap_or_else(|err| {
+            panic!("verify --json: {err}\n{}\n{}", result.stdout, result.stderr)
+        });
+        (result, json)
+    };
+    let (result, json) = verify();
+    assert!(result.status.success(), "the run verifies: {json:#}");
+    assert!(finding(&json, "mismatch").is_none(), "no mismatch: {json:#}");
+    assert!(finding(&json, "missing").is_none(), "no missing log: {json:#}");
+
+    let run_id = reviews[0]["run_id"].as_str().expect("run_id").to_string();
+    let (_out, out) = elsewhere("reset-live-respawn-archive");
+    let tar = out.join("run.tar");
+    let packed = archive(&world.root, &run_id, &tar, &[]);
+    assert!(packed.status.success(), "rhei archive: {}\n{}", packed.stdout, packed.stderr);
+    let copies: Vec<Vec<u8>> = members(&tar)
+        .into_iter()
+        .filter(|(path, _)| path.ends_with(&log))
+        .map(|(_, bytes)| bytes)
+        .collect();
+    assert_eq!(copies, vec![replacement.clone()], "the archive holds {log} once, the replacement");
+    let (unpacked, json) = verify_archive_json(&out, &tar, &[]);
+    assert!(unpacked.status.success(), "the archive verifies: {json:#}");
+
+    let mut tampered = replacement;
+    tampered.extend_from_slice(b"tampered\n");
+    fs::write(world.root.join(&log), tampered).expect("tamper with the replacement");
+    let (result, json) = verify();
+    assert!(!result.status.success(), "a tampered replacement fails: {json:#}");
+    let mismatch = finding(&json, "mismatch").unwrap_or_else(|| panic!("a mismatch: {json:#}"));
+    assert_eq!(mismatch["path"], log.as_str(), "{json:#}");
+}

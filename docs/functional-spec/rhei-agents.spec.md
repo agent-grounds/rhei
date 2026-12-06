@@ -2815,6 +2815,7 @@ place by each further attempt of the same invocation. It holds:
 | `task`, `state` | the invocation this record answers for, spelled out |
 | `moves` | how many times the ticket had moved when this spawn started — the visit key of [§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming) |
 | `attempt` | which attempt of that visit this was, counting from 1 |
+| `invocation_id` | the exact identity of the process this record last answered for ([§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity)), a recovered killed attempt's included; absent on an older record, which is matched by `moves` and `attempt` |
 | `kind`, `worker` | `agent` or `program`, and the resolved agent id or command |
 | `log` | the transcript this spawn wrote |
 | `started`, `ended`, `duration`, `code` | when it ran, for how long, and how it exited |

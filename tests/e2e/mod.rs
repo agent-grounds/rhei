@@ -376,6 +376,8 @@ mod reset_fence_tests;
 mod reset_invalid_plan_offer_tests;
 mod reset_invalid_plan_support;
 mod reset_invalid_plan_tests;
+mod reset_live_respawn_support;
+mod reset_live_respawn_tests;
 mod reset_remedy_ancestor_tests;
 mod reset_remedy_budget_tests;
 mod reset_remedy_finished_tests;

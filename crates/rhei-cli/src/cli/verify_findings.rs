@@ -108,6 +108,24 @@ impl PrunedReferences {
         }
     }
 
+    /// The rule for one run's manifest: an event's owners narrow a path only
+    /// where `named` holds it under two owners or more, the run that wrote it
+    /// twice; anywhere else it is pruned path-wide, as before owners existed.
+    /// §FS-rhei-evidence.10.1 §FS-rhei-verify.3
+    fn for_manifest(&self, named: &[serde_json::Value]) -> PrunedReferences {
+        let mut owners_at: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for entry in named {
+            if let (Some(path), Some(owner)) = (entry["path"].as_str(), entry["owner"].as_str()) {
+                owners_at.entry(path).or_default().insert(owner);
+            }
+        }
+        let narrowed = self.0.iter().map(|(path, owners)| {
+            let twice = owners_at.get(path.as_str()).is_some_and(|all| all.len() > 1);
+            (path.clone(), owners.clone().filter(|_| twice))
+        });
+        PrunedReferences(narrowed.collect())
+    }
+
     /// Whether some reference at `path` is pruned.
     #[cfg(test)]
     fn contains(&self, path: &str) -> bool {
@@ -291,8 +309,8 @@ fn verify_source(source: &dyn EvidenceSource, digest: Option<&str>) -> VerifyOut
         run.manifest = Some(manifest_path.clone());
         run.digest = Some(found);
         let manifest = serde_json::from_slice(bytes).unwrap_or(serde_json::Value::Null);
-        let pruned = pruned.get(&run_id).unwrap_or(&empty);
-        verify_manifest(source, &source_run, &mut run, &manifest, pruned, &mut outcome.findings);
+        let pruned = pruned.get(&run_id).unwrap_or(&empty).for_manifest(&manifest_named(&manifest));
+        verify_manifest(source, &source_run, &mut run, &manifest, &pruned, &mut outcome.findings);
         outcome.runs.push(run);
     }
     // Oldest first: by the manifest's start, a run with none last. §FS-rhei-verify.1

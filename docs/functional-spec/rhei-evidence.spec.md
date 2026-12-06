@@ -491,10 +491,14 @@ A `--task` reset can happen while the run that spawned a ticket is still live
 exists, and the ticket's next spawn writes at the same log path in the **same**
 run. So the event also carries `owners`: `{path, owner}` for each removed log
 and each invocation key whose records named it when the event was written.
-Where a removed path has `owners`, a manifest's reference to it is pruned only
-when its `owner` is listed; a reference a later spawn of the same run wrote is
-not pruned, and its bytes are checked. A removed path with no `owners`, a
-non-log path, and a reference with no `owner` are pruned path-wide, as before.
+The owners narrow pruning only in a run whose own manifest names the removed
+path under two owners or more, the run that wrote it twice: there a reference
+is pruned only when its `owner` is listed, and a reference a later spawn of
+that run wrote is not pruned, and its bytes are checked. A run whose manifest
+names the path once, a removed path with no `owners`, a non-log path, and a
+reference with no `owner` are pruned path-wide, as before, so a run where no
+log path has two owners verifies and archives exactly as it did before owners
+existed.
 
 For a `--task` scope ([§FS-rhei-reset.2.5](rhei-reset.spec.md#25-ticket-scope---task)), `tickets` is its closure, and `rheis` is
 the sorted, distinct rheis those tickets belong to, though the reset left their

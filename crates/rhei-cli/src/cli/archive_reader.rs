@@ -278,12 +278,13 @@ fn archive_member_findings(source: &ArchiveSource, findings: &mut Vec<VerifyFind
     for path in &source.refused {
         findings.push(VerifyFinding::new("archive_unsafe_member", run, Some(path.clone())));
     }
-    let pruned = pruned_by_events(&source.events()).remove(source.run_id()).unwrap_or_default();
     let manifest: serde_json::Value = source
         .members
         .get(source.manifest_path())
         .and_then(|bytes| serde_json::from_slice(bytes).ok())
         .unwrap_or_default();
+    let pruned = pruned_by_events(&source.events()).remove(source.run_id()).unwrap_or_default();
+    let pruned = pruned.for_manifest(&manifest_named(&manifest));
     let named = source.named_members(&manifest);
     // A pruned path a surviving reference still names holds its replacement. §FS-rhei-archive.2
     let gone = pruned.gone(&manifest_named(&manifest));

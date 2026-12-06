@@ -260,5 +260,5 @@ impl InflightRefill {
 /// worker whose edit broke it, restoring anything, or stopping the run. A break
 /// is left for the next ordinary checkpoint. §FS-rhei-inflight-refill.4
 fn load_slice_plan(input: &Path) -> MietteResult<LoadedPlan> {
-    load_plan(input).map(kept_as_last_loaded)
+    load_plan(input).and_then(kept_as_last_loaded)
 }

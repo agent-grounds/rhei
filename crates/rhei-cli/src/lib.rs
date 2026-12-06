@@ -300,6 +300,7 @@ include!("cli/run_worker_regions.rs");
 include!("cli/run_worker_edits.rs");
 include!("cli/run_worker_edit_charge.rs");
 include!("cli/run_supervisor_edits.rs");
+include!("cli/run_supervisor_fields.rs");
 include!("cli/run_supervisor_restore.rs");
 include!("cli/run_supervisor_put_back.rs");
 include!("cli/run_work_items.rs");

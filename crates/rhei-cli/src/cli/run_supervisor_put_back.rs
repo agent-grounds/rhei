@@ -51,6 +51,9 @@ const LEDGER_REWRITTEN: &str =
 
 const RUNTIME_LINES_KEPT: &str = "no **State:**, result or **Assignee:** line was put back";
 
+const PUT_BACK_STOP_HELP: &str = "the plan stopped loading when the run put back what the visit \
+     may not change; fix it by hand, using what the visit wrote, then re-run";
+
 impl PutBackNotice {
     /// The one warning a put-back prints. §FS-rhei-supervisor-rewrite.10
     fn warning(&self, revert: &WorkerRevert, spent: &str) -> String {
@@ -121,7 +124,8 @@ fn record_spawn_put_back(record: &Path, put_back: &PutBackRecord) -> Option<(u64
 /// as it is. A run that has stopped checks nothing.
 // §FS-rhei-supervisor-rewrite.7 §FS-rhei-supervisor-rewrite.8 §FS-rhei-supervisor-rewrite.9
 fn check_supervisor_edits(
-    regions: &WorkerRegions,
+    regions: &mut WorkerRegions,
+    input: &Path,
     held: &HeldExit,
     record: &Path,
     release: &PendingSlotRelease,
@@ -143,6 +147,8 @@ fn check_supervisor_edits(
         }
         return None;
     };
+    // A put-back is judged by what it adds to the faults of the plan the visit left.
+    let left_faults = plan_faults(input, &baseline.machine).ok();
     let (before, left, after) =
         (&text[..judged.start], &text[judged.start..judged.end], &text[judged.end..]);
     let reverted = reverted_text_path(&held.log);
@@ -155,19 +161,24 @@ fn check_supervisor_edits(
     }
     drop(lock);
     let line = 1 + before.matches('\n').count() + put_back[..judged.verdict.first].matches('\n').count();
-    let root = regions.root.as_deref();
+    let root = regions.root.clone();
     let entry = PutBackRecord {
-        location: format!("{}:{line}", display_in_workspace(root, &region.file)),
+        location: format!("{}:{line}", display_in_workspace(root.as_deref(), &region.file)),
         items: judged.verdict.items,
         text: reverted.clone(),
     };
     let charged = record_spawn_put_back(record, &entry);
+    // §FS-rhei-supervisor-rewrite.8: a put-back the plan cannot load after stops the run.
+    let added = left_faults.map(|left| plan_faults(input, &baseline.machine).map(|now| &now - &left));
+    if let Some(fault) = added.filter(|added| added.as_ref().map_or(true, |added| !added.is_empty())) {
+        regions.stop_on_put_back(input, &held.task_id, &entry, fault);
+    }
     Some(WorkerRevert {
         task_id: held.task_id.clone(),
         state: held.state.clone(),
         location: entry.location,
         message: String::new(),
-        reverted_display: display_in_workspace(root, &reverted),
+        reverted_display: display_in_workspace(root.as_deref(), &reverted),
         charged: charged.map_or(held.charged + 1, |(charged, _)| charged),
         attempt_charged: charged.is_none_or(|(_, this)| this),
         budget: held.budget,
@@ -195,9 +206,70 @@ fn check_settled_exit(
     if held.revert.is_some() || reloaded.is_err() {
         return (Some(held), reloaded);
     }
-    held.revert = check_supervisor_edits(&worker_regions(), &held, record, release);
+    held.revert = check_supervisor_edits(&mut worker_regions(), input, &held, record, release);
     match held.revert {
         Some(_) => (Some(held), load_run_plan(input)),
         None => (Some(held), reloaded),
+    }
+}
+
+/// What `input` fails on: the loader's report, or the validation errors it has
+/// under the supervisor's machine. §FS-rhei-supervisor-rewrite.8
+fn plan_faults(input: &Path, machine: &rhei_validator::StateMachine) -> MietteResult<BTreeSet<String>> {
+    let loaded = load_plan(input)?;
+    Ok(rhei_validator::validate_with_machine(&loaded.rhei, machine).errors.into_iter().collect())
+}
+
+impl WorkerRegions {
+    /// Stop the run on a put-back after which the plan does not load, naming the
+    /// supervising task, what was put back, and where the plan breaks, else
+    /// where the put-back was; `fault` is the loader's report or the validation
+    /// errors the put-back added. §FS-rhei-supervisor-rewrite.8 §FS-rhei-run.3.7.6
+    fn stop_on_put_back(
+        &mut self,
+        input: &Path,
+        task: &str,
+        put_back: &PutBackRecord,
+        fault: MietteResult<BTreeSet<String>>,
+    ) {
+        let root = self.root.clone();
+        let at = fault.is_err().then(|| locate_plan_break(input)).flatten();
+        let (place, inline) = match &at {
+            Some(at) => {
+                let file = display_in_workspace(root.as_deref(), &at.file);
+                (format!("{file}:{}", at.line), format!(" ({})", at.message))
+            }
+            None => (put_back.location.clone(), String::new()),
+        };
+        let detail = match (&at, fault) {
+            (Some(_), _) => String::new(),
+            (None, Err(err)) => format!("\n\n{err}"),
+            (None, Ok(added)) => {
+                let errors: Vec<String> = added.iter().map(|error| format!("  - {error}")).collect();
+                format!("\n\nThe plan no longer validates:\n{}", errors.join("\n"))
+            }
+        };
+        let text = display_in_workspace(root.as_deref(), &put_back.text);
+        self.stop();
+        self.put_back_stop = Some(format!(
+            "Task {task}'s put-back broke the plan at {place}{inline}: the run put back {} from \
+             its visit, and what the visit wrote is {text}.{detail}",
+            put_back.items.join("; ")
+        ));
+    }
+
+    /// The stop a put-back made, which every reload after it reports. §FS-rhei-supervisor-rewrite.8
+    fn put_back_report(&self) -> Option<Report> {
+        self.put_back_stop.as_ref().map(|stop| miette!(help = PUT_BACK_STOP_HELP, "{stop}"))
+    }
+
+    /// What a reload of a stopped run reports: the put-back that stopped it,
+    /// else the break, attributed. §FS-rhei-supervisor-rewrite.8 §FS-rhei-run.3.7.6
+    fn stopped_report(&self, at: Option<PlanBreak>, err: Report) -> Report {
+        match (self.put_back_report(), at) {
+            (Some(stop), _) => stop,
+            (None, Some(at)) => self.attributed_stop(&at, Some(&err)),
+            (None, None) => err,
+        }
     }
 }

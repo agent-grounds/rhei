@@ -60,8 +60,8 @@ fn line_it_followed(out: &[String], then: &[&str], field: GuardedLine) -> usize 
     found.unwrap_or(0)
 }
 
-/// An untouched descendant's text with each changed guarded field put back alone.
-// §FS-rhei-supervisor-rewrite.8
+/// An untouched descendant's text with each changed guarded field put back
+/// alone, a result link with the State line. §FS-rhei-supervisor-rewrite.8
 fn restored_lines(then: &[&str], now: &[&str], changed: &[GuardedLine], allowance: &Allowance) -> String {
     let mut out: Vec<String> = now.iter().map(|line| line.to_string()).collect();
     for &line in changed {
@@ -70,7 +70,13 @@ fn restored_lines(then: &[&str], now: &[&str], changed: &[GuardedLine], allowanc
                 let title = &bare(now[0])[heading_key(now[0]).len()..];
                 out[0] = format!("{}{title}{}", heading_key(then[0]), ending_of(now[0]));
             }
-            GuardedLine::State => set_field(&mut out, then, line, allowance.state_lines(then)),
+            GuardedLine::State => {
+                set_field(&mut out, then, line, allowance.state_lines(then));
+                // Only a recorded terminal move may have written a result link. §FS-rhei-supervisor-rewrite.2
+                if !allowance.rewritten && !allowance.terminal() {
+                    replace_result_links(&mut out, &result_links(then));
+                }
+            }
             field => set_field(&mut out, then, field, lines_of(then, field)),
         }
     }

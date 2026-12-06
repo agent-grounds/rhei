@@ -104,3 +104,34 @@ fn a_trailing_space_on_a_prior_line_is_no_edit() {
     assert_success(&ran.run);
     assert_task_state(&chain.ws, &chain.machine, "1", "completed");
 }
+
+/// A hand-cancel of the untouched `1.4` with a hand-added result link: the
+/// link goes back with the State line, so the plan the put-back leaves loads,
+/// the attempt is charged, and the run goes on to finish the chain.
+// §FS-rhei-supervisor-rewrite.2 §FS-rhei-supervisor-rewrite.8 §FS-rhei-supervisor-rewrite.9
+#[test]
+fn a_hand_added_result_link_goes_back_with_the_hand_moved_state() {
+    let chain = Chain::new(
+        "hand-cancel-link",
+        Machine::Example,
+        r#"if visit == 2 and attempt == 1:
+    replace_in('1.4', '**State:** fix\n', '**State:** cancelled\n')
+    append_text('\n> **Result:** [ss.1.4](runtime/results/ss.1.4.md)\n')
+    write(root / 'runtime' / 'results' / 'ss.1.4.md', 'not needed\n')"#,
+    );
+    let ran = chain.run(&[]);
+    let out = ran.combined();
+    for expected in ["Task ss.1.4's **State:** line.", "attempt 1 of 2 spent"] {
+        assert!(out.contains(expected), "`{expected}`\n{}", ran.output());
+    }
+    assert!(!out.contains("VALIDATION ERROR"), "the plan loads\n{}", ran.output());
+
+    // What the retry found: 1.4 as it was at spawn, without the link.
+    let retry = std::fs::read_to_string(chain.dir.join("left-2-2.md")).expect("the retry ran");
+    let fix = Chain::section_in(&retry, "1.4").expect("1.4 is there");
+    assert!(fix.contains("\n**State:** fix\n"), "{fix}");
+    assert!(!fix.contains("> **Result:**"), "the link went back with the State line:\n{fix}");
+    assert_success(&ran.run);
+    assert_task_state(&chain.ws, &chain.machine, "1", "completed");
+    assert_task_state(&chain.ws, &chain.machine, "1.4", "completed");
+}

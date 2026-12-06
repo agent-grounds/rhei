@@ -68,9 +68,15 @@ lines name together, and the `**Assignee:**` by its value. An indented or
 repeated line that changes what the parser reads is a change; spacing that
 does not, such as a trailing space, is none.
 
-A `> **Result:**` link is not listed: validation refuses one on a non-terminal
-step, and a terminal step is never untouched, so the whole section of a step
-that has one is compared ([§FS-rhei-supervisor-rewrite.5](rhei-supervisor-rewrite.spec.md#5-what-is-compared)).
+A `> **Result:**` link goes with the `**State:**` line. On a step untouched at
+spawn, a result link that no recorded terminal move wrote is put back together
+with the `**State:**` line, and named with it. Validation refuses a result link
+on a non-terminal step and a terminal step is never untouched, so such a link
+comes only beside a `**State:**` line moved to a terminal state by hand, and
+putting that line back alone would leave a plan that does not load. A recorded
+terminal move's link stands ([§FS-rhei-supervisor-rewrite.6](rhei-supervisor-rewrite.spec.md#6-recorded-moves)). On a step with history
+the link is part of the section, which is compared whole
+([§FS-rhei-supervisor-rewrite.5](rhei-supervisor-rewrite.spec.md#5-what-is-compared)).
 
 ## 3. Untouched, Judged at Spawn
 
@@ -173,7 +179,9 @@ reverted-text file ([§FS-rhei-run.3.7.7](rhei-run.spec.md#377-what-the-operator
 - a changed guarded field: every line the parser reads as that field is
   removed, and the line or lines it had at spawn return in place of the first
   of them. An added field is removed; a removed one returns after the line it
-  followed at spawn, or directly under the heading when that line is gone;
+  followed at spawn, or directly under the heading when that line is gone. A
+  result link put back with the `**State:**` line is removed with the blank
+  line above it;
 - a changed section of a descendant that was not untouched: that section, whole;
 - a deleted section: in front of the first heading that followed it at spawn
   and is still in the file, or at the end of the region when none is. A run of

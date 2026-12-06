@@ -50,6 +50,7 @@ Raise it.
             held: BTreeMap::new(),
             stopped: Default::default(),
             refusals: BTreeMap::new(),
+            put_back_stop: None,
             last_loaded: None,
         }
     }

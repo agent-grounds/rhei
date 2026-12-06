@@ -1,12 +1,16 @@
+/// Whether `task`'s declared inputs for `state_name` exist, under the ticket's
+/// own root, as `roots` observes them: a projection's reading also finds what
+/// its settled steps left. §FS-rhei-schedule.2
 fn state_inputs_exist_for_ready_set(
-    workspace_root: &Path,
-    artifact_root: &Path,
+    roots: ReadySetRoots<'_>,
     rhei: &rhei_core::ast::Rhei,
     machine: &rhei_validator::StateMachine,
     task: &rhei_core::ast::Task,
     state_name: &str,
     run_options: Option<&RunOptions>,
 ) -> bool {
+    let (workspace_root, observed) = (roots.workspace_root, roots.observed);
+    let artifact_root = roots.artifact_root(&task.id.to_string());
     let Some(state_def) = machine.states.get(state_name) else {
         return false;
     };
@@ -36,6 +40,7 @@ fn state_inputs_exist_for_ready_set(
         &settings,
         run_options.unwrap_or(&default_options),
         "",
+        observed,
     )
     .is_ok()
 }
@@ -51,9 +56,13 @@ fn state_inputs_exist_for_ready_set(
 /// scan, its wrappers, and the halt classifier that explains what it refused —
 /// takes the pair.
 // §AR-rhei-panta.5
+#[derive(Clone, Copy)]
 struct ReadySetRoots<'a> {
     workspace_root: &'a Path,
     task_roots: &'a std::collections::HashMap<String, std::path::PathBuf>,
+    /// What the scan finds there: the disk for a run, and for a projection what
+    /// its settled steps left beside it. §FS-rhei-schedule.2
+    observed: ArtifactObservation<'a>,
 }
 
 impl<'a> ReadySetRoots<'a> {
@@ -70,7 +79,8 @@ impl<'a> ReadySetRoots<'a> {
     fn plan_only(workspace_root: &'a Path) -> Self {
         type TaskRoots = std::collections::HashMap<String, std::path::PathBuf>;
         static EMPTY: std::sync::OnceLock<TaskRoots> = std::sync::OnceLock::new();
-        Self { workspace_root, task_roots: EMPTY.get_or_init(TaskRoots::new) }
+        let task_roots = EMPTY.get_or_init(TaskRoots::new);
+        Self { workspace_root, task_roots, observed: ArtifactObservation::DISK }
     }
 }
 
@@ -114,6 +124,7 @@ fn missing_state_inputs_for_ready_set(
         visit_count,
         machine,
         &settings,
+        roots.observed,
     )
 }
 
@@ -326,11 +337,9 @@ fn find_ready_tasks_in_view<'a>(
         });
 
         // §AR-rhei-panta.5: input artifacts resolve from the owning rhei execution root.
-        let artifact_root = spawns.tasks.artifact_root(&task.id.to_string());
         if all_priors_done
             && state_inputs_exist_for_ready_set(
-                spawns.tasks.workspace_root,
-                artifact_root,
+                spawns.tasks,
                 rhei,
                 machine,
                 task,

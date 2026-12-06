@@ -244,8 +244,16 @@ impl<'a> SpawnSiteRoots<'a> {
         settings: Option<&'a RheiSettings>,
         opts: &'a RunOptions,
     ) -> Self {
-        let tasks = ReadySetRoots { workspace_root, task_roots: &loaded.task_roots };
+        let observed = ArtifactObservation::DISK;
+        let tasks = ReadySetRoots { workspace_root, task_roots: &loaded.task_roots, observed };
         Self { tasks, runtime_dir, machines, settings, opts, read_at: current_unix_secs() }
+    }
+
+    /// This reading, finding what `observed` finds: a schedule projection reads
+    /// the disk plus what its settled steps left. §FS-rhei-schedule.2
+    /// §AR-agent-orchestrator-workflow.3.3.3
+    fn observing(self, observed: ArtifactObservation<'a>) -> Self {
+        Self { tasks: ReadySetRoots { observed, ..self.tasks }, ..self }
     }
 
     /// This reading, judged at the instant an earlier reading of the same run
@@ -376,6 +384,7 @@ impl<'a> SpawnSiteRoots<'a> {
             state_def,
             invocations,
             None,
+            self.tasks.observed,
         )
     }
 

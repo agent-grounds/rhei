@@ -51,6 +51,9 @@ struct InvocationCompletion<'a> {
     moves: u64,
     invocations: &'a [ResolvedAgent],
     pairing: std::cell::OnceCell<VisitPairing>,
+    /// Where outputs, results and the ledger's moves are read: the disk, or a
+    /// projection's reading of it. §FS-rhei-schedule.2
+    observed: ArtifactObservation<'a>,
 }
 
 impl InvocationCompletion<'_> {
@@ -95,21 +98,22 @@ impl InvocationCompletion<'_> {
         let owning = self.artifact_root.join("runtime/state-transitions.log");
         let running = self.runtime_dir.join("state-transitions.log");
         let task_id = self.task.id.to_string();
-        let mut entries = 0;
+        let mut moves = Vec::new();
         for path in std::iter::once(&owning).chain((running != owning).then_some(&running)) {
             let Ok(raw) = fs::read_to_string(path) else { continue };
-            for (id, from, to) in parse_ledger(&raw) {
-                if id != task_id {
-                    continue;
-                }
-                if normalized_state_name(&from, self.machine) == self.state_name {
+            moves.extend(parse_ledger(&raw).into_iter().filter(|(id, _, _)| *id == task_id).map(|(_, from, to)| (from, to)));
+        }
+        // §FS-rhei-schedule.2: a projection's moves count as the ledger lines a run writes.
+        moves.extend(self.observed.moves_of(&task_id).iter().cloned());
+        let mut entries = 0;
+        for (from, to) in moves {
+            if normalized_state_name(&from, self.machine) == self.state_name {
+                return true;
+            }
+            if normalized_state_name(&to, self.machine) == self.state_name {
+                entries += 1;
+                if entries > 1 {
                     return true;
-                }
-                if normalized_state_name(&to, self.machine) == self.state_name {
-                    entries += 1;
-                    if entries > 1 {
-                        return true;
-                    }
                 }
             }
         }
@@ -138,6 +142,7 @@ impl InvocationCompletion<'_> {
             self.metadata,
             self.state_def,
             resolved,
+            self.observed,
         ) {
             return true;
         }
@@ -158,7 +163,7 @@ impl InvocationCompletion<'_> {
                 identity: identity.as_deref(),
             },
         );
-        !file_has_content(&path)
+        !self.observed.has_content(&path)
     }
 }
 
@@ -211,6 +216,8 @@ fn task_has_pending_agent_invocations(
         moves: ticket_move_count(artifact_root, runtime_dir, &task.id.to_string()),
         invocations: &invocations,
         pairing: std::cell::OnceCell::new(),
+        // Asked after a real exit, so of what it left on disk.
+        observed: ArtifactObservation::DISK,
     };
     Ok(invocations.iter().any(|resolved| completion.invocation_is_pending(resolved)))
 }
@@ -251,6 +258,8 @@ fn agent_invocations_to_spawn(
     invocations: Vec<ResolvedAgent>,
     // Where the note is said, and what it offers to redo reused work. §FS-rhei-reset.5.1
     pairing_notes: Option<(&Arc<dyn rhei_tui::EventSink>, &ResetOffer)>,
+    // The disk for a run; a projection's reading for `rhei schedule`. §FS-rhei-schedule.2
+    observed: ArtifactObservation<'_>,
 ) -> Vec<ResolvedAgent> {
     if state_def.outputs.is_empty() {
         return invocations;
@@ -275,9 +284,13 @@ fn agent_invocations_to_spawn(
             current_state_raw,
             machine,
         ),
-        moves: ticket_move_count(artifact_root, runtime_dir, &task.id.to_string()),
+        // A projection's moves are this visit's too, so a re-entered state's new
+        // visit never reads as already done. §FS-rhei-schedule.2
+        moves: ticket_move_count(artifact_root, runtime_dir, &task.id.to_string())
+            + observed.moves_of(&task.id.to_string()).len() as u64,
         invocations: &invocations,
         pairing: std::cell::OnceCell::new(),
+        observed,
     };
     let mut pending = Vec::new();
     for resolved in &invocations {

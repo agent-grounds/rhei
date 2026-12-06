@@ -1,78 +1,85 @@
 // Pass selection for agent mode: which of a pass's ready tickets are agent
 // work, program work, or callback-only advances, before anything is claimed.
 //
-// Its own part because it answers a question the pass driver only consumes —
-// what each ready ticket's state resolves to under the run's settings — and
-// it is where an unresolved agent slot is explained.
+// Its own part because it answers a question the pass driver and the schedule
+// projection only consume — what each ready ticket's state resolves to under
+// the run's settings — and it is where an unresolved agent slot is explained.
 
 // §AR-source-file-size.3 §FS-rhei-run.3 §FS-rhei-agents.1.4
 
-impl AgentMode {
-    /// Sort the pass's ready tickets into the work the pass dispatches.
-    /// §FS-rhei-run.3
-    fn collect_pass_work(
-        &self,
-        scene: &RunScene<'_>,
-        live: &LiveRunContext,
-        loaded: &LoadedPlan,
-        ready: &[&rhei_core::ast::Task],
-    ) -> MietteResult<AgentPassWork> {
-        let (opts, workspace_root) = (scene.opts, scene.workspace_root.as_path());
-        let (machines, settings) = (&live.machines, &live.settings);
-        let mut work = AgentPassWork::default();
-        for task in ready {
-            let task_id_str = task.id.to_string();
-            // A ticket that already stalled in this pass is out of the running
-            // until the next one, whichever scheduler is driving. §FS-rhei-run.3
-            if self.stalled_tasks.contains(&task_id_str) {
-                continue;
-            }
-            let (current_state_raw, current_state) = (task.state.clone(), task_state_name(task, machines));
-            let notes = Some((&scene.sink, &machines.reset));
-            match ready_ticket_work(task, loaded, machines, settings, opts, workspace_root, &scene.runtime_dir, notes)? {
-                ReadyTicketWork::Gate => {
-                    scene.info(format!(
+/// Sort a pass's ready tickets into the work it dispatches, skipping any that
+/// already stepped out of the running this pass. One function for `rhei run`'s
+/// pass and `rhei schedule`'s walk; `sink` is where a run says what it found.
+/// §FS-rhei-run.3 §AR-agent-orchestrator-workflow.3.3.3
+#[allow(clippy::too_many_arguments)]
+fn collect_ready_pass_work(
+    ready: &[&rhei_core::ast::Task],
+    loaded: &LoadedPlan,
+    machines: &ExecutionMachines,
+    settings: &RheiSettings,
+    opts: &RunOptions,
+    sites: TicketWorkSites<'_>,
+    stalled: &HashSet<String>,
+    sink: Option<&Arc<dyn rhei_tui::EventSink>>,
+) -> MietteResult<AgentPassWork> {
+    let mut work = AgentPassWork::default();
+    for task in ready {
+        let task_id_str = task.id.to_string();
+        // A ticket that already stalled in this pass is out of the running
+        // until the next one, whichever scheduler is driving. §FS-rhei-run.3
+        if stalled.contains(&task_id_str) {
+            continue;
+        }
+        let (current_state_raw, current_state) = (task.state.clone(), task_state_name(task, machines));
+        let notes = sink.map(|sink| (sink, &machines.reset));
+        match ready_ticket_work(task, loaded, machines, settings, opts, sites, notes)? {
+            ReadyTicketWork::Gate => {
+                if let Some(sink) = sink {
+                    let text = format!(
                         "Task {} is in gating state '{}'. Waiting for human action.",
                         task_id_str, current_state
-                    ));
+                    );
+                    emit_run_message(sink, rhei_tui::MessageLevel::Info, text);
                 }
-                ReadyTicketWork::Nothing => {}
-                ReadyTicketWork::Callback { judge_release } => {
-                    work.callback_tasks.push(CallbackCandidate::new(task, machines, judge_release));
-                }
-                ReadyTicketWork::Program(resolved) => {
-                    work.program_tasks.push((task_id_str, current_state_raw, current_state, resolved));
-                }
-                ReadyTicketWork::Agents(pending) => {
-                    // Orchestrator Completion Authority: every invocation that `rhei
-                    // run` will actually spawn must resolve to a finite timeout so that
-                    // a non-returning agent cannot block forever. Admission already
-                    // refused the plan that offends, per state rather than per pass, so
-                    // this is the boundary's own guard.
+            }
+            ReadyTicketWork::Nothing => {}
+            ReadyTicketWork::Callback { judge_release } => {
+                work.callback_tasks.push(CallbackCandidate::new(task, machines, judge_release));
+            }
+            ReadyTicketWork::Program(resolved) => {
+                work.program_tasks.push((task_id_str, current_state_raw, current_state, resolved));
+            }
+            ReadyTicketWork::Agents(pending) => {
+                // Orchestrator Completion Authority: every invocation that `rhei
+                // run` will actually spawn must resolve to a finite timeout so that
+                // a non-returning agent cannot block forever. Admission already
+                // refused the plan that offends, per state rather than per pass, so
+                // this is the boundary's own guard.
 
-                    // §FS-rhei-agents.3.1 §FS-rhei-agents.3.2.2: Require timeout.
-                    for resolved in &pending {
-                        ensure_orchestrator_timeout(resolved, &current_state)?;
-                    }
+                // §FS-rhei-agents.3.1 §FS-rhei-agents.3.2.2: Require timeout.
+                for resolved in &pending {
+                    ensure_orchestrator_timeout(resolved, &current_state)?;
+                }
 
-                    for resolved in pending {
-                        if resolved_provider_deadline(&loaded.rhei, &machines.set, &resolved, current_unix_secs())
+                for resolved in pending {
+                    // A projection never consults a provider's availability. §FS-rhei-schedule.2
+                    if !sites.observed.is_projection()
+                        && resolved_provider_deadline(&loaded.rhei, &machines.set, &resolved, current_unix_secs())
                             .is_some()
-                        {
-                            continue;
-                        }
-                        work.agent_tasks.push((
-                            task_id_str.clone(),
-                            current_state_raw.clone(),
-                            current_state.clone(),
-                            resolved,
-                        ));
+                    {
+                        continue;
                     }
+                    work.agent_tasks.push((
+                        task_id_str.clone(),
+                        current_state_raw.clone(),
+                        current_state.clone(),
+                        resolved,
+                    ));
                 }
             }
         }
-        Ok(work)
     }
+    Ok(work)
 }
 
 /// What a ready ticket's state asks a pass to do with it, under the run's
@@ -92,21 +99,35 @@ enum ReadyTicketWork {
     Agents(Vec<ResolvedAgent>),
 }
 
+/// Where a ticket's work is read from when it is sorted: the plan's roots, and
+/// what a reading of them finds. §FS-rhei-schedule.2
+#[derive(Clone, Copy)]
+struct TicketWorkSites<'a> {
+    workspace_root: &'a Path,
+    runtime_dir: &'a Path,
+    observed: ArtifactObservation<'a>,
+}
+
+impl<'a> TicketWorkSites<'a> {
+    fn new(workspace_root: &'a Path, runtime_dir: &'a Path, observed: ArtifactObservation<'a>) -> Self {
+        Self { workspace_root, runtime_dir, observed }
+    }
+}
+
 /// Sort one ready ticket into the work a pass dispatches. One function for
 /// `rhei run`'s pass and `rhei schedule`'s projection, so the two cannot
 /// classify a ticket differently. `notes` is where reused work is said.
 /// §FS-rhei-run.3 §AR-agent-orchestrator-workflow.3.3.3
-#[allow(clippy::too_many_arguments)]
 fn ready_ticket_work(
     task: &rhei_core::ast::Task,
     loaded: &LoadedPlan,
     machines: &ExecutionMachines,
     settings: &RheiSettings,
     opts: &RunOptions,
-    workspace_root: &Path,
-    runtime_dir: &Path,
+    sites: TicketWorkSites<'_>,
     notes: Option<(&Arc<dyn rhei_tui::EventSink>, &ResetOffer)>,
 ) -> MietteResult<ReadyTicketWork> {
+    let TicketWorkSites { workspace_root, runtime_dir, observed } = sites;
     let task_id_str = task.id.to_string();
     // The ticket's own machine governs its advance. §DA-per-rhei-state-machines
     let machine = machines.for_task(&task.id);
@@ -167,6 +188,7 @@ fn ready_ticket_work(
         state_def,
         invocations,
         notes,
+        observed,
     );
     Ok(if pending.is_empty() {
         ReadyTicketWork::Callback { judge_release: true }

@@ -37,6 +37,7 @@ fn ensure_state_inputs_exist_for_transition(
         settings,
         &default_run_options(),
         context,
+        ArtifactObservation::DISK,
     )
 }
 
@@ -52,6 +53,7 @@ fn ensure_state_inputs_exist_for_transition_with_options(
     settings: &RheiSettings,
     opts: &RunOptions,
     context: &str,
+    observed: ArtifactObservation<'_>,
 ) -> MietteResult<()> {
     let invocations = resolve_agent_invocations_for_task(
         machine,
@@ -77,6 +79,7 @@ fn ensure_state_inputs_exist_for_transition_with_options(
             agent,
             agent_mode,
             context,
+            observed,
         )?;
     }
 
@@ -99,6 +102,7 @@ fn missing_state_inputs_for_transition(
     visit_count: Option<u64>,
     machine: &rhei_validator::StateMachine,
     settings: &RheiSettings,
+    observed: ArtifactObservation<'_>,
 ) -> Vec<String> {
     let invocations = resolve_agent_invocations_for_task(
         machine,
@@ -124,6 +128,7 @@ fn missing_state_inputs_for_transition(
             model_name,
             agent,
             agent_mode,
+            observed,
         ) {
             if !missing.contains(&entry) {
                 missing.push(entry);
@@ -172,6 +177,7 @@ fn ensure_state_outputs_exist_for_transition(
             agent,
             agent_mode,
             entering_final,
+            ArtifactObservation::DISK,
         )?;
     }
 

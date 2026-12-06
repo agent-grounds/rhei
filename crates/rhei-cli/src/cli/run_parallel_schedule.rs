@@ -318,8 +318,7 @@ fn refill_parallel_worker_pool(
         machines,
         settings,
         opts,
-        workspace_root,
-        runtime_dir,
+        TicketWorkSites::new(workspace_root, runtime_dir, ArtifactObservation::DISK),
         &active_task_ids,
         stalled,
         nonconcurrent_in_flight,
@@ -361,12 +360,11 @@ fn refill_parallel_worker_pool(
         machines,
         settings,
         opts,
-        workspace_root,
-        runtime_dir,
+        TicketWorkSites::new(workspace_root, runtime_dir, ArtifactObservation::DISK),
         &active_task_ids,
         &stalled.union(unpromptable).cloned().collect(),
         nonconcurrent_in_flight,
-        sink,
+        Some(sink),
     )?;
     inflight.report_deferred(false, agent_deferred, pass, sink);
 

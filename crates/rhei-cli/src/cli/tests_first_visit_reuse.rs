@@ -61,6 +61,7 @@ transitions:
         let decide = |notes| {
             agent_invocations_to_spawn(
                 &rhei, root, &runtime, task, &machine, "work", state, invocations.clone(), notes,
+                ArtifactObservation::DISK,
             )
         };
 

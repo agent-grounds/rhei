@@ -475,23 +475,37 @@ the projection's and compares the decision:
   `narrow_to_rhei_scope` for `--rhei`;
 - the supervision hold, `find_held_tasks`, and the barrier verdict the driver
   reads before it releases or resumes a supervisor;
-- the `--parallel` admission and refill of the worker pool, including the
-  non-concurrent claims, extracted from the agent pool so execution and
-  projection call one implementation;
+- the pass plan, `PassPlan`: from one ready scan sorted by
+  `collect_ready_pass_work`, every callback-only candidate once at the pass's
+  start, then the programs (one after another at `--parallel 1`, in the worker
+  pool above it), then the agent batch `--parallel` admits, with the
+  non-concurrent claims. The pass carries it out by spawning, the projection by
+  settling each step under the policy;
+- the refill of the worker pool, `collect_ready_program_work_items` and
+  `collect_ready_agent_work_items` under `free_task_capacity`, which take only
+  programs and agents, never a callback-only ticket;
+- the completion condition, `agent_invocations_to_spawn`, which decides whether
+  a visit's work is already done;
 - edge selection: `find_next_transition_from` for an agent's clean exit and
   `find_program_exit_transition` for a program's exit `0`;
 - the stall classifier, `halted_task_report`.
 
+Every check among them that asks whether a ticket's work left something — a
+declared input or output, a result, a ledger move — asks one
+`ArtifactObservation`. The run's observation is the filesystem. The
+projection's is the filesystem plus what its settled steps left: their declared
+outputs, exports and results, and their moves, held in memory beside the plan
+([§FS-rhei-schedule.2](../functional-spec/rhei-schedule.spec.md#2-the-outcome-policy)). A projected move counts toward the ticket's visits
+as a ledger line would, so a re-entered state's new visit is not read as done.
+
 Replaced, because a projection has nothing of them to do: setup (run identity,
 the run report guard, the evidence manifest), the run locks, the frontend (TUI,
-plain lines, JSONL), the run report, and every sleep and deadline wait. Spawns,
-callbacks and file reads of a worker's outputs are replaced by the outcome
-policy's virtual observations, held in memory beside the plan.
+plain lines, JSONL), the run report, and every sleep and deadline wait. Spawns
+and callbacks are replaced by the outcome policy's endings.
 
-The extraction of the admission and refill decisions out of the worker pool
-lands as its own change with no behaviour change, before the projection that
-calls it, so a change to live scheduling is reviewed apart from the new
-surface.
+The extraction of the pass plan and the observation out of the pass lands as
+its own change with no behaviour change, before the projection that calls it,
+so a change to live scheduling is reviewed apart from the new surface.
 
 ### 3.4. Durable State and Git Boundary
 

@@ -256,6 +256,7 @@ impl NoAdvanceContext<'_> {
             visit,
             self.machine,
             &settings,
+            ArtifactObservation::DISK,
         );
         (!entries.is_empty()).then(|| DestinationRefusal::MissingInputs { to: to.into(), entries })
     }

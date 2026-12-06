@@ -206,6 +206,7 @@ fn handle_parallel_agent_exit(
                 reloaded.rhei.metadata.as_ref(),
                 state_def,
                 &resolved,
+                ArtifactObservation::DISK,
             )
             && missing_terminal_result_output(
                 &task_root,

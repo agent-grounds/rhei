@@ -67,15 +67,6 @@ struct AgentMode {
     empty_visit_holds: EmptyVisitHolds,
 }
 
-/// The work one agent-mode pass collected from its ready set.
-// §FS-rhei-run.3 §FS-rhei-agents.1.4
-#[derive(Default)]
-struct AgentPassWork {
-    agent_tasks: Vec<(String, String, String, ResolvedAgent)>,
-    program_tasks: Vec<(String, String, String, ResolvedProgram)>,
-    callback_tasks: Vec<CallbackCandidate>,
-}
-
 impl AgentMode {
     /// After a pass that moved nothing: sleep toward the next deadline due since
     /// the pass read its ready set. Returns whether it slept.
@@ -108,31 +99,14 @@ impl AgentMode {
         true
     }
 
-    /// A state without `concurrent: true` holds one task at a time and the
-    /// rest wait for a later pass; fan-out invocations of one task stay
-    /// together. Deferred ticket ids join `deferred_tasks`. §FS-rhei-run.5.2
-    fn claim_non_concurrent<W>(
+    /// Say which tickets the pass plan's non-concurrent claims deferred to a
+    /// later pass, and count them among the pass's deferred work. §FS-rhei-run.5.2
+    fn announce_deferred(
         scene: &RunScene<'_>,
-        machines: &ExecutionMachines,
         pass: u32,
-        entries: Vec<(String, String, String, W)>,
-        skip: impl Fn(&str) -> bool,
+        deferred: &BTreeSet<String>,
         deferred_tasks: &mut BTreeSet<String>,
-    ) -> Vec<(String, String, String, W)> {
-        let mut filtered = Vec::new();
-        // Claimed per (machine source, state). §FS-rhei-run.5.2.1
-        let mut claims = NonConcurrentClaims::default();
-        let mut deferred: BTreeSet<String> = BTreeSet::new();
-        for entry in entries {
-            if skip(&entry.0) {
-                continue;
-            }
-            if claims.admit(machines, &entry.0, &entry.2) {
-                filtered.push(entry);
-            } else {
-                deferred.insert(entry.0);
-            }
-        }
+    ) {
         if !deferred.is_empty() {
             let deferred_vec: Vec<String> = deferred.iter().cloned().collect();
             scene.info(format!(
@@ -142,8 +116,7 @@ impl AgentMode {
             ));
             scene.sink.emit(rhei_tui::RunEvent::TasksDeferred { pass, tasks: deferred_vec });
         }
-        deferred_tasks.extend(deferred);
-        filtered
+        deferred_tasks.extend(deferred.iter().cloned());
     }
 }
 
@@ -219,9 +192,13 @@ impl RunMode for AgentMode {
         let stalled_before_pass = self.stalled_tasks.len();
         let unpromptable_before_pass = self.unpromptable_tasks.len();
         let plan_title = loaded.rhei.title.clone();
-        let work = self.collect_pass_work(scene, live, loaded, ready)?;
-        let AgentPassWork { agent_tasks, program_tasks, callback_tasks } = work;
-        let run_programs_in_worker_pool = scene.max_parallel != 1;
+        let sites = TicketWorkSites::new(workspace_root, runtime_dir, ArtifactObservation::DISK);
+        let work = collect_ready_pass_work(
+            ready, loaded, &live.machines, &live.settings, opts, sites, &self.stalled_tasks,
+            Some(&scene.sink),
+        )?;
+        // The pass's order is the plan `rhei schedule` walks. §AR-agent-orchestrator-workflow.3.3.3
+        let plan = PassPlan::new(work, &live.machines, scene.max_parallel, &self.unpromptable_tasks);
 
         // Callback-only tickets first (fast, synchronous), every one of them.
         let mut advanced_any = {
@@ -235,7 +212,7 @@ impl RunMode for AgentMode {
                 tally,
                 &live.machines,
                 loaded,
-                &callback_tasks,
+                &plan.callbacks,
                 &AGENT_MODE_ADVANCE,
                 CallbackAdvanceHooks { visited: None, on_withheld: Some(&mut on_withheld) },
             )?
@@ -245,22 +222,16 @@ impl RunMode for AgentMode {
         // claimable work, so the pass must not end while one is waiting on a
         // sibling that has since stalled. §FS-rhei-run.3
         let mut deferred_tasks: BTreeSet<String> = BTreeSet::new();
-        let program_tasks = Self::claim_non_concurrent(
-            scene,
-            &live.machines,
-            pass,
-            program_tasks,
-            |_| false,
-            &mut deferred_tasks,
-        );
+        Self::announce_deferred(scene, pass, &plan.deferred_programs, &mut deferred_tasks);
 
-        if !program_tasks.is_empty() && !run_programs_in_worker_pool {
+        let sequential_programs = plan.sequential_programs();
+        if !sequential_programs.is_empty() {
             let (machines, settings) = (&live.machines, &live.settings);
             if opts.dry_run() {
                 // Keep reporting selected agents after the program preview. §FS-rhei-run.4
                 preview_pending_work(
                     input, machines, settings, opts, workspace_root, runtime_dir,
-                    &program_tasks, &[], &scene.sink, &mut self.spawn_refusals,
+                    sequential_programs, &[], &scene.sink, &mut self.spawn_refusals,
                 )?;
             } else {
                 let mut progress = AgentPassProgress {
@@ -273,7 +244,7 @@ impl RunMode for AgentMode {
                     unpromptable_tasks: &mut self.unpromptable_tasks,
                 };
                 run_sequential_program_work_items(
-                    &program_tasks,
+                    sequential_programs,
                     &plan_title,
                     input,
                     machines,
@@ -290,7 +261,7 @@ impl RunMode for AgentMode {
         }
 
         let pass_ended = |progressed: bool| scene.sink.emit(RunEvent::PassEnded { pass, progressed });
-        if agent_tasks.is_empty() && (program_tasks.is_empty() || !run_programs_in_worker_pool) {
+        if plan.ends_before_agents() {
             if advanced_any {
                 self.progress_since_stall_reset = true;
                 pass_ended(true);
@@ -307,8 +278,8 @@ impl RunMode for AgentMode {
                 stalled_before_pass,
                 &self.unpromptable_tasks,
                 unpromptable_before_pass,
-                &agent_tasks,
-                &program_tasks,
+                &plan.agents,
+                &plan.programs,
                 &deferred_tasks,
             ) {
                 pass_ended(false);
@@ -335,30 +306,14 @@ impl RunMode for AgentMode {
         }
 
         // A state without `concurrent: true` holds one task at a time, the rest wait (§FS-rhei-run.5.2).
-        let unpromptable = &self.unpromptable_tasks;
-        let agent_tasks = Self::claim_non_concurrent(
-            scene,
-            &live.machines,
-            pass,
-            agent_tasks,
-            |id| unpromptable.contains(id),
-            &mut deferred_tasks,
-        );
-
-        // Determine which task ids to schedule this pass. `--parallel`
-        // counts tasks; fanout invocations for a selected task stay together.
-        let task_limit = parallel_task_limit(scene.max_parallel);
-        let mut admission = TaskAdmission::new(task_limit);
-        let batch: Vec<(String, String, String, ResolvedAgent)> =
-            agent_tasks.iter().filter(|entry| admission.admit(&entry.0)).cloned().collect();
+        Self::announce_deferred(scene, pass, &plan.deferred_agents, &mut deferred_tasks);
         let snapshot_override_selection =
-            self.snapshot_override.select(input, &live.machines, opts, &agent_tasks)?;
+            self.snapshot_override.select(input, &live.machines, opts, &plan.agents)?;
 
         if opts.dry_run() {
             preview_pending_work(
                 input, &live.machines, &live.settings, opts, workspace_root, runtime_dir,
-                if run_programs_in_worker_pool { &program_tasks } else { &[] },
-                &batch, &scene.sink, &mut self.spawn_refusals,
+                plan.pooled_programs(), &plan.batch, &scene.sink, &mut self.spawn_refusals,
             )?;
             pass_ended(false);
             return Ok(PassEnd::Stop);
@@ -373,15 +328,13 @@ impl RunMode for AgentMode {
             empty_visit_holds: &mut self.empty_visit_holds,
             unpromptable_tasks: &mut self.unpromptable_tasks,
         };
-        // Spawn agents (sequential or parallel). One ready ticket under `--parallel N > 1` still
-        // goes to the pool, whose free slot takes work that becomes ready while it runs.
-        // §FS-rhei-inflight-refill.1
-        if batch.len() == 1 && !run_programs_in_worker_pool {
+        // Spawn agents (sequential or parallel), as the plan says. §FS-rhei-inflight-refill.1
+        if plan.runs_agent_sequentially() {
             // Sequential: spawn one agent at a time. Every way out of this
             // ticket's turn lands on the shared pass tail below, so one ticket
             // giving up never skips the decision about the pass. §FS-rhei-run.3
             run_sequential_agent_invocation(
-                &batch[0],
+                &plan.batch[0],
                 input,
                 &live.machines,
                 &live.settings,
@@ -399,10 +352,10 @@ impl RunMode for AgentMode {
             )?;
         } else {
             run_agent_worker_pool(
-                &batch,
-                &program_tasks,
-                run_programs_in_worker_pool,
-                task_limit,
+                &plan.batch,
+                &plan.programs,
+                plan.pooled,
+                plan.task_limit,
                 scene.frontend_parallel,
                 pass,
                 input,
@@ -433,8 +386,8 @@ impl RunMode for AgentMode {
             stalled_before_pass,
             &self.unpromptable_tasks,
             unpromptable_before_pass,
-            &agent_tasks,
-            &program_tasks,
+            &plan.agents,
+            &plan.programs,
             &deferred_tasks,
         ) {
             return Ok(PassEnd::Continue);

@@ -170,30 +170,76 @@ fn structure_lines<'a>(lines: &[&'a str]) -> Vec<(&'a str, bool)> {
     lines.iter().map(|raw| (bare(raw), outside_fence(&mut fence, bare(raw)))).collect()
 }
 
-/// The index of `field`'s line in a section's `lines`: the first structural
-/// line that starts with it, below the heading.
-fn field_index<S: AsRef<str>>(lines: &[S], field: GuardedLine) -> Option<usize> {
+/// Whether the parser reads `line` as `field`: matched once its surrounding
+/// whitespace is removed, as it reads every metadata line. §FS-rhei-supervisor-rewrite.2
+fn reads_as(line: &str, field: GuardedLine) -> bool {
+    line.trim().starts_with(field.prefix())
+}
+
+/// The index of every line of a section's `lines` the parser reads as `field`:
+/// below the heading and outside a fence, however many. §FS-rhei-supervisor-rewrite.2
+fn field_indices<S: AsRef<str>>(lines: &[S], field: GuardedLine) -> Vec<usize> {
     let raw: Vec<&str> = lines.iter().map(AsRef::as_ref).collect();
-    structure_lines(&raw)
-        .iter()
-        .enumerate()
-        .skip(1)
-        .find(|(_, (line, structure))| *structure && line.starts_with(field.prefix()))
-        .map(|(at, _)| at)
+    let read = structure_lines(&raw);
+    (1..read.len()).filter(|&at| read[at].1 && reads_as(read[at].0, field)).collect()
 }
 
-fn field_line<'a>(lines: &[&'a str], field: GuardedLine) -> Option<&'a str> {
-    field_index(lines, field).map(|at| bare(lines[at]))
+/// The lines the parser reads as `field`, as written, without their endings.
+fn field_lines<'a>(lines: &[&'a str], field: GuardedLine) -> Vec<&'a str> {
+    field_indices(lines, field).into_iter().map(|at| bare(lines[at])).collect()
 }
 
-/// The heading up to its title: depth, node kind and id. §FS-rhei-supervisor-rewrite.2
+/// What the parser reads of `field` on one of its lines.
+fn field_value(line: &str, field: GuardedLine) -> &str {
+    line.trim()[field.prefix().len()..].trim()
+}
+
+/// The state a section's last State line names, as the parser unescapes it.
+fn state_of<'a>(lines: &[&'a str]) -> Option<&'a str> {
+    let state = field_value(field_lines(lines, GuardedLine::State).pop()?, GuardedLine::State);
+    Some(state.strip_prefix('`').and_then(|inner| inner.strip_suffix('`')).unwrap_or(state))
+}
+
+/// A section's guarded fields as the parser reads them, which is how they are
+/// compared. §FS-rhei-supervisor-rewrite.2
+#[derive(Debug, PartialEq, Eq)]
+struct SectionFields<'a> {
+    /// Depth, node kind and id.
+    heading: Option<(usize, String, &'a str)>,
+    state: Option<&'a str>,
+    /// The ids every Prior line names together.
+    prior: BTreeSet<&'a str>,
+    assignee: Option<&'a str>,
+}
+
+impl<'a> SectionFields<'a> {
+    fn read(lines: &[&'a str]) -> Self {
+        let prior = field_lines(lines, GuardedLine::Prior)
+            .into_iter()
+            .flat_map(|line| field_value(line, GuardedLine::Prior).split(','))
+            .filter_map(|item| item.split_whitespace().last())
+            .collect();
+        let assignee = field_lines(lines, GuardedLine::Assignee).pop();
+        SectionFields {
+            heading: heading_fields(lines[0]),
+            state: state_of(lines),
+            prior,
+            assignee: assignee.map(|line| field_value(line, GuardedLine::Assignee)),
+        }
+    }
+}
+
+/// The heading up to its title, as written. §FS-rhei-supervisor-rewrite.2
 fn heading_key(heading: &str) -> &str {
     let heading = bare(heading);
     heading.find(':').map_or(heading, |colon| &heading[..=colon])
 }
 
-fn state_value(line: &str) -> &str {
-    line[GuardedLine::State.prefix().len()..].trim()
+/// The heading up to its title as the parser reads it: depth, node kind and id.
+fn heading_fields(heading: &str) -> Option<(usize, String, &str)> {
+    let (depth, id) = node_heading(bare(heading))?;
+    let kind = heading_key(heading)[depth..].split_whitespace().next()?;
+    Some((depth, kind.to_ascii_lowercase(), id))
 }
 
 /// The result-link lines of a section, as written. §FS-rhei-complete.3
@@ -258,24 +304,24 @@ impl Allowance<'_> {
         self.recorded.is_some_and(|recorded| recorded.terminal)
     }
 
-    /// Whether `now`'s State line names what the recorded moves, or else the
+    /// Whether the state read `now` is what the recorded moves, or else the
     /// snapshot, say; by name, so a visit suffix is no difference.
     fn state_holds(&self, then: Option<&str>, now: Option<&str>) -> bool {
-        let expected = self.recorded.map(|recorded| recorded.last.as_str()).or(then.map(state_value));
+        let expected = self.recorded.map(|recorded| recorded.last.as_str()).or(then);
         let name = |state: &str| normalized_state_name(state, self.machine);
         self.rewritten
-            || match (expected, now.map(state_value)) {
+            || match (expected, now) {
                 (Some(expected), Some(now)) => name(expected) == name(now),
                 (None, None) => true,
                 _ => false,
             }
     }
 
-    /// The State line a put-back writes: the recorded state, else the snapshot's line.
-    fn state_line(&self, then: Option<&str>) -> Option<String> {
+    /// The State lines a put-back writes: the recorded state, else the snapshot's.
+    fn state_lines(&self, then: &[&str]) -> Vec<String> {
         match self.recorded {
-            Some(recorded) => Some(format!("{} {}", GuardedLine::State.prefix(), recorded.last)),
-            None => then.map(str::to_string),
+            Some(recorded) => vec![format!("{} {}", GuardedLine::State.prefix(), recorded.last)],
+            None => lines_of(then, GuardedLine::State),
         }
     }
 
@@ -421,26 +467,24 @@ fn judge_descendant(
 ) -> (String, Option<PutBackKind>, bool) {
     let before: Vec<&str> = then.text.split_inclusive('\n').collect();
     let after: Vec<&str> = now.text.split_inclusive('\n').collect();
-    let (state, prior, claim) = (GuardedLine::State, GuardedLine::Prior, GuardedLine::Assignee);
-    let (state_then, state_now) = (field_line(&before, state), field_line(&after, state));
-    let (claim_then, claim_now) = (field_line(&before, claim), field_line(&after, claim));
-    let runtime_changed = state_then != state_now
-        || claim_then != claim_now
+    let (spawned, left) = (SectionFields::read(&before), SectionFields::read(&after));
+    let runtime_changed = spawned.state != left.state
+        || spawned.assignee != left.assignee
         || result_links(&before) != result_links(&after);
     let unput = allowance.rewritten && runtime_changed;
     if untouched {
         let mut changed = Vec::new();
-        if heading_key(before[0]) != heading_key(after[0]) {
+        if spawned.heading != left.heading {
             changed.push(GuardedLine::Heading);
         }
-        if !allowance.state_holds(state_then, state_now) {
-            changed.push(state);
+        if !allowance.state_holds(spawned.state, left.state) {
+            changed.push(GuardedLine::State);
         }
-        if field_line(&before, prior) != field_line(&after, prior) {
-            changed.push(prior);
+        if spawned.prior != left.prior {
+            changed.push(GuardedLine::Prior);
         }
-        if !allowance.assignee_holds(claim_then, claim_now) {
-            changed.push(claim);
+        if !allowance.assignee_holds(spawned.assignee, left.assignee) {
+            changed.push(GuardedLine::Assignee);
         }
         if changed.is_empty() {
             return (now.text.into(), None, unput);
@@ -449,8 +493,8 @@ fn judge_descendant(
         return (restored, Some(PutBackKind::Lines(changed)), unput);
     }
     let results = allowance.rewritten || allowance.terminal();
-    let dropped = allowance.rewritten || (allowance.terminal() && claim_now.is_none());
-    let differs = !allowance.state_holds(state_then, state_now)
+    let dropped = allowance.rewritten || (allowance.terminal() && left.assignee.is_none());
+    let differs = !allowance.state_holds(spawned.state, left.state)
         || comparable(&before, results, dropped) != comparable(&after, results, dropped);
     if !differs {
         return (now.text.into(), None, unput);
@@ -459,21 +503,23 @@ fn judge_descendant(
 }
 
 /// A section's lines as a whole-section comparison reads them: without line
-/// endings or its State line, and, where a recorded move or a rewritten ledger
-/// allows them to differ, without its result links or its claim, blank runs
-/// read as one. §FS-rhei-supervisor-rewrite.5 §FS-rhei-supervisor-rewrite.6
+/// endings or the values of its State lines, which are judged by name, and,
+/// where a recorded move or a rewritten ledger allows them to differ, without
+/// its result links or its claim, blank runs read as one.
+// §FS-rhei-supervisor-rewrite.5 §FS-rhei-supervisor-rewrite.6
 fn comparable<'a>(lines: &[&'a str], results: bool, claim: bool) -> Vec<&'a str> {
     let mut kept: Vec<&str> = Vec::new();
-    let mut state_seen = false;
     for (at, (line, structure)) in structure_lines(lines).into_iter().enumerate() {
-        let field = |prefix: &str| at > 0 && structure && line.starts_with(prefix);
-        if !state_seen && field(GuardedLine::State.prefix()) {
-            state_seen = true;
+        let field = |field: GuardedLine| at > 0 && structure && reads_as(line, field);
+        if field(GuardedLine::State) {
+            // Where a State line stands and how many there are is still text.
+            let prefix = GuardedLine::State.prefix();
+            kept.push(&line[..line.find(prefix).map_or(0, |at| at + prefix.len())]);
             continue;
         }
         let blank_run = line.trim().is_empty() && kept.last().is_some_and(|l| l.trim().is_empty());
         if (results && structure && is_result_link(line))
-            || (claim && field(GuardedLine::Assignee.prefix()))
+            || (claim && field(GuardedLine::Assignee))
             || ((results || claim) && blank_run)
         {
             continue;

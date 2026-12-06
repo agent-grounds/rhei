@@ -4,6 +4,7 @@
 //! §FS-rhei-supervisor-rewrite
 
 use super::supervisor_rewrite_support::*;
+use super::worker_edit_revert_support::portable;
 use super::*;
 
 /// In a machine that declares the brief as a required input, a step briefed at
@@ -119,7 +120,6 @@ fn a_paragraph_appended_at_the_end_of_the_file_lands_in_the_last_step() {
 /// still runs there: the supervisor's rewired Prior is put back and charged.
 // §FS-rhei-supervisor-rewrite.11 §FS-rhei-run.3.7.5
 #[test]
-#[ignore = "red until #791: a supervising exit held under --parallel is checked when it settles; implement removes this"]
 fn a_supervising_exit_held_under_parallel_is_checked_when_it_settles() {
     let chain = Chain::with_unrelated(
         "held-exit",
@@ -160,6 +160,17 @@ fn a_supervising_exit_held_under_parallel_is_checked_when_it_settles() {
         assert!(out.contains(expected), "`{expected}`\n{}", ran.output());
     }
     assert_eq!(chain.supervisor_reverts().len(), 1, "{}", chain.journal());
-    assert_success(&ran.run);
+    // The halted visit's record keeps the put-back for the next run's retry. §FS-rhei-supervisor-rewrite.10
+    let record = supervisor_record(&chain, 1);
+    assert!(
+        record["put_back"]["text"]
+            .as_str()
+            .is_some_and(|t| portable(t).ends_with("task-ss.1-supervising.reverted.md")),
+        "the spawn record carries the put-back: {record:#}"
+    );
+    // Both culprits were charged in one pass and nothing else moved, so their
+    // retries are the next run's. §FS-rhei-run.3.6 §FS-rhei-run.3.7.4
+    let second = chain.run(&["--parallel", "2"]);
+    assert_success(&second.run);
     assert_task_state(&chain.ws, &chain.machine, "1", "completed");
 }

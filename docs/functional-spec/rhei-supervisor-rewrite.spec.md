@@ -236,7 +236,9 @@ record without it reads as before. The journal records the attempt's end with
 ([§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records)).
 
 The retry paragraph of `## Previous Visits` ([§FS-rhei-memory.4.4](rhei-memory.spec.md#44-previous-visits)) ends, in
-place of item 7's sentence, with the items, each field name in backticks:
+place of item 7's sentence, with the items, each field name in backticks. The
+reverted-text path is spelled as item 7 spells it, like the transcript path, so
+the relative path below is an illustration:
 
 ```text
 Its edit changed what a supervisor may not change — Task ss.1.1, which has history; Task ss.1.3's `**Prior:**` line — so the run put those back and kept its other edits; what it wrote is in `runtime/logs/task-ss.1-supervising-2.reverted.md`.

@@ -59,7 +59,6 @@ fn a_rewrite_of_untouched_steps_stands_and_releases_the_subtree() {
 // §FS-rhei-supervisor-rewrite.2 §FS-rhei-supervisor-rewrite.8 §FS-rhei-supervisor-rewrite.9
 // §FS-rhei-supervisor-rewrite.10
 #[test]
-#[ignore = "red until #791: a rewired Prior on an untouched step is put back and the attempt charged; implement removes this"]
 fn a_rewired_prior_is_put_back_and_the_rewrite_beside_it_is_kept() {
     let chain = Chain::new(
         "prior",
@@ -96,11 +95,19 @@ fn a_rewired_prior_is_put_back_and_the_rewrite_beside_it_is_kept() {
         Some("ss.1 supervising visit=2 attempt=2"),
         "{spawns:#?}"
     );
-    let retry = chain.prompt("ss.1", 2, 2);
+    // The path is spelled like the transcript path, so only its end is pinned.
+    // §FS-rhei-supervisor-rewrite.10
+    let retry = portable(&chain.prompt("ss.1", 2, 2));
     let sentence = "Its edit changed what a supervisor may not change \u{2014} Task ss.1.3's \
                     `**Prior:**` line \u{2014} so the run put those back and kept its other edits; \
-                    what it wrote is in `runtime/logs/task-ss.1-supervising-2.reverted.md`.";
-    assert!(portable(&retry).contains(sentence), "the retry is told:\n{retry}");
+                    what it wrote is in `";
+    let path = retry.find(sentence).and_then(|at| retry[at + sentence.len()..].lines().next());
+    assert!(
+        path.is_some_and(
+            |path| path.ends_with("runtime/logs/task-ss.1-supervising-2.reverted.md`.")
+        ),
+        "the retry is told:\n{retry}"
+    );
 
     let reverted = chain.runtime_file("runtime/logs/task-ss.1-supervising-2.reverted.md");
     assert!(reverted.contains("**Prior:** Task 1.1"), "the supervisor's text is kept:\n{reverted}");
@@ -111,13 +118,8 @@ fn a_rewired_prior_is_put_back_and_the_rewrite_beside_it_is_kept() {
         "{}",
         chain.journal()
     );
-    let record = supervisor_record(&chain, 2);
-    assert!(
-        record["put_back"]["text"]
-            .as_str()
-            .is_some_and(|t| portable(t).ends_with("task-ss.1-supervising-2.reverted.md")),
-        "the spawn record carries the put-back: {record:#}"
-    );
+    // The retry above was composed from the record's put-back; the retry's own
+    // spawn then rewrote the record, so the order tests pin the field itself.
     assert_success(&ran.run);
     assert_task_state(&chain.ws, &chain.machine, "1", "completed");
 }

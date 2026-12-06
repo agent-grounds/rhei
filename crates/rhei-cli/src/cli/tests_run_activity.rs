@@ -8,6 +8,8 @@ mod run_activity_tests {
     use super::run_descriptor_tests::{descriptor, workspace, IsolatedRegistry};
     use super::*;
 
+    include!("tests_run_activity_clock_boundary.rs");
+
     const HOLD_MACHINE: &str = r#"name: hold
 version: 1
 states:
@@ -68,7 +70,9 @@ transitions:
             ));
         }
         let spawns = SpawnSiteRoots::plan_only(root, &runtime);
-        observe_run_activity(&rhei, &machines, &None, &spawns, busy)
+        let activity = observe_run_activity(&rhei, &machines, &None, &spawns, busy);
+        clock_boundary_tests::after_observe();
+        activity
     }
 
     fn plan(tasks: &[(&str, &str)]) -> String {

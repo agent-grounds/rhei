@@ -114,8 +114,8 @@ fn spawn_parallel_agent_work_item(
         // The sequential site's line, refused edge included. §FS-rhei-errors.1.5.2
         let (id, rhei, agents) = (&item.task_id_str, &loaded.rhei, Some((settings, opts)));
         let workers = VisitWorkers { runtime_dir: &agent_runtime_dir, agents };
-        let halt = spent_visit_halt_line(id, site, workers, rhei, &plan, spent_budget, budget);
-        emit_run_message(sink, rhei_tui::MessageLevel::Warn, halt);
+        let arm = Some(&item.resolved);
+        spent_visit_at_spawn_site(id, site, workers, rhei, &plan, spent_budget, budget, arm).emit(sink);
         return Ok(ParallelAgentSpawnOutcome::Skipped);
     }
     // The same bound at the same point as the sequential path. §FS-rhei-run.3.4

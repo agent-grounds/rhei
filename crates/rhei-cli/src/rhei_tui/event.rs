@@ -264,4 +264,38 @@ pub enum RunEvent {
         changes: Vec<(String, String)>,
         remedy: String,
     },
+    /// A visit halted on its spent attempts, or a poll visit on its kills,
+    /// naming `rhei retry`. The halt line arrives as the [`RunEvent::Message`]
+    /// right before it; this carries the same facts. §FS-rhei-run-json.2.1
+    SpentVisitHalt {
+        record: SpentVisitRecord,
+    },
+}
+
+/// The fields of a `spent_visit_halt` record. `reason_code` and `hold` are
+/// strings so a value this build does not know is carried through unchanged.
+/// §FS-rhei-run-json.2.1 §FS-rhei-run-json.2.2
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpentVisitRecord {
+    pub task: String,
+    pub state: String,
+    /// `attempts_spent | kills_spent`.
+    pub reason_code: String,
+    /// `unmet | destination_refused`.
+    pub hold: String,
+    pub spent: u64,
+    pub allowance: u64,
+    pub owed: Vec<String>,
+    pub remedy: String,
+    /// The `{identity}` segment of the invocation's log name. §FS-rhei-agents.8.1
+    pub identity: Option<String>,
+    /// Present only on a supervising visit. §FS-rhei-supervision.3.5
+    pub unread_checkpoints: Option<u64>,
+    /// The refused destination, under `destination_refused`. §FS-rhei-errors.1.5.2
+    pub to: Option<String>,
+    pub missing_inputs: Option<Vec<String>>,
+    pub visits: Option<u64>,
+    /// The visit the halt is of, its ticket's move count: the run reports each
+    /// once, keyed on it. Not on the wire, so a replayed record carries `0`.
+    pub visit: u64,
 }

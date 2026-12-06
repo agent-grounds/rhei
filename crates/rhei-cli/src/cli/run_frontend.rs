@@ -261,7 +261,8 @@ fn start_run_frontend(
     if let Some(dashboard) = &dashboard {
         inner.push(dashboard.clone());
     }
-    let sink: Arc<dyn rhei_tui::EventSink> = Arc::new(rhei_tui::Tee::new(inner));
+    // Each spent visit's record once a run, whatever re-prints its line. §FS-rhei-run-json.2.1
+    let sink = SpentVisitsReported::around(Arc::new(rhei_tui::Tee::new(inner)));
 
     // Before run.json is replaced, so a killed run is finalized with what it
     // recorded of itself. §FS-rhei-evidence.9.3

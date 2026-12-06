@@ -63,6 +63,7 @@ fn plan_following(
         evidence_state: serde_json::Value::Null,
         reset: None,
         budget_arm: None,
+        identity: identity.map(str::to_owned),
     }
 }
 
@@ -430,5 +431,6 @@ fn spawn_plan_for_test(log: &Path) -> SpawnPlan {
         evidence_state: serde_json::Value::Null,
         reset: None,
         budget_arm: None,
+        identity: None,
     }
 }

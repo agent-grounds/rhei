@@ -12,7 +12,6 @@ use serde_json::json;
 /// Both arms of `work` fail twice, spending `attempts: 2` each. A failed exit
 /// prints no halt line, so the third run's spawn site is where both are told.
 #[test]
-#[ignore = "red until #789: two spent fan-out arms write no spent_visit_halt each; implement removes this"]
 fn each_spent_fanout_arm_writes_its_own_record_and_the_row_one_mark() {
     let (dir, _, _) = fixture();
     for _ in 0..2 {

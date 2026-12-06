@@ -65,22 +65,31 @@ impl EventSink for EventLogSink {
         if !event_json::is_structural(&event) {
             return;
         }
-        let at = event_json::event_wall_clock(&event).unwrap_or_else(SystemTime::now);
-        // The lock spans the sequence bump so records cannot interleave out of
-        // order: two workers finishing at once must not swap `seq` and line.
+        self.emit_together(vec![event]);
+    }
+
+    /// The lock spans the sequence bump so records cannot interleave out of
+    /// order: two workers finishing at once must not swap `seq` and line, and
+    /// records emitted together keep consecutive numbers. §FS-rhei-run-json.2.1
+    fn emit_together(&self, events: Vec<RunEvent>) {
         let mut guard = match self.inner.lock() {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };
-        let Some(file) = guard.as_mut() else {
-            return;
-        };
-        let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
-        let line =
-            format!("{}\n", event_json::encode(Some(seq), &event, at, Some(&self.workspace_root)));
-        if let Err(err) = file.write_all(line.as_bytes()).and_then(|()| file.flush()) {
-            eprintln!("warning: event log write failed ({}): {err}", self.path.display());
-            *guard = None;
+        for event in events.iter().filter(|event| event_json::is_structural(event)) {
+            let Some(file) = guard.as_mut() else {
+                return;
+            };
+            let at = event_json::event_wall_clock(event).unwrap_or_else(SystemTime::now);
+            let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
+            let line = format!(
+                "{}\n",
+                event_json::encode(Some(seq), event, at, Some(&self.workspace_root))
+            );
+            if let Err(err) = file.write_all(line.as_bytes()).and_then(|()| file.flush()) {
+                eprintln!("warning: event log write failed ({}): {err}", self.path.display());
+                *guard = None;
+            }
         }
     }
 }

@@ -10,7 +10,6 @@ use serde_json::json;
 /// The supervisor's second visit fails twice with its subtree held on one
 /// unread checkpoint; the rerun's spawn site declines it.
 #[test]
-#[ignore = "red until #789: a spent supervising visit writes no spent_visit_halt with unread_checkpoints; implement removes this"]
 fn a_spent_supervising_visit_records_its_unread_checkpoints() {
     let (dir, plan, _) = fixture();
     exhaust(&dir, &plan);

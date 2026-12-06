@@ -33,6 +33,8 @@ struct HeldExit {
     log: PathBuf,
     /// Attempts the visit had spent before this one.
     charged: u64,
+    /// The attempt's visit, which its halt's record names. §FS-rhei-run-json.2.1
+    of: InvocationVisit,
     /// The restore made on this completion's behalf, not yet told to its release.
     revert: Option<WorkerRevert>,
 }
@@ -54,31 +56,8 @@ struct WorkerRevert {
     budget: AttemptBudget,
     /// Configured refill and preserved unread event count. §FS-rhei-retry.3
     recovery: HaltRecovery,
-}
-
-impl WorkerRevert {
-    /// The one warning a restore prints. §FS-rhei-run.3.7.7
-    fn warning(&self) -> String {
-        let task = &self.task_id;
-        let spent = match (self.attempt_charged, self.budget) {
-            (false, _) => "the attempt is not charged".to_string(),
-            (true, AttemptBudget::Visit(budget)) => {
-                format!("attempt {} of {budget} spent", self.charged)
-            }
-            (true, AttemptBudget::Poll { max_attempts }) => {
-                format!("attempt {} of {max_attempts} (poll.max_attempts) spent", self.charged)
-            }
-        };
-        format!(
-            "warning: Task {task}'s edit to its own task body broke the plan at {}\n         \
-             ({}).\n         Reverted Task {task} to its text before this attempt; {spent}.\n         \
-             The reverted text is {}\n  help: {}",
-            self.location,
-            self.message,
-            self.reverted_display,
-            worker_edit_help()
-        )
-    }
+    /// The attempt's visit, which its halt's record names. §FS-rhei-run-json.2.1
+    of: InvocationVisit,
 }
 
 /// The revert an attempt's spawn record keeps, so a retry composed in a later
@@ -474,6 +453,7 @@ impl WorkerRegionLease {
             region,
             log: attempt.log.clone(),
             charged: attempt.charged,
+            of: attempt.invocation_visit(),
             revert: None,
         };
         let at = locate_plan_break(&self.input)?;
@@ -534,6 +514,7 @@ fn restore_exited(
         attempt_charged: charged.is_none_or(|(_, this)| this),
         budget: held.budget,
         recovery: held.recovery,
+        of: held.of.clone(),
     })
 }
 

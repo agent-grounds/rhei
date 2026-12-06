@@ -613,6 +613,8 @@ impl UiState {
             }
             // The refusal's prose arrives as its own error `Message`. §FS-rhei-seal.8.4
             RunEvent::SealHalt { .. } => {}
+            // The halt line arrives as its own `Message`. §FS-rhei-run-json.2.1
+            RunEvent::SpentVisitHalt { .. } => {}
         }
     }
 

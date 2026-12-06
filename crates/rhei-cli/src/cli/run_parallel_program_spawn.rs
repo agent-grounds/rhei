@@ -78,8 +78,7 @@ fn spawn_parallel_program_work_item(
         };
         let (id, rhei) = (&item.task_id_str, &loaded.rhei);
         let workers = VisitWorkers { runtime_dir: &task_runtime_dir, agents: None };
-        let halt = spent_visit_halt_line(id, site, workers, rhei, &plan, spent_budget, budget);
-        emit_run_message(sink, rhei_tui::MessageLevel::Warn, halt);
+        spent_visit_at_spawn_site(id, site, workers, rhei, &plan, spent_budget, budget, None).emit(sink);
         return Ok(ParallelProgramSpawnOutcome::Skipped);
     }
     let workspace_root = task_workspace_root.as_path();

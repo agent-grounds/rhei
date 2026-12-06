@@ -1,46 +1,3 @@
-use anyhow::{Context, Result};
-use clap::{error::ErrorKind, Args, CommandFactory, Parser, Subcommand, ValueEnum};
-use clap_complete::engine::{
-    ArgValueCompleter, CompletionCandidate, PathCompleter, ValueCompleter,
-};
-use clap_complete::env::{
-    Bash as CompletionBash, Elvish as CompletionElvish, EnvCompleter, Fish as CompletionFish,
-    Powershell as CompletionPowerShell, Zsh as CompletionZsh,
-};
-use clap_complete::CompleteEnv;
-use fs2::FileExt;
-use indexmap::IndexMap;
-use miette::{miette, Report, Result as MietteResult};
-
-use minijinja::{Environment as MiniJinjaEnvironment, UndefinedBehavior};
-#[cfg(unix)]
-use nix::sys::signal::{self, Signal};
-use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use regex::Regex;
-use rhei_core::ast::{Metadata, TaskId, TaskTooling, TaskToolingEntry};
-use rhei_core::callback::{CallbackContext, CallbackExecutor, ShellCallbackExecutor};
-use rhei_core::task_tooling::{parse_tooling_entries, MCP_SERVERS_FIELD, SKILLS_FIELD};
-use rhei_core::metadata::{
-    author_task_metadata, frontmatter_to_json, keys_cleared_by_reset, MetadataForm,
-    UnrepresentableValue,
-};
-use rhei_core::workspace;
-use rhei_validator::{
-    parse_execution_target, AgentConfig, CustomAgentProfile, ExecutionTarget, McpServerProfile,
-    SkillProfile, StateMcpEntry, StateMcpEntryObject, StateSkillEntry, StateSkillEntryObject,
-};
-use serde::Deserialize;
-use serde_yaml::{Mapping as YamlMapping, Value as YamlValue};
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::ffi::OsStr;
-use std::fs;
-use std::io::{BufRead, BufReader, Read, Seek, Write};
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
 /// The one `--state-machine` description every command shares, so the copies cannot drift.
 /// An omitted flag runs the automatic `states.yaml` lookup, not the built-in machine
 /// (§FS-rhei-plan-language.1.3).
@@ -65,6 +22,7 @@ Inspection:
   validate    Validate a markdown plan against the configured states
   render      Render a markdown plan into a selected output format
   states      Print the states and allowed transitions for the configured state machine
+  schedule    Project a plan's whole schedule, read-only, under an assumed outcome policy
   roster      Print the effective agent, model, and defaults registry
   list        List tasks in a plan with optional filters
   show        Print one task's heading and its body as stored, by ticket id
@@ -222,6 +180,19 @@ enum Commands {
         /// Omit subtask content in GitHub markdown output
         #[arg(long)]
         no_content: bool,
+    },
+    /// Project the plan's whole schedule, read-only, under an assumed outcome policy
+    ///
+    /// Prints which ticket runs when, alongside what, at which visit, and where
+    /// the plan stops, through the scheduling decisions `rhei run` makes, without
+    /// starting anything, taking a lock or writing a file. Every line is assumed:
+    /// supervisors release without steering, an agent takes the edge the engine
+    /// selects on a clean exit, programs exit 0, and a gate ends the projection.
+    /// Exits 0 at the plan's end or a gate, 1 on a stall or an unsupported state.
+    // §FS-rhei-schedule.1 §FS-rhei-schedule.4
+    Schedule {
+        #[command(flatten)]
+        options: ScheduleOptions,
     },
     /// Print the states and allowed transitions for the configured state machine
     States {

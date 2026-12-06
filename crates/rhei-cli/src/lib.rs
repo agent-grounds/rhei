@@ -18,6 +18,7 @@ pub mod rhei_viz_model;
 mod build_identity;
 
 // §AR-source-file-size: The CLI is split into bounded include parts.
+include!("cli/crate_imports.rs");
 include!("cli/path_guards.rs");
 include!("cli/cli_declarations.rs");
 include!("cli/cli_subcommands.rs");
@@ -335,6 +336,8 @@ include!("cli/run_summary_accounting.rs");
 include!("cli/run_summary_bounds.rs");
 include!("cli/run_summary_fold.rs");
 include!("cli/run_summary.rs");
+include!("cli/schedule_projection.rs");
+include!("cli/schedule_command.rs");
 include!("cli/ready_transition.rs");
 include!("cli/ready_blocking_priors.rs");
 include!("cli/ready_run_views.rs");

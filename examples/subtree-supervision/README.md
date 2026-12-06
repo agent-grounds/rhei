@@ -54,6 +54,14 @@ ss.1   supervising  visit 5     openDescendants == 0 → writes its result
 `runtime/logs/subtree-supervision.log` records exactly that order, and
 `runtime/supervise/` holds the four briefs the supervisor wrote.
 
+`rhei schedule` projects the same nine invocations without running anything,
+each line marked assumed, and closes by counting the five supervisor visits
+whose steering it does not model:
+
+```bash
+rhei schedule examples/subtree-supervision
+```
+
 ## The three edges, in order
 
 Transitions are tried in declaration order, and for a supervising state the

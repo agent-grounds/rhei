@@ -93,6 +93,7 @@ impl HelpTarget {
             | Commands::Viz { input, state_machine, .. }
             | Commands::Next { input, state_machine, .. }
             | Commands::Reset { input, state_machine, .. }
+            | Commands::Schedule { options: ScheduleOptions { input, state_machine, .. } }
             | Commands::Seal { options: SealOptions { input, state_machine, .. } } => {
                 (input.clone(), state_machine.as_ref(), true)
             }

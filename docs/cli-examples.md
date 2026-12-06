@@ -42,6 +42,28 @@ rhei retry plan.1
 rhei run plan.rhei.md
 ```
 
+See a plan's whole schedule before running it: which ticket runs when,
+alongside what, at which visit, and where the plan stops. Nothing is started,
+locked or written, and every line is marked assumed under the printed policy
+([§FS-rhei-schedule](functional-spec/rhei-schedule.spec.md#fs-rhei-schedule-rhei-schedule)). `rhei run --dry-run` stays the one pass it is:
+
+```console
+$ rhei schedule examples/subtree-supervision
+Assumed policy: supervisors release without steering; an agent's ticket takes
+...
+batch 1 (assumed): ready subtree-supervision.1; admitted subtree-supervision.1
+1 (assumed) agent mock subtree-supervision.1 supervising visit 1 -> release
+batch 2 (assumed): ready subtree-supervision.1.1; admitted subtree-supervision.1.1
+2 (assumed) agent mock subtree-supervision.1.1 review visit 1 -> completed; checkpoint holds subtree
+...
+(assumed) 9 invocations; complete; no gate reached; 5 supervisor visits assumed to append and cancel nothing
+```
+
+`--parallel N` projects the admissions `rhei run --parallel N` would make, and
+`--rhei ID` narrows the projection as it narrows a run. It exits 0 when the
+projection completes or reaches a gate, and 1 when it stalls, meets a state
+whose edge it would have to guess, or repeats itself.
+
 Strict inputs: seal what a laid plan executes — its machine, the `scripts/`
 and `prompt_templates/` beside it, the settings files and the price book — and
 refuse to start work in a rhei after one of them changed

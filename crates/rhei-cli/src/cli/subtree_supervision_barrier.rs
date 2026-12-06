@@ -247,6 +247,8 @@ struct TransitionMetadata {
     metadata: Option<Metadata>,
     /// Visit number of `to` after the move, when the target counts visits.
     to_visit: Option<u64>,
+    /// The supervisor this move delivered a checkpoint to, if any.
+    checkpoint_for: Option<TaskId>,
 }
 
 /// Fold one applied transition into the metadata: the target's visit count,
@@ -294,10 +296,11 @@ fn metadata_after_transition(
         to_visit: to_visit.unwrap_or(1),
         operation_supervisor,
     };
+    let checkpoint_for = move_.checkpoint().map(|(supervisor, _)| supervisor.id.clone());
     if let Some(next) = apply_supervision_transition(updated.as_ref().or(metadata), move_) {
         updated = Some(next);
     }
-    TransitionMetadata { metadata: updated, to_visit }
+    TransitionMetadata { metadata: updated, to_visit, checkpoint_for }
 }
 
 // ---------------------------------------------------------------------------

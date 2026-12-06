@@ -65,7 +65,6 @@ transitions:
 /// The nine invocations the example's README lists, in its order, each line
 /// marked assumed, under the printed policy. §FS-rhei-schedule.1 §FS-rhei-schedule.3
 #[test]
-#[ignore = "red until #788: rhei schedule projects the nine invocations of subtree-supervision; implement removes this"]
 fn schedule_projects_the_nine_invocations_of_subtree_supervision() {
     let (_dir, workspace) = subtree_supervision();
     let result =
@@ -161,7 +160,6 @@ fn dry_run_of_subtree_supervision_stays_one_pass() {
 /// A plain `**Prior:**` chain projects both tickets, not just the first.
 /// §FS-rhei-schedule.3
 #[test]
-#[ignore = "red until #788: rhei schedule projects the second ticket of a Prior chain; implement removes this"]
 fn schedule_projects_both_tickets_of_a_prior_chain() {
     let fixture = ScheduleFixture::new(
         "schedule-chain",
@@ -203,7 +201,6 @@ const THREE_INDEPENDENT: &[&str] = &[
 /// together and running alongside each other under `--parallel 4`.
 /// §FS-rhei-schedule.3
 #[test]
-#[ignore = "red until #788: rhei schedule shows --parallel admission batches; implement removes this"]
 fn schedule_admits_independent_tickets_by_parallel() {
     let fixture = ScheduleFixture::new("schedule-parallel", WORK_MACHINE, THREE_INDEPENDENT);
 
@@ -234,7 +231,6 @@ fn schedule_admits_independent_tickets_by_parallel() {
 /// A gate ends the projection, exit 0, naming where the plan waits on a person;
 /// the ticket behind it is never projected. §FS-rhei-schedule.4
 #[test]
-#[ignore = "red until #788: rhei schedule stops at a reached gate; implement removes this"]
 fn schedule_stops_at_a_reached_gate() {
     let machine = r#"name: schedule-gate
 version: 1
@@ -286,7 +282,6 @@ transitions:
 /// An agent whose state selects no edge on a clean exit is unsupported: the
 /// projection names the state and does not pick an edge. §FS-rhei-schedule.2
 #[test]
-#[ignore = "red until #788: rhei schedule refuses to guess an agent's edge; implement removes this"]
 fn schedule_stops_unsupported_where_no_edge_is_selected() {
     let machine = WORK_MACHINE.replace(
         "  - from: work\n    to: completed\n",
@@ -312,7 +307,6 @@ fn schedule_stops_unsupported_where_no_edge_is_selected() {
 /// No agent, program or callback starts, and nothing under the fixture changes:
 /// no plan edit, no `runtime/`, no run registry entry. §FS-rhei-schedule.5
 #[test]
-#[ignore = "red until #788: rhei schedule projects a program and callback without running them; implement removes this"]
 fn schedule_starts_nothing_and_writes_nothing() {
     let machine = r#"name: schedule-readonly
 version: 1

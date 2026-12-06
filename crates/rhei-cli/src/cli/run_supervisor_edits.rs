@@ -1,12 +1,13 @@
 // What a supervising attempt may not change in its subtree, as text: the
 // verdicts and ledger text kept when the attempt spawns, the sections its
-// region splits into, the guarded lines of each, the moves the ledgers
-// recorded, and which sections differ in what a supervisor may not change.
+// region splits into, the moves the ledgers recorded, and which sections
+// differ in what a supervisor may not change.
 //
 // Its own part because these are facts about one region's text and the
 // ledgers beside it, with no knowledge of locks, records or the operator; the
-// restore beside it writes each section's text back, and the put-back writes
-// the file, the record and the warning.
+// fields beside it read a section's guarded lines, the restore writes each
+// section's text back, and the put-back writes the file, the record and the
+// warning.
 
 // §AR-source-file-size.3 §FS-rhei-supervisor-rewrite
 
@@ -125,127 +126,6 @@ fn region_sections<'a>(
         sections[at + 1..].iter().take_while(|section| section.depth > own.depth).copied().collect();
     let last = descendants.last().unwrap_or(&own);
     Some(RegionSections { start: own.start, end: last.start + last.text.len(), own, descendants })
-}
-
-/// A guarded line, in the order a warning names them. §FS-rhei-supervisor-rewrite.2
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum GuardedLine {
-    Heading,
-    State,
-    Prior,
-    Assignee,
-}
-
-impl GuardedLine {
-    const FIELDS: [GuardedLine; 3] = [GuardedLine::State, GuardedLine::Prior, GuardedLine::Assignee];
-
-    fn prefix(self) -> &'static str {
-        match self {
-            GuardedLine::Heading => "",
-            GuardedLine::State => "**State:**",
-            GuardedLine::Prior => "**Prior:**",
-            GuardedLine::Assignee => "**Assignee:**",
-        }
-    }
-
-    /// How a warning names it. §FS-rhei-supervisor-rewrite.10
-    fn name(self) -> &'static str {
-        match self {
-            GuardedLine::Heading => "heading",
-            field => field.prefix(),
-        }
-    }
-}
-
-/// `raw` without its line ending, which a comparison ignores. §REQ-cross-platform.9
-fn bare(raw: &str) -> &str {
-    raw.trim_end_matches(['\n', '\r'])
-}
-
-/// Each line of a section with whether it reads as structure rather than fenced
-/// content. A fence cannot span two tasks, so a section is read from its first
-/// line. §FS-rhei-plan-language.2.1
-fn structure_lines<'a>(lines: &[&'a str]) -> Vec<(&'a str, bool)> {
-    let mut fence = rhei_core::header::DocumentFence::body();
-    lines.iter().map(|raw| (bare(raw), outside_fence(&mut fence, bare(raw)))).collect()
-}
-
-/// Whether the parser reads `line` as `field`: matched once its surrounding
-/// whitespace is removed, as it reads every metadata line. §FS-rhei-supervisor-rewrite.2
-fn reads_as(line: &str, field: GuardedLine) -> bool {
-    line.trim().starts_with(field.prefix())
-}
-
-/// The index of every line of a section's `lines` the parser reads as `field`:
-/// below the heading and outside a fence, however many. §FS-rhei-supervisor-rewrite.2
-fn field_indices<S: AsRef<str>>(lines: &[S], field: GuardedLine) -> Vec<usize> {
-    let raw: Vec<&str> = lines.iter().map(AsRef::as_ref).collect();
-    let read = structure_lines(&raw);
-    (1..read.len()).filter(|&at| read[at].1 && reads_as(read[at].0, field)).collect()
-}
-
-/// The lines the parser reads as `field`, as written, without their endings.
-fn field_lines<'a>(lines: &[&'a str], field: GuardedLine) -> Vec<&'a str> {
-    field_indices(lines, field).into_iter().map(|at| bare(lines[at])).collect()
-}
-
-/// What the parser reads of `field` on one of its lines.
-fn field_value(line: &str, field: GuardedLine) -> &str {
-    line.trim()[field.prefix().len()..].trim()
-}
-
-/// The state a section's last State line names, as the parser unescapes it.
-fn state_of<'a>(lines: &[&'a str]) -> Option<&'a str> {
-    let state = field_value(field_lines(lines, GuardedLine::State).pop()?, GuardedLine::State);
-    Some(state.strip_prefix('`').and_then(|inner| inner.strip_suffix('`')).unwrap_or(state))
-}
-
-/// A section's guarded fields as the parser reads them, which is how they are
-/// compared. §FS-rhei-supervisor-rewrite.2
-#[derive(Debug, PartialEq, Eq)]
-struct SectionFields<'a> {
-    /// Depth, node kind and id.
-    heading: Option<(usize, String, &'a str)>,
-    state: Option<&'a str>,
-    /// The ids every Prior line names together.
-    prior: BTreeSet<&'a str>,
-    assignee: Option<&'a str>,
-}
-
-impl<'a> SectionFields<'a> {
-    fn read(lines: &[&'a str]) -> Self {
-        let prior = field_lines(lines, GuardedLine::Prior)
-            .into_iter()
-            .flat_map(|line| field_value(line, GuardedLine::Prior).split(','))
-            .filter_map(|item| item.split_whitespace().last())
-            .collect();
-        let assignee = field_lines(lines, GuardedLine::Assignee).pop();
-        SectionFields {
-            heading: heading_fields(lines[0]),
-            state: state_of(lines),
-            prior,
-            assignee: assignee.map(|line| field_value(line, GuardedLine::Assignee)),
-        }
-    }
-}
-
-/// The heading up to its title, as written. §FS-rhei-supervisor-rewrite.2
-fn heading_key(heading: &str) -> &str {
-    let heading = bare(heading);
-    heading.find(':').map_or(heading, |colon| &heading[..=colon])
-}
-
-/// The heading up to its title as the parser reads it: depth, node kind and id.
-fn heading_fields(heading: &str) -> Option<(usize, String, &str)> {
-    let (depth, id) = node_heading(bare(heading))?;
-    let kind = heading_key(heading)[depth..].split_whitespace().next()?;
-    Some((depth, kind.to_ascii_lowercase(), id))
-}
-
-/// The result-link lines of a section, as written. §FS-rhei-complete.3
-fn result_links<'a>(lines: &[&'a str]) -> Vec<&'a str> {
-    let read = structure_lines(lines);
-    lines.iter().zip(read).filter(|(_, (line, s))| *s && is_result_link(line)).map(|(raw, _)| *raw).collect()
 }
 
 /// What the attempt's recorded moves say about one descendant. §FS-rhei-supervisor-rewrite.6
@@ -468,16 +348,18 @@ fn judge_descendant(
     let before: Vec<&str> = then.text.split_inclusive('\n').collect();
     let after: Vec<&str> = now.text.split_inclusive('\n').collect();
     let (spawned, left) = (SectionFields::read(&before), SectionFields::read(&after));
-    let runtime_changed = spawned.state != left.state
-        || spawned.assignee != left.assignee
-        || result_links(&before) != result_links(&after);
+    let links_changed = result_links(&before) != result_links(&after);
+    let runtime_changed = spawned.state != left.state || spawned.assignee != left.assignee || links_changed;
     let unput = allowance.rewritten && runtime_changed;
     if untouched {
         let mut changed = Vec::new();
         if spawned.heading != left.heading {
             changed.push(GuardedLine::Heading);
         }
-        if !allowance.state_holds(spawned.state, left.state) {
+        // A result link no recorded terminal move wrote goes back with the State line.
+        // §FS-rhei-supervisor-rewrite.2
+        let links_hold = !links_changed || allowance.rewritten || allowance.terminal();
+        if !allowance.state_holds(spawned.state, left.state) || !links_hold {
             changed.push(GuardedLine::State);
         }
         if spawned.prior != left.prior {

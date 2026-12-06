@@ -1,12 +1,14 @@
 // Which lines of a held step are its guarded fields, read the way the plan's
 // parser reads them: trimmed and every one, compared by what they say, and
-// every one of them removed when the field is put back.
+// every one of them removed when the field is put back. Also the result link
+// that goes back with a hand-moved State line, and the stop a put-back the plan
+// cannot load after makes.
 
 // §AR-source-file-size.3 §FS-rhei-supervisor-rewrite.2
 
 mod supervisor_edit_lines {
     use super::super::*;
-    use super::supervisor_edits::{judge, put_back, CHAIN};
+    use super::supervisor_edits::{judge, machine, put_back, CHAIN};
 
     /// `CHAIN` with `old`, which it holds once, replaced by `new`.
     fn edited(old: &str, new: &str) -> String {
@@ -56,5 +58,106 @@ mod supervisor_edit_lines {
         let verdict = judge(&["1.3"], Some(&[]), &edited("**State:** fix\n", "**State:** fix\n**State:** fix\n"));
         assert_eq!(verdict.items, ["Task ss.1.2, which has history"]);
         assert_eq!(put_back(&verdict), CHAIN);
+    }
+
+    /// §FS-rhei-supervisor-rewrite.2: a result link beside a hand-moved terminal
+    /// State line on an untouched step goes back with that line, blank line and
+    /// all, so the plan the put-back leaves loads.
+    #[test]
+    fn a_hand_added_result_link_goes_back_with_the_state_line() {
+        let now = edited("**State:** review\n", "**State:** cancelled\n")
+            .replace("Read it again.\n", "Read it again.\n\n> **Result:** [ss.1.3](r.md)\n");
+        let verdict = judge(&["1.2", "1.3"], Some(&[]), &now);
+        assert_eq!(verdict.items, ["Task ss.1.3's **State:** line"]);
+        assert_eq!(put_back(&verdict), CHAIN);
+    }
+
+    /// A supervisor over a finished step and an untouched one whose spawn Prior
+    /// names a step that is gone, so putting that Prior back breaks the plan.
+    const STEER: &str = "### Task 1: Steer\n**State:** pending\n\nSteer it.\n\n\
+        #### Task 1.1: First\n**State:** completed\n\nDone.\n\n\
+        #### Task 1.2: Second\n**State:** pending\n**Prior:** Task 1.9\n\nNext.\n";
+
+    /// §FS-rhei-supervisor-rewrite.8 §FS-rhei-run.3.7.6: a put-back after which
+    /// the plan does not load stops the run, and the stop names the supervising
+    /// task, what was put back, where, and what the visit wrote, beside the
+    /// loader's own words. No run reaches it end to end: here the spawn text is
+    /// one no run could have loaded.
+    #[test]
+    fn a_put_back_the_plan_cannot_load_after_stops_the_run_attributed() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let ws = dir.path().join("ws");
+        fs::create_dir_all(ws.join("runtime/logs")).expect("logs dir");
+        fs::create_dir_all(ws.join("tasks")).expect("tasks dir");
+        fs::write(ws.join("index.rhei.md"), "# Rhei: Put-back stop\n").expect("index");
+        let file = ws.join("tasks/01-t.md");
+        fs::write(&file, STEER.replace("Task 1.9", "Task 1.1")).expect("the task file loads");
+        let supervision = SupervisorBaseline {
+            prefix: "ws.".into(),
+            untouched: ["ws.1.2".to_string()].into(),
+            ledgers: Vec::new(),
+            machine: machine(),
+        };
+        let snapshot = snapshot_region(STEER, rhei_core::header::DocumentRole::TaskFile, "1");
+        let region = InFlightRegion {
+            file: file.clone(),
+            snapshot: snapshot.expect("region"),
+            live: 1,
+            supervision: Some(supervision),
+        };
+        let mut regions = WorkerRegions {
+            armed: true,
+            root: Some(ws.clone()),
+            in_flight: [("ws.1".to_string(), region)].into(),
+            held: BTreeMap::new(),
+            stopped: false,
+            refusals: BTreeMap::new(),
+            put_back_stop: None,
+            last_loaded: None,
+        };
+        let attempt = spawn_plan_for_test(&ws.join("runtime/logs/task-ws.1-steer.log"));
+        let lease = WorkerRegionLease {
+            task_id: Some("ws.1".into()),
+            state: "steer".into(),
+            input: ws.clone(),
+            budget: AttemptBudget::Visit(2),
+            recovery: HaltRecovery::Visit { configured: 2, checkpoints: None },
+        };
+        let mut release = PendingSlotRelease::hold(
+            Arc::new(rhei_tui::NullSink),
+            SlotRelease {
+                slot: 0,
+                task: "ws.1".into(),
+                from: "steer".into(),
+                to: "steer".into(),
+                log_path: attempt.log.clone(),
+                outcome: rhei_tui::TaskOutcome::Completed,
+                finished_at: std::time::Instant::now(),
+                wall_clock: std::time::SystemTime::now(),
+                exit_code: Some(0),
+                duration_ms: 1,
+                configuration_fallbacks: Vec::new(),
+            },
+        );
+
+        let revert = lease.exited_in(&mut regions, &attempt, &mut release).expect("a put-back");
+        let items = revert.put_back.map(|notice| notice.items);
+        assert_eq!(items, Some(vec!["Task ws.1.2's **Prior:** line".to_string()]));
+        assert!(fs::read_to_string(&file).expect("task file").contains("**Prior:** Task 1.9"));
+        assert!(regions.stopped, "the run stops on the put-back");
+
+        // Every reload after it reports the stop, a plan that still parses included.
+        let stop = regions.stopped_report(locate_plan_break(&ws), miette!("a bare loader error"));
+        let said = stop.to_string();
+        assert_eq!(
+            said,
+            "Task ws.1's put-back broke the plan at tasks/01-t.md:11: the run put back \
+             Task ws.1.2's **Prior:** line from its visit, and what the visit wrote is \
+             runtime/logs/task-ws.1-steer.reverted.md.\n\n\
+             The plan no longer validates:\n  - Task ws.1.2 depends on missing Task ws.1.9"
+        );
+        let help = stop.help().map(|help| help.to_string()).unwrap_or_default();
+        assert!(help.contains("using what the visit wrote"), "{help}");
+        assert_eq!(regions.put_back_report().map(|report| report.to_string()), Some(said));
     }
 }

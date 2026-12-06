@@ -94,6 +94,8 @@ struct WorkerRegions {
     /// lock, and read by every exit and held release after it. §FS-rhei-run.3.7.6
     stopped: bool,
     refusals: BTreeMap<String, String>,
+    /// The put-back that stopped the run, as its stop reports it. §FS-rhei-supervisor-rewrite.8
+    put_back_stop: Option<String>,
     /// The plan as the run last loaded it, without root guards. §FS-rhei-run-report.1
     last_loaded: Option<LoadedPlan>,
 }
@@ -105,6 +107,7 @@ static WORKER_REGIONS: Mutex<WorkerRegions> = Mutex::new(WorkerRegions {
     held: BTreeMap::new(),
     stopped: false,
     refusals: BTreeMap::new(),
+    put_back_stop: None,
     last_loaded: None,
 });
 
@@ -128,6 +131,7 @@ fn arm_worker_regions(input: &Path) {
     regions.held.clear();
     regions.stopped = false;
     regions.refusals.clear();
+    regions.put_back_stop = None;
     regions.last_loaded = None;
 }
 
@@ -284,7 +288,7 @@ impl WorkerRegions {
 // §FS-rhei-run.3.7.2 §FS-rhei-run.3.7.5 §FS-rhei-run.3.7.6
 fn load_run_plan(input: &Path) -> MietteResult<LoadedPlan> {
     let unlocked = match load_plan(input) {
-        Ok(loaded) => return Ok(kept_as_last_loaded(loaded)),
+        Ok(loaded) => return kept_as_last_loaded(loaded),
         Err(err) => err,
     };
     let mut regions = worker_regions();
@@ -297,17 +301,14 @@ fn load_run_plan(input: &Path) -> MietteResult<LoadedPlan> {
         let err = match load_plan(input) {
             Ok(loaded) => {
                 drop(regions);
-                return Ok(kept_as_last_loaded(loaded));
+                return kept_as_last_loaded(loaded);
             }
             Err(err) => err,
         };
         let at = locate_plan_break(input);
         // The stop is decided once: a reload after it restores nothing and waits on nobody.
         if regions.stopped {
-            return Err(match at {
-                Some(at) => regions.attributed_stop(&at, Some(&err)),
-                None => err,
-            });
+            return Err(regions.stopped_report(at, err));
         }
         if let (Some(record), Some(at)) = (regions.held_holding(at.as_ref()), at.as_ref()) {
             let mut held = regions.held.remove(&record).expect("held exit found above");
@@ -334,16 +335,20 @@ fn load_run_plan(input: &Path) -> MietteResult<LoadedPlan> {
     }
 }
 
-/// `loaded`, kept first as the run's last loaded plan for its report. The copy
-/// leaves out the root guards, which cover only the reads `loaded` is for, and it
-/// and the plan it replaces are made and freed outside the registry lock. §FS-rhei-run-report.1
-fn kept_as_last_loaded(loaded: LoadedPlan) -> LoadedPlan {
+/// `loaded`, kept first as the run's last loaded plan for its report, unless a
+/// put-back stopped the run. The copy leaves out the root guards, which cover only
+/// the reads `loaded` is for, and it and the plan it replaces are made and freed
+/// outside the registry lock. §FS-rhei-run-report.1 §FS-rhei-supervisor-rewrite.8
+fn kept_as_last_loaded(loaded: LoadedPlan) -> MietteResult<LoadedPlan> {
+    if let Some(stop) = worker_regions().put_back_report() {
+        return Err(stop);
+    }
     if worker_regions().armed {
         let mut kept = loaded.clone();
         kept._root_guards.clear();
         let _replaced = worker_regions().last_loaded.replace(kept);
     }
-    loaded
+    Ok(loaded)
 }
 
 /// The run's last loaded plan, under root guards taken now, when the plan on disk
@@ -464,7 +469,7 @@ impl WorkerRegionLease {
         };
         let Some(at) = locate_plan_break(&self.input) else {
             // §FS-rhei-supervisor-rewrite.7: only a plan that loads is checked.
-            return check_supervisor_edits(regions, &held, &attempt.record, release);
+            return check_supervisor_edits(regions, &self.input, &held, &attempt.record, release);
         };
         let revert = same_file(&at.file, &held.region.file)
             .then(|| restore_exited(regions, &held, &attempt.record, &at))

@@ -294,6 +294,7 @@ mod next_explicit_passive_atomicity_tests;
 mod next_explicit_passive_claim_tests;
 mod next_node_kinds_tests;
 mod next_tests;
+mod node_heading_whitespace_tests;
 mod nonconcurrent_machine_scope_tests;
 mod nonconcurrent_stalled_claim_tests;
 mod note_agent_tests;

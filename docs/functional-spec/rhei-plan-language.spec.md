@@ -525,10 +525,13 @@ task_level_3    = node_header_level_3, NEWLINE, metadata, { task_markdown_block 
 task_level_4    = node_header_level_4, NEWLINE, metadata, { task_markdown_block },
                   [ result_block, [ task_final_fence ] ] ;
 
-node_header_level_1 = "### ", node_kind_keyword, " ", task_id, ": ", title ;
-node_header_level_2 = "#### ", node_kind_keyword, " ", task_id, ": ", title ;
-node_header_level_3 = "##### ", node_kind_keyword, " ", task_id, ": ", title ;
-node_header_level_4 = "###### ", node_kind_keyword, " ", task_id, ": ", title ;
+(* Node headings are recognized after trimming the physical line: section 2.4. *)
+node_header_level_1 = "###", node_space, node_kind_keyword, node_space, task_id, ":", node_space, title ;
+node_header_level_2 = "####", node_space, node_kind_keyword, node_space, task_id, ":", node_space, title ;
+node_header_level_3 = "#####", node_space, node_kind_keyword, node_space, task_id, ":", node_space, title ;
+node_header_level_4 = "######", node_space, node_kind_keyword, node_space, task_id, ":", node_space, title ;
+
+node_space = ? one or more Unicode whitespace characters within the physical line ? ;
 
 node_kind_keyword = IDENTIFIER ;
 
@@ -926,6 +929,25 @@ directly under the header. The header and every line above it keep their text, a
 neither the header's spacing nor a quotation above it may stop that write or move it.
 A frontmatter write does not keep line endings: every line break in the document it
 leaves is a newline alone, so a CRLF document comes out LF.
+
+### 2.4. Node Headings
+
+A node heading is matched after removing the physical line's leading and
+trailing Unicode whitespace. One or more Unicode whitespace characters
+separate the hashes from the kind, the kind from the id, and the colon from
+the title. Thus two leading spaces, a tab after the hashes, or a tab before
+the id do not change the node a heading declares. The id remains immediately
+followed by its colon; the kind, id, title and three-to-six-hash depth still
+obey the node-heading productions. Trimming and separator recognition do not
+normalize the authored line.
+
+Every command that locates a task or finds the end of its body must recognize
+the same node headings as the parser. A parser-accepted heading must therefore
+be found for state rewriting and must bound the preceding task's result
+insertion, in both single-file plans and workspace task files. Recognition
+still respects document roles, frontmatter as YAML, and fenced quotations
+([§FS-rhei-plan-language.2.1](rhei-plan-language.spec.md#21-fenced-code-blocks));
+a heading-shaped line there is not a task or a body boundary.
 
 ## 3. Semantic Constraints
 
@@ -1373,6 +1395,12 @@ structure:
 When a task contains a `> **Result:**` block, that block must describe the
 enclosing task itself. Text and target are validated **as a pair**: both name
 the same ticket, in the same form.
+
+Commands writing a result block must place it in that task's own body, before
+the next node heading recognized under
+[§FS-rhei-plan-language.2.4](rhei-plan-language.spec.md#24-node-headings),
+regardless of that heading's whitespace. The following task retains its state
+and body and must not acquire its neighbour's result block.
 
 Result lookup, including prompt memory's fallback to a legacy rhei-local
 artifact, ignores markers inside fences using [§FS-rhei-plan-language.2.1](rhei-plan-language.spec.md#21-fenced-code-blocks).

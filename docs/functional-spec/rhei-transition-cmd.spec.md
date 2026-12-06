@@ -121,7 +121,13 @@ by the step-3 file locks, and resumes at step 4. Under those locks it re-reads
 compare-and-swap and every mutable guard before computing any effect.
 
 1. Load the state machine and plan (single-file or directory workspace). Validate.
-2. Locate the task by id. Fail if it does not exist.
+2. Locate the task by id. Fail if it does not exist. Task lookup and state
+   rewriting recognize every parser-accepted node heading, including its
+   whitespace variants, under
+   [§FS-rhei-plan-language.2.4](rhei-plan-language.spec.md#24-node-headings).
+   Preserve the raw headings and neighbouring task content. Terminal
+   finalization places the result block in the target's own body under
+   [§FS-rhei-plan-language.3.8](rhei-plan-language.spec.md#38-result-block-consistency).
 3. Acquire the canonical sibling sidecar for the plan file (single-file plan)
    or task file that contains the task (directory workspace), following the
    shared writer protocol in

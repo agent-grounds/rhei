@@ -185,10 +185,11 @@ enum Commands {
     ///
     /// Prints which ticket runs when, alongside what, at which visit, and where
     /// the plan stops, through the scheduling decisions `rhei run` makes, without
-    /// starting anything, taking a lock or writing a file. Every line is assumed:
-    /// supervisors release without steering, an agent takes the edge the engine
-    /// selects on a clean exit, programs exit 0, and a gate ends the projection.
-    /// Exits 0 at the plan's end or a gate, 1 on a stall or an unsupported state.
+    /// starting anything, taking a run lock or writing to the plan. Every line is
+    /// assumed: supervisors release without steering, an agent takes the edge the
+    /// engine selects on a clean exit, programs exit 0, and a gate ends the
+    /// projection. Exits 0 at the plan's end or a gate, 1 on a stall or an
+    /// unsupported state.
     // §FS-rhei-schedule.1 §FS-rhei-schedule.4
     Schedule {
         #[command(flatten)]

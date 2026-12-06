@@ -338,6 +338,7 @@ include!("cli/run_summary_bounds.rs");
 include!("cli/run_summary_fold.rs");
 include!("cli/run_summary.rs");
 include!("cli/schedule_projection.rs");
+include!("cli/schedule_settle.rs");
 include!("cli/schedule_command.rs");
 include!("cli/artifact_observation.rs");
 include!("cli/ready_transition.rs");

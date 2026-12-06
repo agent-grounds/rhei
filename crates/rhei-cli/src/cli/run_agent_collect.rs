@@ -219,24 +219,78 @@ fn no_agent_configured_error(
         .or_else(|| settings.model.clone());
     // The settings file the project resolves, so an operator on the deprecated
     // home is not sent to a path that would shadow it. §FS-rhei-agents.1.1
-    let project_settings = settings.project_settings_file.relative_path();
+    let settings_file =
+        format!("{}/{}", workspace_root.display(), settings.project_settings_file.relative_path());
     let model_remediation = match &resolved_model {
-        Some(id) => format!(
-            "models.{id}.default_agent in {}/{}",
-            workspace_root.display(),
-            project_settings
-        ),
+        Some(id) => format!("models.{id}.default_agent in {settings_file}"),
         None => "models.<id>.default_agent (in settings.json)".to_string(),
     };
     let header = match &resolved_model {
         Some(id) => format!("no agent configured for model '{id}'."),
         None => "no agent configured.".to_string(),
     };
-    miette!(
-        help = run_report_help(),
-        "{header}\n\nSet one of:\n  \u{2022} defaults.agent in {}/{} or ~/.config/rhei/settings.json\n  \u{2022} the state's `agent:` in states.yaml\n  \u{2022} {model_remediation}\n  \u{2022} --agent <AGENT> on the rhei run command line (e.g. {})\n\nBuilt-in agents: claude-code, codex, gemini, cursor, kilocode, pi",
-        workspace_root.display(),
-        project_settings,
-        help_command_with("run", "--agent claude-code") // §FS-rhei-errors.1.2.1
-    )
+    // Rendered now, while the command's typed target is known. §FS-rhei-errors.1.2.1
+    let run_example = help_command_with("run", "--agent claude-code");
+    let run_help = run_report_help();
+    miette::Report::new(NoAgentConfigured {
+        header,
+        settings_file,
+        model_remediation,
+        run_example,
+        run_help,
+    })
+}
+
+/// A ticket's state resolves no agent, with the remediations that would set
+/// one. Typed so `rhei schedule` can say it in its own words. §FS-rhei-agents.1.4
+#[derive(Debug)]
+struct NoAgentConfigured {
+    header: String,
+    settings_file: String,
+    model_remediation: String,
+    run_example: String,
+    run_help: String,
+}
+
+impl NoAgentConfigured {
+    /// The remediations every command shares, before a command's own.
+    fn settings_remediations(&self) -> String {
+        format!(
+            "{}\n\nSet one of:\n  \u{2022} defaults.agent in {} or ~/.config/rhei/settings.json\n  \u{2022} the state's `agent:` in states.yaml\n  \u{2022} {}",
+            self.header, self.settings_file, self.model_remediation
+        )
+    }
+
+    /// The refusal as `rhei schedule` gives it: it takes no `--agent` and
+    /// prints no run report, so it names only the settings and the state.
+    /// §FS-rhei-schedule.1
+    fn for_schedule(&self) -> miette::Report {
+        miette!(
+            help = format!("set an agent, then project the plan again: {}", help_command("schedule")),
+            "{}\n\nBuilt-in agents: {BUILT_IN_AGENT_NAMES}",
+            self.settings_remediations()
+        )
+    }
+}
+
+/// The agents a refusal lists as built in.
+const BUILT_IN_AGENT_NAMES: &str = "claude-code, codex, gemini, cursor, kilocode, pi";
+
+impl std::fmt::Display for NoAgentConfigured {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}\n  \u{2022} --agent <AGENT> on the rhei run command line (e.g. {})\n\nBuilt-in agents: {BUILT_IN_AGENT_NAMES}",
+            self.settings_remediations(),
+            self.run_example
+        )
+    }
+}
+
+impl std::error::Error for NoAgentConfigured {}
+
+impl miette::Diagnostic for NoAgentConfigured {
+    fn help<'a>(&'a self) -> Option<Box<dyn std::fmt::Display + 'a>> {
+        Some(Box::new(&self.run_help))
+    }
 }

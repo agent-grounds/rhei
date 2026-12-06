@@ -173,3 +173,195 @@ fn schedule_explains_a_stall_like_the_dry_run() {
     );
     assert!(!fixture.sentinel_ran());
 }
+
+/// A plan whose every agent and program logs `<task> <state> <visit>` to
+/// `started.log` beside it and leaves its result, so a real run of it says
+/// what it started; its ledger says every move it made, callbacks included.
+struct LoggedPlan {
+    dir: TestDir,
+    plan: PathBuf,
+    machine: PathBuf,
+}
+
+impl LoggedPlan {
+    /// `files` are the plan's own, under `ws/`; `machine` and `settings` may
+    /// say `{logger}` where the logger's command goes.
+    fn new(prefix: &str, machine: &str, settings: &str, files: &[(&str, &str)]) -> Self {
+        let dir = unique_temp_dir(prefix);
+        let logger = write_python_agent(
+            &dir,
+            "logger.py",
+            // Only a ticket's invocation names a task; a run's own probe of the agent does not.
+            "task = env('RHEI_TASK_ID')\nif task:\n    append(pathlib.Path(__file__).parent / 'started.log', '%s %s %s\\n' % (\n        task, env('RHEI_STATE', '?'), env('RHEI_VISIT_COUNT', '1')))\n    result('## Result\\n\\ndone\\n')\n",
+        );
+        let command = fixture_command(&logger);
+        let plan = dir.join("ws");
+        for (path, text) in files {
+            let path = plan.join(path);
+            fs::create_dir_all(path.parent().expect("a plan file has a parent")).expect("plan dir");
+            fs::write(&path, text).expect("write plan file");
+        }
+        let settings_dir = plan.join(".agent-grounds/rhei");
+        fs::create_dir_all(&settings_dir).expect("create settings directory");
+        fs::write(settings_dir.join("settings.json"), settings.replace("{logger}", &command))
+            .expect("write settings");
+        let machine =
+            write_fixture_file(&dir, "states.yaml", &machine.replace("{logger}", &command));
+        assert_success(&run_cli("validate", &plan, &machine, &[]));
+        Self { dir, plan, machine }
+    }
+
+    /// The real run's invocations as `<task> <state> <visit>`, and its ledger
+    /// at `ledger` (relative to the plan) as `<task> <from>@<to>`.
+    fn run(&self, ledger: &str) -> (Vec<String>, Vec<String>) {
+        assert_success(&run_cli(
+            "run",
+            &self.plan,
+            &self.machine,
+            &["--no-tui", "--parallel", "1"],
+        ));
+        let read = |path: PathBuf| {
+            fs::read_to_string(&path)
+                .unwrap_or_else(|err| panic!("{} should exist: {err}", path.display()))
+                .lines()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
+        (read(self.dir.join("started.log")), read(self.plan.join(ledger)))
+    }
+}
+
+/// The projection's agent and program steps as `<task> <state> <visit>`, and
+/// every step's move as `<task> <state>@<outcome>`.
+fn projected(stdout: &str) -> (Vec<String>, Vec<String>) {
+    let (mut started, mut moves) = (Vec::new(), Vec::new());
+    for step in steps(stdout) {
+        let after = |marker: &str| {
+            step.line.split(marker).nth(1).and_then(|rest| rest.split([' ', ';']).next())
+        };
+        if step.kind != "callback" {
+            started.push(format!(
+                "{} {} {}",
+                step.task,
+                step.state,
+                after(" visit ").expect("a visit")
+            ));
+        }
+        moves.push(format!("{} {}@{}", step.task, step.state, after(" -> ").expect("an outcome")));
+    }
+    (started, moves)
+}
+
+const LOGGER_DEFAULT: &str = r#"{"defaults": {"agent": "logger"},
+  "agents": {"logger": {"command": {logger}, "prompt_flag": "--prompt", "family": "claude-code", "timeout": "5m"}}}"#;
+
+/// The pass plan, at `--parallel 1`: a pass runs its programs one after
+/// another and then its one agent, and only the next pass sees what they
+/// unblocked, so a program whose prior the first one finished waits for it.
+/// The projection orders tasks, states and visits as a real run does.
+/// §FS-rhei-schedule.3 §FS-rhei-run.3
+#[test]
+fn schedule_orders_programs_and_agents_like_a_real_run() {
+    let machine = r#"name: schedule-parity-mix
+version: 1
+states:
+  build:
+    initial: true
+    description: A program.
+    concurrent: true
+    program:
+      command: {logger}
+  work:
+    description: An agent.
+    concurrent: true
+    agent: logger
+  completed:
+    description: Done.
+    final: true
+  cancelled:
+    description: Dropped.
+    final: true
+transitions:
+  - from: build
+    to: completed
+    exit_code: 0
+  - from: work
+    to: completed
+  - from: "*"
+    to: cancelled
+"#;
+    let plan = LoggedPlan::new(
+        "schedule-parity-mix",
+        machine,
+        LOGGER_DEFAULT,
+        &[
+            ("index.rhei.md", "# Rhei: Mix\n"),
+            ("tasks/01-task.md", "### Task 1: Build one\n**State:** build\n"),
+            ("tasks/02-task.md", "### Task 2: Build two\n**State:** build\n"),
+            ("tasks/03-task.md", "### Task 3: Work\n**State:** work\n"),
+            (
+                "tasks/04-task.md",
+                "### Task 4: Build after one\n**State:** build\n**Prior:** Task 1\n",
+            ),
+        ],
+    );
+    let result = run_cli("schedule", &plan.plan, &plan.machine, &["--parallel", "1"]);
+    assert_eq!(result.status.code(), Some(0), "{}\n{}", result.stdout, result.stderr);
+    let (started, moves) = plan.run("runtime/state-transitions.log");
+    assert_eq!(started, ["ws.1 build 1", "ws.2 build 1", "ws.3 work 1", "ws.4 build 1"]);
+    assert_eq!(projected(&result.stdout), (started, moves), "{}", result.stdout);
+}
+
+/// Callback-only advances: every candidate advances once at its pass's start,
+/// before the agent the pass admits, and never in the middle of a pass. A
+/// project with no default agent advances its agentless states this way.
+/// §FS-rhei-schedule.3 §FS-rhei-run.3
+#[test]
+fn schedule_advances_callbacks_like_a_real_run() {
+    let machine = r#"name: schedule-parity-callbacks
+version: 1
+states:
+  a:
+    initial: true
+    description: No agent.
+  b:
+    description: No agent either.
+  work:
+    description: An agent.
+    agent: logger
+  completed:
+    description: Done.
+    final: true
+  cancelled:
+    description: Dropped.
+    final: true
+transitions:
+  - from: a
+    to: b
+  - from: b
+    to: completed
+  - from: work
+    to: completed
+  - from: "*"
+    to: cancelled
+"#;
+    let settings = r#"{"agents": {"logger": {"command": {logger}, "prompt_flag": "--prompt", "family": "claude-code", "timeout": "5m"}}}"#;
+    let plan = LoggedPlan::new(
+        "schedule-parity-callbacks",
+        machine,
+        settings,
+        &[
+            ("index.panta.md", "# Panta: Callbacks\n"),
+            ("cb/index.rhei.md", "# Rhei: Callbacks\n"),
+            ("cb/tasks/01-task.md", "### Task 1: Agentless\n**State:** a\n"),
+            ("cb/tasks/02-task.md", "### Task 2: Agent\n**State:** work\n"),
+        ],
+    );
+    let result = run_cli("schedule", &plan.plan, &plan.machine, &[]);
+    assert_eq!(result.status.code(), Some(0), "{}\n{}", result.stdout, result.stderr);
+    let kinds: Vec<String> = steps(&result.stdout).into_iter().map(|step| step.kind).collect();
+    assert_eq!(kinds, ["callback", "agent", "callback"], "{}", result.stdout);
+    let (started, moves) = plan.run("cb/runtime/state-transitions.log");
+    assert_eq!(moves, ["cb.1 a@b", "cb.2 work@completed", "cb.1 b@completed"]);
+    assert_eq!(projected(&result.stdout), (started, moves), "{}", result.stdout);
+}

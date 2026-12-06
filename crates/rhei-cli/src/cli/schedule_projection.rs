@@ -1,15 +1,18 @@
-// The schedule projection's walk: the plan held in memory, moved forward one
-// scheduling decision at a time under the fixed outcome policy, with every
-// decision taken by the function `rhei run` takes it with.
+// The schedule projection's walk: the plan held in memory, moved forward pass
+// by pass under the fixed outcome policy. Each pass is the run's own
+// `PassPlan`, carried out by settling every step the way the policy says it
+// ends rather than spawning it, and the worker pool is refilled through the
+// run's own collectors.
 //
 // Its own part because the walk is what must stay a consumer of the pass
-// decisions and never a copy of them; reading the plan in and printing the
-// result are the command beside it.
+// decisions and never a copy of them; how a step ends is the part beside it,
+// and reading the plan in and printing the result are the command.
 
 // §FS-rhei-schedule.2 §FS-rhei-schedule.3 §AR-agent-orchestrator-workflow.3.3.3
 // §AR-source-file-size.3
 
-/// The scheduling decisions a projection stops after. §FS-rhei-schedule.4
+/// The scheduling decisions a projection stops after: each start and each
+/// ending is one. §FS-rhei-schedule.1
 const SCHEDULE_DECISION_LIMIT: usize = 10_000;
 
 /// How a projected invocation was started.
@@ -43,9 +46,17 @@ struct ProjectedStep {
     notes: Vec<String>,
 }
 
+/// One admission: the tickets ready together and the ones it started.
+/// §FS-rhei-schedule.1
+struct ProjectedBatch {
+    number: usize,
+    ready: Vec<String>,
+    admitted: Vec<String>,
+}
+
 /// One line of the projection, in the order it happened.
 enum ProjectedLine {
-    Batch(String),
+    Batch(ProjectedBatch),
     Step(usize),
 }
 
@@ -58,41 +69,13 @@ struct ProjectedRun {
     steps: Vec<usize>,
 }
 
-/// What one admission decision did.
-enum Admitted {
+/// What one projected pass came to.
+enum PassFlow {
+    /// Something started and settled; the next pass reads the plan again.
     Moved,
-    Nothing,
-    /// A callback-only advance ended the projection.
+    /// Nothing could start.
+    Idle,
     Ended(ScheduleEnd),
-}
-
-/// How a projection ended. §FS-rhei-schedule.4
-enum ScheduleEnd {
-    Complete,
-    Gate { task: String, state: String },
-    /// Nothing is ready and something is open, with the halt report's lines.
-    Stall(Vec<String>),
-    Unsupported { task: String, state: String, why: String },
-    Repeated(Vec<String>),
-    Limit,
-}
-
-impl ScheduleEnd {
-    /// Whether the projection could be made: complete, or ended at a gate.
-    fn succeeded(&self) -> bool {
-        matches!(self, Self::Complete | Self::Gate { .. })
-    }
-
-    fn describe(&self) -> String {
-        match self {
-            Self::Complete => "complete; no gate reached".to_string(),
-            Self::Gate { task, state } => format!("stopped at gate: {task} [{state}]"),
-            Self::Stall(_) => "stalled: nothing is ready and tickets are still open".to_string(),
-            Self::Unsupported { task, state, why } => format!("unsupported: {task} [{state}]: {why}"),
-            Self::Repeated(open) => format!("repeated decision state: {}", open.join(", ")),
-            Self::Limit => format!("stopped after the {SCHEDULE_DECISION_LIMIT}-decision limit"),
-        }
-    }
 }
 
 /// What a projection reads and never changes: the run's own inputs.
@@ -104,7 +87,24 @@ struct ScheduleScene<'a> {
     settings: RheiSettings,
     opts: RunOptions,
     scope: RheiScope,
-    task_limit: usize,
+    /// `--parallel`, after the run's fallback for a plan in one file.
+    max_parallel: usize,
+}
+
+impl ScheduleScene<'_> {
+    /// Where a ticket's work is read from: the plan's roots, and the disk plus
+    /// what the projection's settled steps left. §FS-rhei-schedule.2
+    fn sites<'s>(&'s self, artifacts: &'s ProjectedArtifacts) -> TicketWorkSites<'s> {
+        let observed = ArtifactObservation::projected(artifacts);
+        TicketWorkSites::new(&self.workspace_root, &self.runtime_dir, observed)
+    }
+
+    /// The run's spawn-site reading of `loaded`, through the same observation.
+    fn spawns<'s>(&'s self, loaded: &'s LoadedPlan, artifacts: &'s ProjectedArtifacts) -> SpawnSiteRoots<'s> {
+        let (machines, settings, opts) = (&self.machines, Some(&self.settings), &self.opts);
+        SpawnSiteRoots::new(&self.workspace_root, &self.runtime_dir, loaded, machines, settings, opts)
+            .observing(ArtifactObservation::projected(artifacts))
+    }
 }
 
 /// The projection's walk and everything it has projected so far.
@@ -121,6 +121,8 @@ struct Projection {
     gate: Option<(String, String)>,
     /// What the settled steps left, read beside the disk. §FS-rhei-schedule.2
     artifacts: ProjectedArtifacts,
+    /// Starts and endings so far. §FS-rhei-schedule.1
+    decisions: usize,
 }
 
 impl Projection {
@@ -128,137 +130,240 @@ impl Projection {
     fn walk(&mut self, scene: &ScheduleScene<'_>, loaded: &mut LoadedPlan) -> MietteResult<ScheduleEnd> {
         let mut seen: HashSet<String> = HashSet::new();
         self.gate = held_gate(loaded, scene);
-        for _ in 0..SCHEDULE_DECISION_LIMIT {
+        loop {
+            // Nothing runs between passes, so a gate held or reached ends it here.
+            if let Some((task, state)) = self.gate.clone() {
+                return Ok(ScheduleEnd::Gate { task, state });
+            }
             // §FS-rhei-schedule.4: a scheduling state seen before would repeat forever.
             if !seen.insert(self.decision_key(loaded)) {
                 return Ok(ScheduleEnd::Repeated(self.open_tickets(loaded, scene)));
             }
-            if self.running.is_empty() {
-                if let Some((task, state)) = self.gate.clone() {
-                    return Ok(ScheduleEnd::Gate { task, state });
-                }
-            }
-            if self.gate.is_none() {
-                match self.admit(scene, loaded)? {
-                    Admitted::Moved => continue,
-                    Admitted::Ended(end) => return Ok(end),
-                    Admitted::Nothing => {}
-                }
-            }
-            if self.running.is_empty() {
-                return Ok(self.idle_end(scene, loaded));
-            }
-            // §FS-rhei-schedule.3: endings settle in start order, then arm order.
-            let run = self.running.remove(0);
-            if let Some(end) = self.settle(scene, loaded, run)? {
-                return Ok(end);
+            match self.pass(scene, loaded)? {
+                PassFlow::Moved => {}
+                PassFlow::Idle => return Ok(self.idle_end(scene, loaded)),
+                PassFlow::Ended(end) => return Ok(end),
             }
         }
-        Ok(ScheduleEnd::Limit)
     }
 
-    /// Start what the run's ready scan and admission would start now.
-    /// §FS-rhei-schedule.3
-    fn admit(&mut self, scene: &ScheduleScene<'_>, loaded: &mut LoadedPlan) -> MietteResult<Admitted> {
-        let (callback, programs, agents, ready_ids) = {
-            let observed = ArtifactObservation::projected(&self.artifacts);
-            let spawns = SpawnSiteRoots::new(
-                &scene.workspace_root,
-                &scene.runtime_dir,
-                loaded,
-                &scene.machines,
-                Some(&scene.settings),
-                &scene.opts,
-            )
-            .observing(observed);
-            let running: HashSet<String> = self.running.iter().map(|run| run.task.clone()).collect();
-            // §AR-agent-orchestrator-workflow.3.3.3: the run's ready scan, held subtrees and drain included.
-            let ready = narrow_to_rhei_scope(
-                find_runnable_tasks_with_options(&loaded.rhei, &scene.machines.set, &spawns, &running),
-                &scene.scope,
-            );
-            let mut callback = None;
-            let (mut programs, mut agents, mut ready_ids) = (Vec::new(), Vec::new(), Vec::new());
-            for task in ready.into_iter().filter(|task| !running.contains(&task.id.to_string())) {
-                let id = task.id.to_string();
-                let state = task_state_name(task, &scene.machines);
-                let work = ready_ticket_work(
-                    task,
-                    loaded,
-                    &scene.machines,
-                    &scene.settings,
-                    &scene.opts,
-                    TicketWorkSites::new(&scene.workspace_root, &scene.runtime_dir, observed),
-                    None,
-                )?;
-                match work {
-                    ReadyTicketWork::Gate | ReadyTicketWork::Nothing => continue,
-                    ReadyTicketWork::Callback { .. } => {
-                        callback.get_or_insert((id.clone(), state));
-                    }
-                    ReadyTicketWork::Program(resolved) => {
-                        programs.push((id.clone(), state, vec![program_worker(&resolved)]));
-                    }
-                    ReadyTicketWork::Agents(pending) => {
-                        let workers = pending.iter().map(|arm| arm.agent.id().to_string()).collect();
-                        agents.push((id.clone(), state, workers));
-                    }
-                }
-                ready_ids.push(id);
+    /// One of the run's passes, in the order its pass plan gives: every
+    /// callback candidate once, the programs, then the agent batch, the pool
+    /// refilled as its work ends. §FS-rhei-schedule.3 §AR-agent-orchestrator-workflow.3.3.3
+    fn pass(&mut self, scene: &ScheduleScene<'_>, loaded: &mut LoadedPlan) -> MietteResult<PassFlow> {
+        let (plan, ready) = self.plan_pass(scene, loaded)?;
+        let mut moved = false;
+        for candidate in &plan.callbacks {
+            // The run reads the plan again before each one; a ticket gone from it is passed over.
+            let Some(task) = find_task_by_id_str(&loaded.rhei.tasks, &candidate.task_id) else { continue };
+            if self.gate.is_some() {
+                break;
             }
-            (callback, programs, agents, ready_ids)
-        };
-        // Callback-only advances go first, as a pass takes them. §FS-rhei-run.3
-        if let Some((task, state)) = callback {
-            let step = self.start(scene, loaded, &task, &state, ProjectedKind::Callback, "callback".into());
-            let run = ProjectedRun { task, state, kind: ProjectedKind::Callback, steps: vec![step] };
-            self.lines.push(ProjectedLine::Step(step));
-            return Ok(match self.settle(scene, loaded, run)? {
-                Some(end) => Admitted::Ended(end),
-                None => Admitted::Moved,
+            let state = task_state_name(task, &scene.machines);
+            let worker = vec!["callback".to_string()];
+            if let Some(end) = self.run_one(scene, loaded, ProjectedKind::Callback, &candidate.task_id, &state, worker)? {
+                return Ok(PassFlow::Ended(end));
+            }
+            moved = true;
+        }
+        let mut batch = None;
+        for (task, _, state, resolved) in plan.sequential_programs() {
+            if self.gate.is_some() {
+                break;
+            }
+            if let Some(end) = self.admit_to(&mut batch, &ready, task) {
+                return Ok(PassFlow::Ended(end));
+            }
+            let worker = vec![program_worker(resolved)];
+            if let Some(end) = self.run_one(scene, loaded, ProjectedKind::Program, task, state, worker)? {
+                return Ok(PassFlow::Ended(end));
+            }
+            moved = true;
+        }
+        if plan.ends_before_agents() || self.gate.is_some() {
+            return Ok(if moved { PassFlow::Moved } else { PassFlow::Idle });
+        }
+        if plan.runs_agent_sequentially() {
+            let (task, _, state, resolved) = &plan.batch[0];
+            if let Some(end) = self.admit_to(&mut batch, &ready, task) {
+                return Ok(PassFlow::Ended(end));
+            }
+            let worker = vec![resolved.agent.id().to_string()];
+            return Ok(match self.run_one(scene, loaded, ProjectedKind::Agent, task, state, worker)? {
+                Some(end) => PassFlow::Ended(end),
+                None => PassFlow::Moved,
             });
         }
-        // §AR-agent-orchestrator-workflow.3.3.3: the pool's admission — non-concurrent
-        // claims behind the work in flight, then the ticket capacity, programs first.
-        let mut admission =
-            TaskAdmission::new(free_task_capacity(scene.task_limit, self.running.len()));
-        let mut admitted = Vec::new();
-        for (kind, entries) in [(ProjectedKind::Program, programs), (ProjectedKind::Agent, agents)] {
-            let mut claims = NonConcurrentClaims::behind(&self.in_flight);
-            let claimed: Vec<_> = entries
-                .into_iter()
-                .filter(|(id, state, _)| claims.admit(&scene.machines, id, state))
-                .collect();
-            for (id, state, workers) in claimed {
-                if admission.admit(&id) {
-                    admitted.push((kind, id, state, workers));
+        let started = self.steps.len();
+        if let Some(end) = self.pool(scene, loaded, &plan, &ready)? {
+            return Ok(PassFlow::Ended(end));
+        }
+        Ok(if moved || self.steps.len() > started { PassFlow::Moved } else { PassFlow::Idle })
+    }
+
+    /// The run's pass plan for the plan as it now stands, read through the
+    /// projection's observation, and the ready tickets with work its
+    /// admissions choose from. §AR-agent-orchestrator-workflow.3.3.3
+    fn plan_pass(&self, scene: &ScheduleScene<'_>, loaded: &LoadedPlan) -> MietteResult<(PassPlan, Vec<String>)> {
+        let spawns = scene.spawns(loaded, &self.artifacts);
+        // The run's ready scan, held subtrees and drain included.
+        let ready = narrow_to_rhei_scope(
+            find_runnable_tasks_with_options(&loaded.rhei, &scene.machines.set, &spawns, &HashSet::new()),
+            &scene.scope,
+        );
+        let (machines, settings, opts) = (&scene.machines, &scene.settings, &scene.opts);
+        let sites = scene.sites(&self.artifacts);
+        let work = collect_ready_pass_work(&ready, loaded, machines, settings, opts, sites, &HashSet::new(), None)?;
+        let with_work: HashSet<&String> =
+            work.program_tasks.iter().map(|work| &work.0).chain(work.agent_tasks.iter().map(|work| &work.0)).collect();
+        let ids = ready.iter().map(|task| task.id.to_string()).filter(|id| with_work.contains(id)).collect();
+        Ok((PassPlan::new(work, machines, scene.max_parallel, &HashSet::new()), ids))
+    }
+
+    /// The run's worker pool: its first fill, then a refill after every
+    /// ending, until nothing runs. §FS-rhei-schedule.3 §FS-rhei-inflight-refill.1
+    fn pool(
+        &mut self,
+        scene: &ScheduleScene<'_>,
+        loaded: &mut LoadedPlan,
+        plan: &PassPlan,
+        ready: &[String],
+    ) -> MietteResult<Option<ScheduleEnd>> {
+        let mut batch = None;
+        // The pass's programs under `--parallel`, then its batch in what they leave.
+        let mut admission = TaskAdmission::new(plan.task_limit);
+        for (task, _, state, resolved) in plan.pooled_programs() {
+            if admission.admit(task) {
+                if let Some(end) = self.admit_to(&mut batch, ready, task) {
+                    return Ok(Some(end));
+                }
+                let worker = vec![program_worker(resolved)];
+                if let Some(end) = self.start_in_pool(scene, loaded, ProjectedKind::Program, task, state, worker) {
+                    return Ok(Some(end));
                 }
             }
         }
-        if admitted.is_empty() {
-            return Ok(Admitted::Nothing);
+        let mut admission = TaskAdmission::new(free_task_capacity(plan.task_limit, self.running.len()));
+        for (task, state, workers) in ticket_arms(plan.batch.iter().map(|(task, _, state, agent)| (task, state, agent))) {
+            if admission.admit(&task) {
+                if let Some(end) = self.admit_to(&mut batch, ready, &task) {
+                    return Ok(Some(end));
+                }
+                if let Some(end) = self.start_in_pool(scene, loaded, ProjectedKind::Agent, &task, &state, workers) {
+                    return Ok(Some(end));
+                }
+            }
         }
-        self.batches += 1;
-        let names: Vec<&str> = admitted.iter().map(|(_, id, _, _)| id.as_str()).collect();
-        self.lines.push(ProjectedLine::Batch(format!(
-            "batch {} (assumed): ready {}; admitted {}",
-            self.batches,
-            ready_ids.join(", "),
-            names.join(", ")
-        )));
-        for (kind, task, state, workers) in admitted {
-            let steps: Vec<usize> = workers
-                .into_iter()
-                .map(|worker| {
-                    let step = self.start(scene, loaded, &task, &state, kind, worker);
-                    self.in_flight.hold(&scene.machines, &task, &state);
-                    self.lines.push(ProjectedLine::Step(step));
-                    step
-                })
-                .collect();
-            self.running.push(ProjectedRun { task, state, kind, steps });
+        // §FS-rhei-schedule.3: endings settle in start order, then arm order.
+        while !self.running.is_empty() {
+            let run = self.running.remove(0);
+            if let Some(end) = self.settle(scene, loaded, run)? {
+                return Ok(Some(end));
+            }
+            if self.gate.is_none() {
+                if let Some(end) = self.refill(scene, loaded, plan.task_limit)? {
+                    return Ok(Some(end));
+                }
+            }
         }
-        Ok(Admitted::Moved)
+        Ok(None)
+    }
+
+    /// Refill the pool's free capacity as the run does after an ending, through
+    /// its own collectors: programs first, then agents in what they leave, and
+    /// never a callback advance. §FS-rhei-schedule.3 §FS-rhei-inflight-refill.3
+    fn refill(
+        &mut self,
+        scene: &ScheduleScene<'_>,
+        loaded: &LoadedPlan,
+        task_limit: usize,
+    ) -> MietteResult<Option<ScheduleEnd>> {
+        let capacity = free_task_capacity(task_limit, self.running.len());
+        if capacity == 0 {
+            return Ok(None);
+        }
+        let (machines, settings, opts) = (&scene.machines, &scene.settings, &scene.opts);
+        let (none, mut batch) = (HashSet::new(), None);
+        let (programs, deferred) = collect_ready_program_work_items(
+            loaded, machines, settings, opts, scene.sites(&self.artifacts), &self.running_ids(), &none, &self.in_flight,
+        )?;
+        let ready: Vec<String> = programs.iter().map(|item| item.task_id_str.clone()).chain(deferred).collect();
+        let mut admission = TaskAdmission::new(capacity);
+        for item in &programs {
+            if admission.admit(&item.task_id_str) {
+                if let Some(end) = self.admit_to(&mut batch, &ready, &item.task_id_str) {
+                    return Ok(Some(end));
+                }
+                let (task, state, worker) = (&item.task_id_str, &item.current_state, program_worker(&item.resolved));
+                if let Some(end) = self.start_in_pool(scene, loaded, ProjectedKind::Program, task, state, vec![worker]) {
+                    return Ok(Some(end));
+                }
+            }
+        }
+        let capacity = free_task_capacity(task_limit, self.running.len());
+        if capacity == 0 {
+            return Ok(None);
+        }
+        let (agents, deferred) = collect_ready_agent_work_items(
+            loaded, machines, settings, opts, scene.sites(&self.artifacts), &self.running_ids(), &none, &self.in_flight,
+            None,
+        )?;
+        let tickets = ticket_arms(agents.iter().map(|item| (&item.task_id_str, &item.current_state, &item.resolved)));
+        let ready: Vec<String> = tickets.iter().map(|(task, _, _)| task.clone()).chain(deferred).collect();
+        let mut admission = TaskAdmission::new(capacity);
+        for (task, state, workers) in tickets {
+            if admission.admit(&task) {
+                if let Some(end) = self.admit_to(&mut batch, &ready, &task) {
+                    return Ok(Some(end));
+                }
+                if let Some(end) = self.start_in_pool(scene, loaded, ProjectedKind::Agent, &task, &state, workers) {
+                    return Ok(Some(end));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Start every arm of one ticket and settle it before anything else
+    /// starts: a callback, a program one after another, or the lone agent.
+    fn run_one(
+        &mut self,
+        scene: &ScheduleScene<'_>,
+        loaded: &mut LoadedPlan,
+        kind: ProjectedKind,
+        task: &str,
+        state: &str,
+        workers: Vec<String>,
+    ) -> MietteResult<Option<ScheduleEnd>> {
+        if let Some(end) = self.start_in_pool(scene, loaded, kind, task, state, workers) {
+            return Ok(Some(end));
+        }
+        match self.running.pop() {
+            Some(run) => self.settle(scene, loaded, run),
+            None => Ok(None),
+        }
+    }
+
+    /// Start every arm of one ticket, which holds its slot until all of them
+    /// end. Returns the end when the decision limit comes first.
+    fn start_in_pool(
+        &mut self,
+        scene: &ScheduleScene<'_>,
+        loaded: &LoadedPlan,
+        kind: ProjectedKind,
+        task: &str,
+        state: &str,
+        workers: Vec<String>,
+    ) -> Option<ScheduleEnd> {
+        let mut steps = Vec::new();
+        for worker in workers {
+            if let Some(end) = self.decide() {
+                return Some(end);
+            }
+            steps.push(self.start(scene, loaded, task, state, kind, worker));
+        }
+        self.running.push(ProjectedRun { task: task.to_string(), state: state.to_string(), kind, steps });
+        None
     }
 
     /// Record one invocation starting, beside whatever still runs.
@@ -283,198 +388,74 @@ impl Projection {
         alongside.dedup();
         let notes =
             if alongside.is_empty() { Vec::new() } else { vec![format!("alongside {}", alongside.join(", "))] };
-        self.steps.push(ProjectedStep {
-            kind,
-            worker,
-            task: task_id.to_string(),
-            state: state.to_string(),
-            visit,
-            outcome: None,
-            notes,
-        });
+        self.in_flight.hold(&scene.machines, task_id, state);
+        let (task, state) = (task_id.to_string(), state.to_string());
+        self.steps.push(ProjectedStep { kind, worker, task, state, visit, outcome: None, notes });
+        self.lines.push(ProjectedLine::Step(self.steps.len() - 1));
         self.steps.len() - 1
     }
 
-    /// End one started ticket the way the policy says it ends, and apply the
-    /// edge the engine selects for that ending. §FS-rhei-schedule.2
-    fn settle(
-        &mut self,
-        scene: &ScheduleScene<'_>,
-        loaded: &mut LoadedPlan,
-        run: ProjectedRun,
-    ) -> MietteResult<Option<ScheduleEnd>> {
-        for _ in &run.steps {
-            self.in_flight.release(&run.task, &run.state);
+    /// Count one decision, or end at the limit. §FS-rhei-schedule.4
+    fn decide(&mut self) -> Option<ScheduleEnd> {
+        if self.decisions >= SCHEDULE_DECISION_LIMIT {
+            return Some(ScheduleEnd::Limit);
         }
-        let machine = scene.machines.for_task_str(&run.task);
-        let unsupported = |why: &str| {
-            Some(ScheduleEnd::Unsupported {
-                task: run.task.clone(),
-                state: run.state.clone(),
-                why: why.to_string(),
-            })
-        };
-        let Some(task) = find_task_by_id_str(&loaded.rhei.tasks, &run.task) else {
-            return Ok(unsupported("the ticket left the plan"));
-        };
-        let metadata = loaded.rhei.metadata.as_ref();
-        // §AR-agent-orchestrator-workflow.3.3.3: the engine's own edge selection.
-        let to = match run.kind {
-            // §FS-rhei-schedule.2: a program exits 0.
-            ProjectedKind::Program => {
-                find_program_exit_transition(machine, metadata, task, &run.state, 0)?
-                    .map(|route| route.to)
-            }
-            // §FS-rhei-schedule.2: the edge the engine selects on a clean exit.
-            ProjectedKind::Agent | ProjectedKind::Callback => {
-                find_next_transition_from(task, &loaded.rhei, machine, &run.state)?
-            }
-        };
-        let Some(to) = to else {
-            return Ok(unsupported("the engine selects no edge for this ending, and the projection picks none"));
-        };
-        // §FS-rhei-schedule.2: a poll whose selected edge is a retry is not guessed past.
-        let polls = machine.states.get(&run.state).is_some_and(|def| def.poll.is_some());
-        if polls && to == run.state {
-            return Ok(unsupported("the poll's selected edge is a retry"));
-        }
-        let checkpoint = apply_projected_transition(scene, loaded, &run.task, &run.state, &to);
-        let releases = to == run.state && execute_on_of(machine, &run.state).is_some();
-        for step in &run.steps {
-            let step = &mut self.steps[*step];
-            step.outcome = Some(if releases { "release".to_string() } else { to.clone() });
-            if checkpoint {
-                step.notes.insert(0, "checkpoint holds subtree".to_string());
-            }
-        }
-        // §FS-rhei-schedule.2: a gate reached stops admission; admitted work drains.
-        if self.gate.is_none() && machine.states.get(&to).is_some_and(|def| def.gating) {
-            self.gate = Some((run.task.clone(), to));
-        }
-        Ok(None)
+        self.decisions += 1;
+        None
     }
 
-    /// Nothing ready and nothing running: complete, or stalled. §FS-rhei-schedule.4.1
-    fn idle_end(&self, scene: &ScheduleScene<'_>, loaded: &LoadedPlan) -> ScheduleEnd {
-        if self.open_tickets(loaded, scene).is_empty() {
-            return ScheduleEnd::Complete;
+    /// Name `task` admitted by the admission whose line is `batch`, opening the
+    /// line before its first step; `ready` joins what the admission chose from.
+    /// Nothing more is admitted once the decision limit is reached. §FS-rhei-schedule.4
+    fn admit_to(&mut self, batch: &mut Option<usize>, ready: &[String], task: &str) -> Option<ScheduleEnd> {
+        if self.decisions >= SCHEDULE_DECISION_LIMIT {
+            return Some(ScheduleEnd::Limit);
         }
-        let spawns = SpawnSiteRoots::new(
-            &scene.workspace_root,
-            &scene.runtime_dir,
-            loaded,
-            &scene.machines,
-            Some(&scene.settings),
-            &scene.opts,
-        );
-        // §AR-agent-orchestrator-workflow.3.3.3: the dry run's and the report's classifier.
-        let (lines, _) =
-            halted_task_report(&loaded.rhei, &scene.machines.set, &scene.scope, scene.input, &spawns);
-        ScheduleEnd::Stall(lines)
+        let at = *batch.get_or_insert_with(|| {
+            self.batches += 1;
+            let line = ProjectedBatch { number: self.batches, ready: Vec::new(), admitted: Vec::new() };
+            self.lines.push(ProjectedLine::Batch(line));
+            self.lines.len() - 1
+        });
+        if let ProjectedLine::Batch(line) = &mut self.lines[at] {
+            for id in ready {
+                if !line.ready.contains(id) {
+                    line.ready.push(id.clone());
+                }
+            }
+            line.admitted.push(task.to_string());
+        }
+        None
     }
 
-    /// Every in-scope ticket not yet terminal.
-    fn open_tickets(&self, loaded: &LoadedPlan, scene: &ScheduleScene<'_>) -> Vec<String> {
-        let mut all = Vec::new();
-        collect_plan_tasks(&loaded.rhei.tasks, &mut all);
-        all.into_iter()
-            .filter(|task| task_in_rhei_scope(&scene.scope, &task.id.to_string()))
-            .filter(|task| !is_terminal_state(&task.state, scene.machines.for_task(&task.id)))
-            .map(|task| task.id.to_string())
-            .collect()
+    fn running_ids(&self) -> HashSet<String> {
+        self.running.iter().map(|run| run.task.clone()).collect()
     }
 
-    /// What one scheduling decision is taken from: the states, the metadata,
-    /// what runs and whether admission stopped.
+    /// What one pass is planned from: the states, the metadata, what the
+    /// settled steps left, and whether admission stopped.
     fn decision_key(&self, loaded: &LoadedPlan) -> String {
         let mut all = Vec::new();
         collect_plan_tasks(&loaded.rhei.tasks, &mut all);
         let states: Vec<(String, &str)> =
             all.iter().map(|task| (task.id.to_string(), task.state.as_str())).collect();
-        let running: Vec<&str> = self.running.iter().map(|run| run.task.as_str()).collect();
-        format!("{states:?}|{:?}|{running:?}|{:?}", loaded.rhei.metadata, self.gate)
+        let left = self.artifacts.files.len();
+        format!("{states:?}|{:?}|{left}|{:?}", loaded.rhei.metadata, self.gate)
     }
 }
 
-/// The first in-scope ticket already at a gate, which ends the projection
-/// before anything starts. §FS-rhei-schedule.2
-fn held_gate(loaded: &LoadedPlan, scene: &ScheduleScene<'_>) -> Option<(String, String)> {
-    let mut all = Vec::new();
-    collect_plan_tasks(&loaded.rhei.tasks, &mut all);
-    all.into_iter().filter(|task| task_in_rhei_scope(&scene.scope, &task.id.to_string())).find_map(
-        |task| {
-            let state = task_state_name(task, &scene.machines);
-            let machine = scene.machines.for_task(&task.id);
-            machine
-                .states
-                .get(&state)
-                .is_some_and(|def| def.gating)
-                .then(|| (task.id.to_string(), state))
-        },
-    )
-}
-
-/// Move one ticket in memory as the engine's transition path would record the
-/// move, through the same metadata update; nothing is written. Returns whether
-/// the move delivered a supervisor a checkpoint. §FS-rhei-schedule.5
-fn apply_projected_transition(
-    scene: &ScheduleScene<'_>,
-    loaded: &mut LoadedPlan,
-    task_id: &str,
-    from: &str,
-    to: &str,
-) -> bool {
-    let machine = scene.machines.for_task_str(task_id);
-    let Some(task) = find_task_by_id_str(&loaded.rhei.tasks, task_id).cloned() else {
-        return false;
-    };
-    let ancestors: Vec<rhei_core::ast::Task> =
-        ancestor_chain(&loaded.rhei.tasks, &task.id).into_iter().cloned().collect();
-    let owner = nearest_in_scope_supervising_owner(machine, &ancestors);
-    let metadata = loaded.rhei.metadata.as_ref();
-    let normalized = ensure_current_state_visit_count(metadata, &task.id, from, &task.state, machine);
-    // §AR-agent-orchestrator-workflow.3.3.3: one metadata update for a projected and a real move.
-    let moved = metadata_after_transition(
-        normalized.as_ref().or(metadata),
-        normalized.as_ref(),
-        machine,
-        &task,
-        AppliedTransition { metadata_key: &task.id, metadata_prefix: "", local_id: task_id, from, to },
-        owner,
-        None,
-    );
-    let checkpoint = moved.checkpoint_for.is_some();
-    if let Some(next) = moved.metadata {
-        loaded.rhei.metadata = Some(next);
-    }
-    if let Some(task) = find_task_by_id_mut(&mut loaded.rhei.tasks, &task.id) {
-        task.state = to.to_string();
-    }
-    checkpoint
-}
-
-/// The task with `id`, to move it in memory.
-fn find_task_by_id_mut<'a>(
-    tasks: &'a mut [rhei_core::ast::Task],
-    id: &TaskId,
-) -> Option<&'a mut rhei_core::ast::Task> {
-    for task in tasks {
-        if &task.id == id {
-            return Some(task);
-        }
-        if let Some(found) = find_task_by_id_mut(&mut task.children, id) {
-            return Some(found);
+/// Work items grouped into tickets in the order they first appear, each with
+/// the worker of every arm: a ticket's fan-out arms start together.
+fn ticket_arms<'w>(
+    items: impl Iterator<Item = (&'w String, &'w String, &'w ResolvedAgent)>,
+) -> Vec<(String, String, Vec<String>)> {
+    let mut tickets: Vec<(String, String, Vec<String>)> = Vec::new();
+    for (task, state, resolved) in items {
+        let worker = resolved.agent.id().to_string();
+        match tickets.iter_mut().find(|(id, _, _)| id == task) {
+            Some((_, _, workers)) => workers.push(worker),
+            None => tickets.push((task.clone(), state.clone(), vec![worker])),
         }
     }
-    None
-}
-
-/// The name a program step prints: its command's executable, without its path.
-fn program_worker(resolved: &ResolvedProgram) -> String {
-    let command = match &resolved.program.command {
-        ProgramCommand::Shell(line) => line.split_whitespace().next().unwrap_or("").to_string(),
-        ProgramCommand::Exec(argv) => argv.first().cloned().unwrap_or_default(),
-    };
-    let name = Path::new(&command).file_name().map(|name| name.to_string_lossy().into_owned());
-    name.filter(|name| !name.is_empty()).unwrap_or_else(|| "program".to_string())
+    tickets
 }

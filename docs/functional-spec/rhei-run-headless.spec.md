@@ -364,8 +364,12 @@ id and pid, `/proc` proof governs both a held current pathname and a displaced
 inode: the same process identity owning an exclusively locked file descriptor
 with that exact record is live; a successful inspection that finds the recorded
 process gone or not the owner is ended; and an inconclusive inspection is
-unknown. Numeric pid existence, executable name, command line, or a coarse
-start-time coincidence is not ownership. Platforms without an equivalent
+unknown. A descriptor the recorded process closes while it is being
+inspected, like a process that exits mid-inspection, is not one it holds: it
+is passed over and does not make the inspection inconclusive, while any other
+failure to read a held descriptor still does. Numeric pid existence,
+executable name, command line, or a coarse start-time coincidence is not
+ownership. Platforms without an equivalent
 stable ownership probe retain lock-only behavior: a held current lock is live,
 a free current lock is ended, and a missing pathname is unknown. Neither rule
 overrides terminal status or a workspace descriptor with a different id or

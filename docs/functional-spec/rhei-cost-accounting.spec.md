@@ -100,7 +100,7 @@ Each supported agent spawn writes one JSON object:
 ```json
 {
   "schema": "rhei.accounting.invocation.v1",
-  "invocation_id": "plan.1::pending::claude-code-anthropic-sonnet::visit-1::run-b3ed70::move-0::attempt-2",
+  "invocation_id": "plan.1::pending::claude-code-anthropic-sonnet::visit-1::spawn-8c4e2a71-5d3b-4f09-b6e8-1a7c9d2f4e60::run-b3ed70::move-0::attempt-2",
   "run_id": "b3ed70",
   "task_id": "plan.1",
   "state": "pending",

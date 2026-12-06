@@ -112,10 +112,7 @@ mod killed_attempt {
             let log_path = killed
                 .log_path
                 .map_or_else(|| evidence_relative(&self.root, &plan.log), str::to_string);
-            let id = format!(
-                "{}::{}::mock::visit-1::run-dead::move-{}::attempt-{}",
-                killed.task, killed.state, killed.moves, killed.attempt
-            );
+            let id = killed_id(killed);
             let run_dir = evidence_dir(&self.root).join("runs").join("run-dead");
             let key = evidence_key(&id);
             let write = |name: String, value: serde_json::Value| {
@@ -154,17 +151,27 @@ mod killed_attempt {
         }
     }
 
+    /// The `invocation_id` of the start record [`Workspace::kill`] leaves.
+    fn killed_id(killed: &KilledRun) -> String {
+        format!(
+            "{}::{}::mock::visit-1::run-dead::move-{}::attempt-{}",
+            killed.task, killed.state, killed.moves, killed.attempt
+        )
+    }
+
     fn unaccounted(verdict: &TakenLog) -> bool {
         matches!(verdict, TakenLog::Unaccounted)
     }
 
-    /// All six hold: the log is a killed attempt, started when its record says.
-    // §FS-rhei-evidence.11.1
+    /// All six hold: the log is a killed attempt, started when its record says,
+    /// and answering for the process its start record names.
+    // §FS-rhei-evidence.11.1 §FS-rhei-agents.8.4
     #[test]
     fn all_six_conditions_account_for_the_log_as_a_killed_attempt() {
         let verdict = Workspace::new().classify(&KilledRun::default(), false);
-        let TakenLog::Killed { started, .. } = verdict else { panic!("{verdict:?}") };
+        let TakenLog::Killed { started, invocation_id } = verdict else { panic!("{verdict:?}") };
         assert_eq!(started, "2026-11-13T10:00:00Z");
+        assert_eq!(invocation_id, Some(killed_id(&KilledRun::default())));
     }
 
     /// 1: a run nobody finalized is a run that may still be alive, so a reading
@@ -333,6 +340,8 @@ mod killed_attempt {
         assert_eq!((record.ending.as_str(), record.killed, record.attempt), (KILLED_ENDING, 1, 1));
         assert!(!record.attempt_charged && record.code.is_none() && record.log == killed.log);
         assert_eq!(record.worker, "mock");
+        let killed_process = killed_id(&KilledRun::default());
+        assert_eq!(record.invocation_id, Some(killed_process), "the killed process's own id");
 
         let second = killed_record(&plan, None, "2026-11-13T11:00:00Z", TASK, STATE, "mock");
         assert_eq!((second.killed, second.attempt, second.charged), (2, 2, 1));

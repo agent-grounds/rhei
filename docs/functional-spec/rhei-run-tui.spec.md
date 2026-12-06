@@ -660,9 +660,9 @@ Rules:
 - A `usage` line records one invocation's accounting. It is written on the invocation's `Final` usage report and never on a streamed one ([§FS-rhei-cost-accounting.7.1](rhei-cost-accounting.spec.md#71-line-oriented-frontends)), so a streamed running total never reaches the file. Its column 4 is not a path but `invocation=<id>`, the attempt id of [§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity), followed by `agent=<agent>`, `cost=<cost>` and `coverage=<coverage>`, each after a single space rather than joined by commas as a release line's metadata is. `cost=` is the invocation's final cost with six decimals, or `unpriced` when its record carries no priced cost; `unpriced` is never a zero. `coverage=` is `Complete`, `Partial`, `Unpriced` or `None`. Every invocation that reaches a durable record writes exactly one `usage` line — priced, measured but unpriced, and unmeasured alike — and one that never reaches a record writes none. A reader therefore counts a run's invocations by counting the `usage` lines whose `invocation=` names that run, and totals its priced cost by summing their numeric `cost=` values, with no line to drop first.
 
   ```
-  2026-04-21T14:07:12Z  plan.042  usage  invocation=plan.042::pending::claude-code-anthropic-claude-sonnet-4-6::visit-1::run-4c5985::move-0::attempt-1 agent=claude-code cost=0.216000 coverage=Complete
-  2026-04-21T14:09:40Z  plan.045  usage  invocation=plan.045::review::codex-openai-gpt-6::visit-1::run-4c5985::move-0::attempt-1 agent=codex cost=unpriced coverage=Unpriced
-  2026-04-21T14:12:31Z  plan.046  usage  invocation=plan.046::draft::claude-code-anthropic-claude-sonnet-4-6::visit-1::run-4c5985::move-0::attempt-1 agent=claude-code cost=unpriced coverage=None
+  2026-04-21T14:07:12Z  plan.042  usage  invocation=plan.042::pending::claude-code-anthropic-claude-sonnet-4-6::visit-1::spawn-2d9f6b13-7a4c-4e85-9c01-b3e8f5a6d472::run-4c5985::move-0::attempt-1 agent=claude-code cost=0.216000 coverage=Complete
+  2026-04-21T14:09:40Z  plan.045  usage  invocation=plan.045::review::codex-openai-gpt-6::visit-1::spawn-71c0e4d8-2b6a-4f39-8d57-e9a2c1b4f063::run-4c5985::move-0::attempt-1 agent=codex cost=unpriced coverage=Unpriced
+  2026-04-21T14:12:31Z  plan.046  usage  invocation=plan.046::draft::claude-code-anthropic-claude-sonnet-4-6::visit-1::spawn-c5a83f2e-9d14-4b70-a6e2-0f7b3d8c5a19::run-4c5985::move-0::attempt-1 agent=claude-code cost=unpriced coverage=None
   ```
 - The file is safe to `tail -f` from other shells while `rhei run` is active.
 

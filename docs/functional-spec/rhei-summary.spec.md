@@ -365,7 +365,10 @@ steps, price-book rows, accounting, and provenance line are the selected-run rea
      file name. Invocation records survive only a narrowed `rhei reset`: a full
      reset deletes all of `runtime/`, accounting included, so a checkpoint
      taken before one fails here. A spawn record is removed by any reset and
-     rewritten by a later attempt of its visit, so it can vanish sooner.
+     rewritten by a later attempt of its visit, or by the next spawn of a
+     ticket a `--task` reset reopened in the same run, so it can vanish
+     sooner. A member whose record now carries another `invocation_id` is
+     missing in the same way ([§FS-rhei-summary.6.1](rhei-summary.spec.md#61-its-members)).
 
    The refused flag combinations of [§FS-rhei-summary.1](rhei-summary.spec.md#1-usage) are usage errors.
 
@@ -378,16 +381,28 @@ What `--print-checkpoint` prints and `--checkpoint` reads: one JSON object,
 ### 6.1. Its members
 
 ```json
-{"invocations":["0f3a…","9b1c…"],"schema":"rhei.summary.checkpoint.v1","spawns":[{"attempt":1,"moves":4,"spawn":"task-ticket.review-review.json","state":"review","task":"ticket.review"}],"tasks":[{"id":"ticket","state":"supervising"},{"id":"ticket.review","state":"completed"}]}
+{"invocations":["0f3a…","9b1c…"],"schema":"rhei.summary.checkpoint.v1","spawns":[{"attempt":1,"invocation_id":"ticket.review::review::claude-code-anthropic-sonnet::visit-1::spawn-3f2b9c1e-8d4a-4f6b-a2c7-5e1d9b0a7c43::run-55177a::move-4::attempt-1","moves":4,"spawn":"task-ticket.review-review.json","state":"review","task":"ticket.review"}],"tasks":[{"id":"ticket","state":"supervising"},{"id":"ticket.review","state":"completed"}]}
 ```
 
 - `invocations` — the sorted `invocation_id`s of the records in scope.
 - `spawns` — each unrecorded agent spawn in scope ([§FS-rhei-cost-accounting.6.2.1](rhei-cost-accounting.spec.md#621-agent-spawns-with-no-record)),
-  as `{task, state, moves, attempt, spawn}`, sorted by `spawn`. `spawn` is the
-  spawn record's file name under `runtime/spawns/`, which is the only thing that
-  tells two entries of one fanned-out state apart ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)); the
-  other four are what the replay prints and tallies, and its `started`,
-  `ended` and `worker` are read from that record again on replay.
+  as `{task, state, moves, attempt, spawn}`, with `invocation_id` where its
+  spawn record carries one, sorted by `spawn`. `spawn` is the spawn record's
+  file name under `runtime/spawns/`, which is the only thing that tells two
+  entries of one fanned-out state apart ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)); the other four
+  are what the replay prints and tallies, and its `started`, `ended` and
+  `worker` are read from that record again on replay. `invocation_id` proves
+  that the record a replay reads still answers for the process the checkpoint
+  took: a later attempt of the visit, or the next spawn of a ticket a `--task`
+  reset reopened in the same run ([§FS-rhei-reset.2.5.3](rhei-reset.spec.md#253-the-held-supervisor)), rewrites the record
+  under the same name with the same task, state, moves and attempt, and only
+  its `invocation_id` differs. A replay pairs a member with the record by
+  `invocation_id` where both carry one, and by the other four where either
+  does not. `invocation_id` is an optional field of
+  `rhei.summary.checkpoint.v1`, not a v2: a checkpoint over records that carry
+  none is byte for byte as before, and an older rhei, whose reader refuses a
+  field it does not know, refuses a checkpoint that carries one rather than
+  pairing it with the wrong process.
 - `tasks` — every task in scope, as `{id, state}` with the state it was in at
   that moment, sorted by `id`. These are what a replay's task tally counts.
 

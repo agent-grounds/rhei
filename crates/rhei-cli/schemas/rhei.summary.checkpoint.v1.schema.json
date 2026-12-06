@@ -31,6 +31,7 @@
         "state": { "type": "string", "minLength": 1 },
         "moves": { "type": "integer", "minimum": 0 },
         "attempt": { "type": "integer", "minimum": 1 },
+        "invocation_id": { "type": "string", "minLength": 1 },
         "spawn": { "type": "string", "pattern": "^task-[^/\\\\]+\\.json$" }
       }
     },

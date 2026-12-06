@@ -46,6 +46,9 @@ struct UnrecordedSpawn {
     attempt: u64,
     /// Its spawn record's file name. §FS-rhei-summary.6.1
     spawn: String,
+    /// The process its record answered for when it was read; absent in a
+    /// record older than it. §FS-rhei-summary.6.1
+    invocation_id: Option<String>,
     worker: String,
     started: String,
     ended: String,
@@ -62,6 +65,7 @@ impl UnrecordedSpawn {
             moves: spawn.moves,
             attempt: spawn.attempt,
             spawn: spawn.spawn,
+            invocation_id: spawn.invocation_id,
             worker: spawn.worker,
             started: spawn.started,
             ended: spawn.ended,

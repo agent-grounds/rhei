@@ -29,6 +29,11 @@ struct CheckpointSpawn {
     moves: u64,
     attempt: u64,
     spawn: String,
+    /// The record's `invocation_id`, where it carries one: what tells the
+    /// process the checkpoint took from a later one that rewrote the record
+    /// with the same tuple. An optional v1 field. §FS-rhei-summary.6.1
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    invocation_id: Option<String>,
 }
 
 /// One task in scope and the state it was in when the document was taken.
@@ -68,6 +73,7 @@ impl SummaryCheckpoint {
                     moves: spawn.moves,
                     attempt: spawn.attempt,
                     spawn: spawn.spawn.clone(),
+                    invocation_id: spawn.invocation_id.clone(),
                 })
                 .collect(),
             tasks,
@@ -157,11 +163,17 @@ fn replay_summary_checkpoint(
     }
     let mut unrecorded = Vec::new();
     for member in &checkpoint.spawns {
-        // A later attempt of the visit rewrites the record under the same name,
-        // so the name alone does not prove it is the member. §FS-rhei-summary.5
+        // A later attempt, or the respawn of a ticket a reset reopened, rewrites
+        // the record under the same name and tuple; the id decides where both
+        // carry one. §FS-rhei-summary.5 §FS-rhei-summary.6.1
         let Some(facts) = on_disk.get(&member.spawn).filter(|facts| {
-            (facts.task.as_str(), facts.state.as_str(), facts.moves, facts.attempt)
-                == (member.task.as_str(), member.state.as_str(), member.moves, member.attempt)
+            match (&member.invocation_id, &facts.invocation_id) {
+                (Some(wanted), Some(found)) => wanted == found,
+                _ => {
+                    (facts.task.as_str(), facts.state.as_str(), facts.moves, facts.attempt)
+                        == (member.task.as_str(), member.state.as_str(), member.moves, member.attempt)
+                }
+            }
         }) else {
             return Err(missing_checkpoint_member(given, &format!("spawn {}", member.spawn)));
         };
@@ -183,7 +195,7 @@ fn replay_summary_checkpoint(
 
 fn missing_checkpoint_member(given: &str, member: &str) -> miette::Report {
     miette!(
-        help = "a reset or a later attempt removed it; take a new checkpoint",
+        help = "a reset or a later attempt removed or rewrote it; take a new checkpoint",
         "checkpoint {given}: missing member {member}: nothing in the selected roots carries it"
     )
 }

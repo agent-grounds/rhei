@@ -63,7 +63,6 @@ mod run_lock_vanished_fd_tests {
     /// else. A descriptor closed just before that open fails it with a real
     /// `ENOENT`, and the walk still decides. §FS-rhei-run-headless.3
     #[test]
-    #[ignore = "red until #842: a flock'd fd closed before the liveness open makes the verdict Unknown; implement removes this"]
     fn a_descriptor_closed_before_the_liveness_open_is_passed_over() {
         let workspace = workspace();
         let running = descriptor("vanish1", &workspace.path, "2026-12-06T02:00:00Z");
@@ -73,7 +72,7 @@ mod run_lock_vanished_fd_tests {
         let probe = probe_recorded_lock_owner_with(&running, |fd, path| {
             victim.vanish_if(fd);
             // Implement may adapt only this error mapping to the closure's type.
-            fs::File::open(path).map_err(|err| err.to_string())
+            fs::File::open(path)
         });
 
         assert!(victim.vanished(), "the walk never reached the vanishing descriptor");
@@ -89,7 +88,6 @@ mod run_lock_vanished_fd_tests {
     /// fallback fails as well, and the open's `ENOENT` still decides.
     /// §FS-rhei-run-headless.7
     #[test]
-    #[ignore = "red until #842: a flock'd fd closed before the pre-signal open makes the verdict Unknown; implement removes this"]
     fn a_descriptor_closed_before_the_pre_signal_open_is_passed_over() {
         use rustix::process::{pidfd_getfd, pidfd_open, Pid, PidfdFlags, PidfdGetfdFlags};
 
@@ -108,12 +106,16 @@ mod run_lock_vanished_fd_tests {
             // Implement may adapt only this error mapping to the closure's type.
             match fs::File::open(path) {
                 Ok(file) => Ok(file),
+                Err(open_err) if open_err.kind() == std::io::ErrorKind::NotFound => Err(open_err),
                 Err(open_err) => pidfd_getfd(&process, fd, PidfdGetfdFlags::empty())
                     .map(fs::File::from)
                     .map_err(|duplicate_err| {
-                        format!(
-                            "{open_err}; the held descriptor could not be duplicated: \
-                             {duplicate_err}"
+                        std::io::Error::new(
+                            open_err.kind(),
+                            format!(
+                                "{open_err}; the held descriptor could not be duplicated: \
+                                 {duplicate_err}"
+                            ),
                         )
                     }),
             }

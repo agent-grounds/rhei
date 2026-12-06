@@ -124,6 +124,7 @@ include!("tests_run_input_seal.rs");
 include!("tests_stop_pidfd.rs");
 include!("tests_run_registry.rs");
 include!("tests_run_lock_admission.rs");
+include!("tests_run_lock_vanished_fd.rs");
 include!("tests_headless_launch_registry.rs");
 include!("tests_attach_support.rs");
 include!("tests_new_verify.rs");

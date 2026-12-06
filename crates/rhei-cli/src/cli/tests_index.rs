@@ -71,6 +71,7 @@ include!("tests_visit_pairing.rs");
 include!("tests_worker_edit_regions.rs");
 include!("tests_inflight_refill.rs");
 include!("tests_supervisor_edits.rs");
+include!("tests_supervisor_edit_lines.rs");
 include!("tests_worker_restore_boundaries.rs");
 include!("tests_entry_log_numbers.rs");
 include!("tests_killed_attempt.rs");

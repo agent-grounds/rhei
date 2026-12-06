@@ -512,6 +512,7 @@ mod supervision_tests;
 mod supervisor_provider_wait_blocker_tests;
 mod supervisor_provider_wait_support;
 mod supervisor_provider_wait_tests;
+mod supervisor_rewrite_lines_tests;
 mod supervisor_rewrite_moves_tests;
 mod supervisor_rewrite_order_tests;
 mod supervisor_rewrite_support;

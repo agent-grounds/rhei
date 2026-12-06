@@ -12,7 +12,7 @@ mod supervisor_edits {
     use super::{memory_context, memory_dir};
 
     /// A supervisor with one finished step and two it holds, the second waiting on the first.
-    const CHAIN: &str = "\
+    pub(super) const CHAIN: &str = "\
 ### Task 1: Harden the parser
 **State:** supervising
 
@@ -38,7 +38,7 @@ Fix what the review found.
 Read it again.
 ";
 
-    fn machine() -> rhei_validator::StateMachine {
+    pub(super) fn machine() -> rhei_validator::StateMachine {
         rhei_validator::StateMachine::from_yaml_str(
             r#"
 name: rewrite-test
@@ -74,7 +74,7 @@ transitions:
         .expect("machine parses")
     }
 
-    fn baseline(untouched: &[&str]) -> SupervisorBaseline {
+    pub(super) fn baseline(untouched: &[&str]) -> SupervisorBaseline {
         SupervisorBaseline {
             prefix: "ss.".to_string(),
             untouched: untouched.iter().map(|id| format!("ss.{id}")).collect(),
@@ -83,7 +83,7 @@ transitions:
         }
     }
 
-    fn snapshot(text: &str) -> RegionSnapshot {
+    pub(super) fn snapshot(text: &str) -> RegionSnapshot {
         RegionSnapshot {
             heading: "### Task 1: Harden the parser".to_string(),
             text: text.to_string(),
@@ -94,7 +94,7 @@ transitions:
 
     /// The verdict on `now` against `CHAIN`, with `1.2` and `1.3` untouched
     /// unless `untouched` says otherwise.
-    fn judge(untouched: &[&str], moves: Option<&[(&str, &str)]>, now: &str) -> RegionVerdict {
+    pub(super) fn judge(untouched: &[&str], moves: Option<&[(&str, &str)]>, now: &str) -> RegionVerdict {
         let baseline = baseline(untouched);
         let moves: Option<BTreeMap<String, RecordedMoves>> = moves.map(|rows| {
             let rows: Vec<String> = rows.iter().map(|(id, to)| format!("ss.{id} fix@{to}\n")).collect();
@@ -109,7 +109,7 @@ transitions:
         judged.verdict
     }
 
-    fn put_back(verdict: &RegionVerdict) -> &str {
+    pub(super) fn put_back(verdict: &RegionVerdict) -> &str {
         verdict.put_back.as_deref().expect("something is put back")
     }
 
@@ -455,10 +455,10 @@ transitions:
     }
 
     /// The section of `id` in `text`, the way the region reader splits it.
-    struct Chain;
+    pub(super) struct Chain;
 
     impl Chain {
-        fn section(text: &str, id: &str) -> String {
+        pub(super) fn section(text: &str, id: &str) -> String {
             plan_sections(text, rhei_core::header::DocumentFence::body())
                 .into_iter()
                 .find(|section| section.id == id)

@@ -58,6 +58,16 @@ and the plan's structure, not to the supervisor:
    `**Assignee:**` on a held step would leave it undispatched after the release
    and its supervisor never ready again.
 
+Which lines those are is the parser's answer, not a second reading of the
+text: every line of the section's metadata block that the parser reads as that
+field once its surrounding whitespace is removed, however many there are
+([§FS-rhei-plan-language.2](rhei-plan-language.spec.md#2-grammar-ebnf)). Each field is compared by what the parser makes of it:
+the heading by its depth, node kind and id, the `**State:**` by the name its
+last line gives ([§FS-rhei-supervisor-rewrite.6](rhei-supervisor-rewrite.spec.md#6-recorded-moves)), the `**Prior:**` by the set of ids its
+lines name together, and the `**Assignee:**` by its value. An indented or
+repeated line that changes what the parser reads is a change; spacing that
+does not, such as a trailing space, is none.
+
 A `> **Result:**` link is not listed: validation refuses one on a non-terminal
 step, and a terminal step is never untouched, so the whole section of a step
 that has one is compared ([§FS-rhei-supervisor-rewrite.5](rhei-supervisor-rewrite.spec.md#5-what-is-compared)).
@@ -160,9 +170,10 @@ The put-back takes the plan's stable writer lock, the lock the restore holds
 first writes the whole region, as the supervisor left it, to the
 reverted-text file ([§FS-rhei-run.3.7.7](rhei-run.spec.md#377-what-the-operator-reads)), and then puts back, one at a time:
 
-- a changed guarded line: that line as it was. An added one is removed; a
-  removed one returns after the line it followed at spawn, or directly under
-  the heading when that line is gone;
+- a changed guarded field: every line the parser reads as that field is
+  removed, and the line or lines it had at spawn return in place of the first
+  of them. An added field is removed; a removed one returns after the line it
+  followed at spawn, or directly under the heading when that line is gone;
 - a changed section of a descendant that was not untouched: that section, whole;
 - a deleted section: in front of the first heading that followed it at spawn
   and is still in the file, or at the end of the region when none is. A run of

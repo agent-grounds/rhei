@@ -393,10 +393,11 @@ What `--print-checkpoint` prints and `--checkpoint` reads: one JSON object,
   are what the replay prints and tallies, and its `started`, `ended` and
   `worker` are read from that record again on replay. `invocation_id` proves
   that the record a replay reads still answers for the process the checkpoint
-  took: a later attempt of the visit, or the next spawn of a ticket a `--task`
-  reset reopened in the same run ([§FS-rhei-reset.2.5.3](rhei-reset.spec.md#253-the-held-supervisor)), rewrites the record
-  under the same name with the same task, state, moves and attempt, and only
-  its `invocation_id` differs. A replay pairs a member with the record by
+  took. A later attempt of the visit rewrites the record under the same name
+  with the next `attempt`, so the other four already tell it apart. The next
+  spawn of a ticket a `--task` reset reopened in the same run
+  ([§FS-rhei-reset.2.5.3](rhei-reset.spec.md#253-the-held-supervisor)) rewrites it under the same name with the same task, state,
+  moves and attempt, and only its `invocation_id` differs. A replay pairs a member with the record by
   `invocation_id` where both carry one, and by the other four where either
   does not. `invocation_id` is an optional field of
   `rhei.summary.checkpoint.v1`, not a v2: a checkpoint over records that carry

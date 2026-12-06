@@ -163,8 +163,8 @@ fn replay_summary_checkpoint(
     }
     let mut unrecorded = Vec::new();
     for member in &checkpoint.spawns {
-        // A later attempt, or the respawn of a ticket a reset reopened, rewrites
-        // the record under the same name and tuple; the id decides where both
+        // A later attempt rewrites the record with the next attempt; a respawn
+        // after a reset keeps even the tuple, so the id decides where both
         // carry one. §FS-rhei-summary.5 §FS-rhei-summary.6.1
         let Some(facts) = on_disk.get(&member.spawn).filter(|facts| {
             match (&member.invocation_id, &facts.invocation_id) {

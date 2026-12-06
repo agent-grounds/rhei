@@ -18,7 +18,7 @@ use super::*;
 
 /// Spliced into the supervisor's arm: on each visit `resets` names, take a
 /// summary checkpoint and keep a copy of every start record, then reopen
-/// `plan.1.1` and log what reset said.
+/// `plan.1.1` from the workspace root and log what reset said.
 const RESET_HOOK: &str = r#"    if visit in RESETS:
         import shutil
         import subprocess
@@ -31,10 +31,12 @@ const RESET_HOOK: &str = r#"    if visit in RESETS:
         held.mkdir(parents=True, exist_ok=True)
         for start in sorted((root / 'runtime' / 'evidence' / 'runs').glob('*/*.start.json')):
             shutil.copyfile(str(start), str(held / (start.parent.name + '--' + start.name)))
+        # From the root, as docs/cli-examples.md runs it: `RHEI_ROOT` spells the
+        # temporary root uncanonicalized on macOS and Windows.
         reset = subprocess.run(
-            [RHEI, '--state-machine', str(root / 'states.yaml'), 'reset',
-             str(root / 'plan.rhei.md'), '--task', 'plan.1.1', '--yes'],
-            capture_output=True, text=True)
+            [RHEI, '--state-machine', 'states.yaml', 'reset', 'plan.rhei.md',
+             '--task', 'plan.1.1', '--yes'],
+            cwd=str(root), capture_output=True, text=True)
         write(root / 'witness' / ('reset-' + visit + '.log'),
               'exit={}\n{}{}'.format(reset.returncode, reset.stdout, reset.stderr))
 "#;

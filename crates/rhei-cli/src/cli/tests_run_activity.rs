@@ -52,8 +52,9 @@ transitions:
 "#;
 
     /// `plan`'s tasks read under the hold machine, each `(task, state, at)` in
-    /// `deadlines` carrying a persisted next attempt `at` seconds from now.
-    fn observe(plan: &str, deadlines: &[(&str, &str, u64)], busy: bool) -> RunActivity {
+    /// `deadlines` carrying a persisted next attempt `at` seconds from the returned
+    /// setup instant, retained for exact expectations. §FS-rhei-run-headless.2.2
+    fn observe(plan: &str, deadlines: &[(&str, &str, u64)], busy: bool) -> (RunActivity, u64) {
         let dir = tempfile::tempdir().expect("tmpdir");
         let (root, runtime) = (dir.path(), dir.path().join("runtime"));
         let machine = rhei_validator::StateMachine::from_yaml_str(HOLD_MACHINE).expect("machine");
@@ -72,7 +73,7 @@ transitions:
         let spawns = SpawnSiteRoots::plan_only(root, &runtime);
         let activity = observe_run_activity(&rhei, &machines, &None, &spawns, busy);
         clock_boundary_tests::after_observe();
-        activity
+        (activity, now)
     }
 
     fn plan(tasks: &[(&str, &str)]) -> String {
@@ -83,8 +84,9 @@ transitions:
         format!("# Rhei: Hold\n\n## Tasks\n\n{body}")
     }
 
-    fn at(offset: u64) -> String {
-        epoch_rfc3339(current_unix_secs() + offset)
+    /// Format an expectation from the fixture's setup instant. §FS-rhei-run-headless.2.2
+    fn at(now: u64, offset: u64) -> String {
+        epoch_rfc3339(now + offset)
     }
 
     fn row(task: &str, state: &str, kind: WaitKind, label: Option<&str>, next: Option<String>) -> WaitRow {
@@ -101,7 +103,7 @@ transitions:
     /// invented retry time. §FS-rhei-run-headless.2.2
     #[test]
     fn a_gate_only_run_is_waiting_with_a_gate_row() {
-        let activity = observe(&plan(&[("1", "**State:** approval")]), &[], false);
+        let (activity, _) = observe(&plan(&[("1", "**State:** approval")]), &[], false);
         assert_eq!(activity.phase, Some(RunPhase::Waiting));
         assert!(activity.activity_observed_at.is_some(), "a classified phase is stamped");
         assert_eq!(activity.waits, vec![row("1", "approval", WaitKind::Gate, None, None)]);
@@ -112,19 +114,19 @@ transitions:
     /// attempt is the poll's persisted one. §FS-rhei-run-headless.6.3
     #[test]
     fn a_gate_beside_a_poll_is_waiting_with_both_rows_in_plan_order() {
-        let activity = observe(
+        let (activity, now) = observe(
             &plan(&[("1", "**State:** holding"), ("2", "**State:** approval")]),
             &[("1", "holding", 600)],
             false,
         );
         assert_eq!(activity.phase, Some(RunPhase::Waiting));
-        let poll = row("1", "holding", WaitKind::Poll, Some("a release tag"), Some(at(600)));
+        let poll = row("1", "holding", WaitKind::Poll, Some("a release tag"), Some(at(now, 600)));
         assert_eq!(activity.waits, vec![poll, row("2", "approval", WaitKind::Gate, None, None)]);
         assert_eq!(
             activity.listing_lines(),
             vec![
-                format!("next attempt {}", at(600)),
-                format!("1 holding: waiting on a release tag; next attempt {}", at(600)),
+                format!("next attempt {}", at(now, 600)),
+                format!("1 holding: waiting on a release tag; next attempt {}", at(now, 600)),
                 "2 approval: gate; no timed retry".to_string(),
             ]
         );
@@ -134,13 +136,13 @@ transitions:
     /// has its row. §FS-rhei-run-headless.2.1
     #[test]
     fn work_beside_a_wait_is_active_and_still_lists_the_wait() {
-        let activity = observe(
+        let (activity, now) = observe(
             &plan(&[("1", "**State:** work"), ("2", "**State:** holding")]),
             &[("2", "holding", 600)],
             true,
         );
         assert_eq!(activity.phase, Some(RunPhase::Active));
-        let poll = row("2", "holding", WaitKind::Poll, Some("a release tag"), Some(at(600)));
+        let poll = row("2", "holding", WaitKind::Poll, Some("a release tag"), Some(at(now, 600)));
         assert_eq!(activity.waits, vec![poll]);
     }
 
@@ -148,7 +150,7 @@ transitions:
     /// row is the source. §FS-rhei-run-headless.2.2
     #[test]
     fn a_dependent_of_a_gated_ticket_gets_no_row() {
-        let activity = observe(
+        let (activity, _) = observe(
             &plan(&[("1", "**State:** approval"), ("2", "**State:** work\n**Prior:** Task 1")]),
             &[],
             false,
@@ -161,24 +163,24 @@ transitions:
     /// polls the run's next attempt is the earliest. §FS-rhei-run-headless.6.3
     #[test]
     fn an_unlabelled_poll_reads_poll_backoff_and_the_earliest_deadline_leads() {
-        let activity = observe(
+        let (activity, now) = observe(
             &plan(&[("1", "**State:** backoff"), ("2", "**State:** holding")]),
             &[("1", "backoff", 900), ("2", "holding", 300)],
             false,
         );
         assert_eq!(activity.phase, Some(RunPhase::Waiting));
         let lines = activity.listing_lines();
-        assert_eq!(lines[0], format!("next attempt {}", at(300)));
-        assert_eq!(lines[1], format!("1 backoff: poll backoff; next attempt {}", at(900)));
+        assert_eq!(lines[0], format!("next attempt {}", at(now, 300)));
+        assert_eq!(lines[1], format!("1 backoff: poll backoff; next attempt {}", at(now, 900)));
     }
 
     /// Nothing open, or something other than a gate or a poll holding the open
     /// work, is no classified phase at all. §FS-rhei-run-headless.2.1
     #[test]
     fn no_open_work_or_an_unclassified_blocker_has_no_phase() {
-        let finished = observe(&plan(&[("1", "**State:** done")]), &[], false);
+        let (finished, _) = observe(&plan(&[("1", "**State:** done")]), &[], false);
         assert_eq!(finished, RunActivity::default());
-        let claimed = observe(&plan(&[("1", "**State:** work\n**Assignee:** someone")]), &[], false);
+        let (claimed, _) = observe(&plan(&[("1", "**State:** work\n**Assignee:** someone")]), &[], false);
         assert_eq!((claimed.phase, claimed.activity_observed_at), (None, None));
     }
 

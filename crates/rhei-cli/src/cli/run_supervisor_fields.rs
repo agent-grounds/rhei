@@ -88,18 +88,21 @@ struct SectionFields<'a> {
     /// Depth, node kind and id.
     heading: Option<(usize, String, &'a str)>,
     state: Option<&'a str>,
-    /// The ids every Prior line names together.
-    prior: BTreeSet<&'a str>,
+    /// The ids every Prior line names together, sorted: a repeated one is kept,
+    /// as the parser keeps it, and their order is none of the comparison.
+    prior: Vec<&'a str>,
     assignee: Option<&'a str>,
 }
 
 impl<'a> SectionFields<'a> {
     fn read(lines: &[&'a str]) -> Self {
-        let prior = field_lines(lines, GuardedLine::Prior)
+        // §FS-rhei-supervisor-rewrite.2: every entry, as the parser keeps every one.
+        let mut prior: Vec<&str> = field_lines(lines, GuardedLine::Prior)
             .into_iter()
             .flat_map(|line| field_value(line, GuardedLine::Prior).split(','))
             .filter_map(|item| item.split_whitespace().last())
             .collect();
+        prior.sort_unstable();
         let assignee = field_lines(lines, GuardedLine::Assignee).pop();
         SectionFields {
             heading: heading_fields(lines[0]),

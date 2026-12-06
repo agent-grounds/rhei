@@ -63,8 +63,9 @@ text: every line of the section's metadata block that the parser reads as that
 field once its surrounding whitespace is removed, however many there are
 ([§FS-rhei-plan-language.2](rhei-plan-language.spec.md#2-grammar-ebnf)). Each field is compared by what the parser makes of it:
 the heading by its depth, node kind and id, the `**State:**` by the name its
-last line gives ([§FS-rhei-supervisor-rewrite.6](rhei-supervisor-rewrite.spec.md#6-recorded-moves)), the `**Prior:**` by the set of ids its
-lines name together, and the `**Assignee:**` by its value. An indented or
+last line gives ([§FS-rhei-supervisor-rewrite.6](rhei-supervisor-rewrite.spec.md#6-recorded-moves)), the `**Prior:**` by the ids its lines
+name together, in any order but each as often as it is named, since the parser
+keeps every entry, and the `**Assignee:**` by its value. An indented or
 repeated line that changes what the parser reads is a change; spacing that
 does not, such as a trailing space, is none.
 

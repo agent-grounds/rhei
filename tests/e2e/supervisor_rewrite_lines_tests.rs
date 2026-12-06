@@ -68,6 +68,22 @@ fn a_second_prior_line_on_an_untouched_step_is_put_back() {
     assert!(!chain.section("1.2").contains("Task 1.3"), "{}", chain.file());
 }
 
+/// The parser keeps every Prior entry, so naming `1.2` twice on `1.3` is a
+/// change, put back and charged like any other, and the chain runs.
+// §FS-rhei-supervisor-rewrite.2 §FS-rhei-supervisor-rewrite.8
+#[test]
+fn a_repeated_prior_id_on_an_untouched_step_is_put_back() {
+    let new = "**Prior:** 1.2, Task 1.2\n";
+    let chain = put_back(
+        "repeated-prior",
+        "1.3",
+        "**Prior:** Task 1.2\n",
+        new,
+        "Task ss.1.3's **Prior:** line.",
+    );
+    assert!(chain.section("1.3").contains("\n**Prior:** Task 1.2\n"), "{}", chain.file());
+}
+
 /// An indented Prior in place of `1.3`'s own is put back, and the indented
 /// line is gone from the file rather than left beside the one written back.
 // §FS-rhei-supervisor-rewrite.2 §FS-rhei-supervisor-rewrite.8

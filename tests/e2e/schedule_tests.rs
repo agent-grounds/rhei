@@ -1,7 +1,6 @@
 //! `rhei schedule` projects a plan's whole schedule read-only under a written
 //! outcome policy (§FS-rhei-schedule), while `rhei run --dry-run` stays the one
-//! pass it is (§FS-rhei-run.4). The projection's tests are red until #788 lands
-//! the command; the dry-run regression passes today and must keep passing.
+//! pass it is (§FS-rhei-run.4); the dry-run regression must keep passing.
 
 use std::path::PathBuf;
 

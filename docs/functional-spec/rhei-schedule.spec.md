@@ -29,7 +29,8 @@ directory when omitted ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-a
 | `--parallel <N>` | 1 | The concurrency the projection schedules under, counted as [§FS-rhei-run.5.3](rhei-run.spec.md#53-what---parallel-counts) counts it; `0` is unlimited. |
 
 There is no step limit flag. The projection stops after 10,000 scheduling
-decisions and says so ([§FS-rhei-schedule.4](rhei-schedule.spec.md#4-stops-and-exit-status)).
+decisions — each start of an invocation and each ending is one — and says so
+([§FS-rhei-schedule.4](rhei-schedule.spec.md#4-stops-and-exit-status)).
 
 The output is plain text on stdout, in this order:
 
@@ -38,7 +39,8 @@ The output is plain text on stdout, in this order:
    takes.
 2. **Admissions.** Each time the scheduler admits work, one line
    `batch <n> (assumed): ready <ids>; admitted <ids>` names the tickets ready
-   together and the ones admitted under `--parallel`.
+   together and the ones admitted under `--parallel`, before the steps it
+   started. A callback-only advance is not an admission and has no line.
 3. **Steps.** One line per invocation, in start order:
 
    ```text
@@ -90,13 +92,19 @@ it**. Each step's ending is fixed by this policy and by nothing else:
    none and writes no brief that changes the graph. A template whose supervisor
    writes its children at visit 1 therefore projects as one visit and
    completion; the closing line's count of unmodelled supervisor visits is how
-   the output says so.
+   the output says so. The projection writes no supervisor brief
+   ([§FS-rhei-supervision.5.2](rhei-supervision.spec.md#52-the-brief)) either: a descendant state that requires one
+   as an input stalls, and the stall's explanation says the supervisor's brief
+   is not modelled by the projection.
 3. **Programs** exit `0`, and the ticket takes the edge the program-exit
    selection chooses for exit `0` ([§FS-rhei-programs.3.2](rhei-programs.spec.md#32-evaluation-order)).
 4. **Outputs, exports and results.** Every agent and program is assumed to
    leave its declared outputs, its exports and, where the target is a final
-   state, its result. These exist only in the projection. A required input that
-   nothing in the plan produces stays missing and blocks as it would in a run.
+   state, its result. These exist only in the projection, where the run's own
+   readiness and completion checks read them beside the files on disk, at the
+   paths and visits a run would write them; a state entered again owes its work
+   again, as in a run. A required input that nothing in the plan produces stays
+   missing and blocks as it would in a run.
 5. **Callbacks** succeed and have no effect.
 6. **Polls** succeed on their first attempt; no interval is waited. A poll
    whose selected edge is a retry, or whose outcome depends on content the
@@ -123,14 +131,21 @@ sharing, not a difference in policy.
 
 Within that:
 
-1. Ready tickets are admitted in the scheduler's order, up to `--parallel`.
-   Every `all_targets` / `all_models` arm of an admitted ticket starts with it
-   and holds its slot until every arm ends. `concurrent: false` is honoured by
-   machine source and state, as in a run, and so is the fallback to one ticket
-   at a time when every ticket lives in one plan file ([§FS-rhei-run.2.5](rhei-run.spec.md#25-project-scope---rhei)).
-2. Simulated endings settle in start order, then declared arm order. After each
-   ending the ready set is recomputed and free slots are refilled, so what a
-   real run would start beside running work is started beside it here.
+1. The projection walks the run's passes ([§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop)). Each pass reads the
+   ready set once and, in the run's order, advances every callback-only ticket
+   once, runs the ready programs — one after another at `--parallel 1`, in the
+   worker pool above it — and admits agent tickets in the scheduler's order, up
+   to `--parallel`. Every `all_targets` / `all_models` arm of an admitted ticket
+   starts with it and holds its slot until every arm ends. `concurrent: false`
+   is honoured by machine source and state, as in a run, and so is the fallback
+   to one ticket at a time when every ticket lives in one plan file
+   ([§FS-rhei-run.2.5](rhei-run.spec.md#25-project-scope---rhei)).
+2. Simulated endings settle in start order, then declared arm order. In the
+   worker pool, after each ending the ready set is recomputed and free slots
+   are refilled with programs and agents, so what a real run would start beside
+   running work is started beside it here; a callback-only ticket waits for the
+   next pass, as it does in a run. Each pass reads the plan as the one before
+   it left it.
 3. A supervision checkpoint stops new descendants from starting while those
    already running drain; only then does the supervisor's visit start. The
    supervisor's finishing edge applies once its descendants close: completion

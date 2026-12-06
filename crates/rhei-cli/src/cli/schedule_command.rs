@@ -76,10 +76,14 @@ fn schedule_command(
         settings,
         opts,
         scope,
-        task_limit: parallel_task_limit(parallel),
+        max_parallel: parallel,
     };
     let mut projection = Projection::default();
-    let end = projection.walk(&scene, &mut loaded)?;
+    // §FS-rhei-schedule.1: a refusal names what `rhei schedule` reads, not a run's flags.
+    let end = projection.walk(&scene, &mut loaded).map_err(|err| match err.downcast_ref::<NoAgentConfigured>() {
+        Some(refusal) => refusal.for_schedule(),
+        None => err,
+    })?;
     print!("{}", render_schedule(&projection, &end));
     if end.succeeded() {
         return Ok(());
@@ -98,7 +102,12 @@ fn render_schedule(projection: &Projection, end: &ScheduleEnd) -> String {
     let mut out = format!("{SCHEDULE_POLICY}\n");
     for line in &projection.lines {
         match line {
-            ProjectedLine::Batch(text) => out.push_str(&format!("{text}\n")),
+            ProjectedLine::Batch(batch) => out.push_str(&format!(
+                "batch {} (assumed): ready {}; admitted {}\n",
+                batch.number,
+                batch.ready.join(", "),
+                batch.admitted.join(", ")
+            )),
             ProjectedLine::Step(index) => {
                 out.push_str(&format!("{}\n", render_step(*index + 1, &projection.steps[*index])))
             }

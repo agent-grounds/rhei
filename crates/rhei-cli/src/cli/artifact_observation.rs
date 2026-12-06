@@ -21,6 +21,50 @@ struct ProjectedArtifacts {
     moves: HashMap<String, Vec<(String, String)>>,
 }
 
+impl ProjectedArtifacts {
+    /// Record that a settled step left `path`.
+    fn leave(&mut self, path: &Path) {
+        self.files.insert(artifact_key(path));
+    }
+
+    /// Record that `task_id` moved `from` → `to`, as its ledger line would.
+    fn record_move(&mut self, task_id: &str, from: &str, to: &str) {
+        self.moves.entry(task_id.to_string()).or_default().push((from.to_string(), to.to_string()));
+    }
+}
+
+/// One spelling for a path a step left and the path a check asks about: made
+/// absolute, `.` and `..` folded, and the part that already exists resolved
+/// the way the halt report resolves its roots, so a symlinked root or a
+/// relative one names the same file.
+fn artifact_key(path: &Path) -> PathBuf {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().map(|cwd| cwd.join(path)).unwrap_or_else(|_| path.to_path_buf())
+    };
+    let mut lexical = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                lexical.pop();
+            }
+            other => lexical.push(other),
+        }
+    }
+    let mut existing = lexical.as_path();
+    let mut missing = Vec::new();
+    while !existing.exists() {
+        let (Some(parent), Some(name)) = (existing.parent(), existing.file_name()) else { break };
+        missing.push(name.to_owned());
+        existing = parent;
+    }
+    let mut key = rhei_core::platform::canonical_path(existing).unwrap_or_else(|_| existing.to_path_buf());
+    key.extend(missing.iter().rev());
+    key
+}
+
 /// Where a reading looks for what a ticket's work left: the filesystem, and for
 /// a projection what its settled steps left beside it. A run's reading is
 /// [`ArtifactObservation::DISK`]. §FS-rhei-schedule.2
@@ -49,7 +93,7 @@ impl<'a> ArtifactObservation<'a> {
     }
 
     fn left(&self, path: &Path) -> bool {
-        self.projected.is_some_and(|projected| projected.files.contains(path))
+        self.projected.is_some_and(|projected| projected.files.contains(&artifact_key(path)))
     }
 
     /// The moves a projection made of `task_id`, past what its ledger records:

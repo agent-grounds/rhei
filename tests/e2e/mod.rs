@@ -424,6 +424,8 @@ mod running_executable_environment_tests;
 mod runs_history_tests;
 mod runs_waiting_tests;
 mod schedule_parity_tests;
+mod schedule_policy_tests;
+mod schedule_stops_tests;
 mod schedule_support;
 mod schedule_tests;
 mod seal_command_tests;

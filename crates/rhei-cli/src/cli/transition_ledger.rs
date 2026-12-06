@@ -278,6 +278,7 @@ fn trim_trailing_blank_lines(lines: &mut Vec<String>) {
 /// Operates on raw text lines so the parser does not need to know about
 /// assignee or result fields.
 /// §FS-rhei-complete.4.2 §FS-rhei-complete.4.3: write only the real task's result and assignee.
+/// §FS-rhei-plan-language.3.8: the next recognized node bounds the target's result insertion.
 fn rewrite_task_completion(
     task_file: &Path,
     role: rhei_core::header::DocumentRole,

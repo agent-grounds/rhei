@@ -4,6 +4,7 @@ use crate::ast::{
 };
 use crate::fence::FenceTracker;
 use crate::header::{header_regex, RHEI_HEADER};
+use crate::node_heading::read_node_heading;
 use crate::text::parse_task_id;
 use crate::tokens::task_metadata_marker;
 use regex::Regex;
@@ -24,10 +25,6 @@ pub(super) fn parse_recovering(input: &str, reported_headings: &[usize]) -> Resu
     let re_tasks = Regex::new(r#"^##\s+Tasks\s*$"#).unwrap();
     let task_id_segment = r#"(?:[A-Za-z][A-Za-z0-9_-]*|0|[1-9][0-9]*)"#;
     let task_id_pattern = format!(r#"{task_id_segment}(?:\.{task_id_segment})*"#);
-    let re_node_header = Regex::new(&format!(
-        r#"^(#{{3,6}})\s+([A-Za-z][A-Za-z0-9_-]*)\s+({task_id_pattern}):\s+(.*)$"#
-    ))
-    .unwrap();
     let re_any_h3_to_h6 = Regex::new(r#"^#{3,6}\s+\S.*$"#).unwrap();
     let re_state = Regex::new(r#"^\*\*State:\*\*\s*(.+)$"#).unwrap();
     let re_state_like = Regex::new(r#"^\*\*State\b.*$"#).unwrap();
@@ -156,7 +153,7 @@ pub(super) fn parse_recovering(input: &str, reported_headings: &[usize]) -> Resu
 
         if !in_tasks_section && !in_code_block {
             if task_heading_above_tasks::is_heading(line) {
-                node_heading_above = re_node_header.is_match(line).then_some(line_number);
+                node_heading_above = read_node_heading(line).map(|_| line_number);
             }
             if is_retired_states_line(line) {
                 return Err(retired_states_line(line_number));
@@ -268,12 +265,10 @@ pub(super) fn parse_recovering(input: &str, reported_headings: &[usize]) -> Resu
             continue;
         }
 
-        if let Some(caps) = re_node_header.captures(line) {
-            let hashes = caps.get(1).unwrap().as_str();
-            let level = hashes.len() as u8;
-            let kind_raw = caps.get(2).unwrap().as_str();
-            let id_str = caps.get(3).unwrap().as_str();
-            let title = caps.get(4).unwrap().as_str().to_string();
+        // Share line recognition with task lookup and body boundaries. §FS-rhei-plan-language.2.4
+        if let Some(heading) = read_node_heading(line) {
+            let (level, kind_raw, id_str) = (heading.level, heading.kind, heading.id);
+            let title = heading.title.to_string();
 
             let kind_canonical = kind_raw.to_ascii_lowercase();
             if !structure.accepts_kind(&kind_canonical) {

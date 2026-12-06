@@ -266,22 +266,20 @@ pub fn load_workspace(dir: &Path) -> parser::Result<Workspace> {
 /// newly loaded file when two files share one. Runs only on the error path, so
 /// re-reading the file costs nothing in the common case; a file that no longer
 /// reads simply yields no line rather than masking the duplicate itself.
+/// §FS-rhei-plan-language.2.4: locate the same node headings the task-file parser reads.
 fn duplicate_heading_line(path: &Path, id_str: &str) -> Option<usize> {
     let source = crate::source::read_to_string(path).ok()?;
     // A heading on the first line is found after the file's mark, as the parser
     // found it; no line moves. §REQ-cross-platform.9
     let source = crate::source::without_byte_order_mark(&source);
     let mut found = None;
+    let mut fence = crate::header::DocumentFence::task_file(source);
     for (index, line) in source.lines().enumerate() {
-        let rest = line.trim_start_matches('#');
-        if rest.len() == line.len() {
+        if fence.read(line) || fence.is_open() {
             continue;
         }
-        // `<kind> <id>:` — the id sits between the kind keyword and the colon.
-        let Some((head, _)) = rest.split_once(':') else {
-            continue;
-        };
-        if head.split_whitespace().nth(1) == Some(id_str) {
+        if crate::node_heading::read_node_heading(line).is_some_and(|heading| heading.id == id_str)
+        {
             found = Some(index + 1);
         }
     }

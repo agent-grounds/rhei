@@ -309,13 +309,9 @@ fn rewrite_states_to_authored(
 
 /// The file-local id of the task `line` is the heading of, if it is one: the
 /// headings a reset rewrites under. §FS-rhei-reset.2.2
+/// §FS-rhei-plan-language.2.4: accept exactly the shared node-heading grammar, for every kind.
 fn task_heading_id(line: &str) -> Option<&str> {
-    static HEADING: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let heading = HEADING.get_or_init(|| {
-        regex::Regex::new(r#"^#{3,6}\s+[A-Za-z][A-Za-z0-9_-]*\s+([A-Za-z0-9][A-Za-z0-9_.\-]*):\s+"#)
-            .expect("task heading regex compiles")
-    });
-    heading.captures(line).and_then(|captures| captures.get(1)).map(|id| id.as_str())
+    rhei_core::node_heading::read_node_heading(line).map(|heading| heading.id)
 }
 
 /// Find a terminal (non-cancelled) state reachable in one transition.

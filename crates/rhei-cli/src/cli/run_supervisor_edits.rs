@@ -385,10 +385,10 @@ fn judge_descendant(
 }
 
 /// A section's lines as a whole-section comparison reads them: without line
-/// endings or the values of its State lines, which are judged by name, and,
-/// where a recorded move or a rewritten ledger allows them to differ, without
-/// its result links or its claim, blank runs read as one.
-// §FS-rhei-supervisor-rewrite.5 §FS-rhei-supervisor-rewrite.6
+/// endings, the values of its State lines, which are judged by name, or its
+/// trailing blank lines, and, where a recorded move or a rewritten ledger allows
+/// them to differ, without its result links or its claim, blank runs read as one.
+// §FS-rhei-supervisor-rewrite.4 §FS-rhei-supervisor-rewrite.5 §FS-rhei-supervisor-rewrite.6
 fn comparable<'a>(lines: &[&'a str], results: bool, claim: bool) -> Vec<&'a str> {
     let mut kept: Vec<&str> = Vec::new();
     for (at, (line, structure)) in structure_lines(lines).into_iter().enumerate() {
@@ -408,7 +408,7 @@ fn comparable<'a>(lines: &[&'a str], results: bool, claim: bool) -> Vec<&'a str>
         }
         kept.push(line);
     }
-    while (results || claim) && kept.last().is_some_and(|line| line.trim().is_empty()) {
+    while kept.last().is_some_and(|line| line.trim().is_empty()) {
         kept.pop();
     }
     kept

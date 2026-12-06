@@ -72,6 +72,21 @@ mod supervisor_edit_lines {
         assert_eq!(put_back(&verdict), CHAIN);
     }
 
+    /// §FS-rhei-supervisor-rewrite.4: a child appended after a step with
+    /// history, the blank line before its heading included, changes nothing of
+    /// that step; when the step is put back whole for an edit of its own, the
+    /// blank line stays where the visit left it.
+    #[test]
+    fn a_child_appended_after_a_step_with_history_changes_nothing_of_it() {
+        let child = "\n#### Task 1.4: Follow-up\n**State:** fix\n**Prior:** Task 1.3\n\nMore.\n";
+        let appended = format!("{CHAIN}{child}");
+        assert_eq!(judge(&["1.2"], Some(&[]), &appended), RegionVerdict::default());
+        let edited = appended.replace("Read it again.\n", "Read the lexer.\n");
+        let verdict = judge(&["1.2"], Some(&[]), &edited);
+        assert_eq!(verdict.items, ["Task ss.1.3, which has history"]);
+        assert_eq!(put_back(&verdict), appended);
+    }
+
     /// A supervisor over a finished step and an untouched one whose spawn Prior
     /// names a step that is gone, so putting that Prior back breaks the plan.
     const STEER: &str = "### Task 1: Steer\n**State:** pending\n\nSteer it.\n\n\

@@ -507,6 +507,14 @@ reference with no `owner` are pruned path-wide, as before, so a run where no
 log path has two owners verifies and archives exactly as it did before owners
 existed.
 
+Every `removed` path, and so every `owners` path, uses the run-root-relative
+encoding of [§FS-rhei-evidence.1.2](rhei-evidence.spec.md#12-encoding-and-paths),
+regardless of the reset command's working directory or whether its plan argument
+is relative or absolute. Resetting from the root with `.` and from its parent
+with a relative or absolute plan path must name the same removed files by the
+same keys as their manifest entries, even though those files no longer exist
+when the event is written.
+
 For a `--task` scope ([§FS-rhei-reset.2.5](rhei-reset.spec.md#25-ticket-scope---task)), `tickets` is its closure, and `rheis` is
 the sorted, distinct rheis those tickets belong to, though the reset left their
 other tickets as they were: `rheis` says where the event's paths are, not what

@@ -527,10 +527,11 @@ path = "docs/functional-spec/rhei-cost-accounting.spec.md"
 match = "exact"
 rules = ["citable-spec"]
 kind = "deferred"
-max_accepted = { value = 1200, unit = "lines" }
+max_accepted = { value = 1300, unit = "lines" }
 until = "A dedicated accounting-inspection reference owns section 8 and its inbound citations have migrated, bringing this reference below the 750-line soft budget."
 reason = """
 The accounting inspection surface in section 8 has no separate canonical declaration yet. Extracting it requires migrating its inbound section citations together; issue #253 fix round 1 is limited to four findings and preserves the accepted accounting contract points. This round adds only the descriptor-failure and scoped-preflight clarifications.
+agent-grounds/rhei#837 extends §FS-rhei-cost-accounting.3.7, the attempt identity, with the spawn token that keeps two spawns of one run apart after a `--task` reset, and §FS-rhei-cost-accounting.6.2.1 with matching a spawn by that exact identity, which carried it 1199 -> 1218. Both are existing points, and the split named in `until` would move section 8's citations in the commit that specifies a behaviour change, so the accepted ceiling moves to the next configured step, 1300.
 """
 [[exceptions]]
 path = "tests/e2e/mod.rs"
@@ -667,9 +668,10 @@ path = "docs/functional-spec/rhei-reset.spec.md"
 match = "exact"
 rules = ["citable-spec"]
 kind = "deferred"
-max_accepted = { value = 850, unit = "lines" }
+max_accepted = { value = 900, unit = "lines" }
 until = "the reset specification is split along its existing sections (scopes, authored state, offering reset as a remedy) into child declarations, with every FS-rhei-reset citation migrated in the same change"
 issue = "agent-grounds/rhei#679"
 reason = """
 agent-grounds/rhei#679 adds the ticket scope as FS-rhei-reset.2.5 beside the rhei scope it shares a removal list, a lock stack and an output with; the remedy rules of FS-rhei-reset.5.1 are the natural second document, but 30 files cite FS-rhei-reset.5.1 and 24 cite FS-rhei-reset.2.1, and moving them in the commit that specifies a behaviour change would hide that change among citation edits.
+agent-grounds/rhei#837 says in §FS-rhei-reset.2.5.3 that the held supervisor covers a child the live run already finished, which the same run then spawns again, and in §FS-rhei-reset.2.5.5 that the reset reads the owners of the logs it removes under the locks it already holds, which carried it 857 -> 870. The ceiling moves to the next configured step, 900, for the reason above.
 """

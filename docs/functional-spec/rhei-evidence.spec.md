@@ -88,8 +88,14 @@ Each process has one **key**, the stem of its two record files.
 An agent keeps the `invocation_id` of [§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity). A program
 gets one too, minted by the same shared spawn plan in the same spelling, with
 `program` as its target segment:
-`<task>::<state>::program::visit-<visit>::run-<run-id>::move-<moves>::attempt-<attempt>`.
-A program still gets no accounting record.
+`<task>::<state>::program::visit-<visit>::spawn-<token>::run-<run-id>::move-<moves>::attempt-<attempt>`.
+A program still gets no accounting record. It is minted by the same rule as
+an agent's, so a program's `token` is the UUID its spawn plan mints.
+
+So no two processes of one run share an `invocation_id`, and so no two share a
+key: a ticket that `rhei reset --task` reopens while the run that already
+spawned it is live ([§FS-rhei-reset.2.5.3](rhei-reset.spec.md#253-the-held-supervisor)) starts again under a key of its own,
+and the first spawn's records stay as they were written.
 
 `<key>` is the first 32 hex digits of the sha256 of the `invocation_id`. The raw
 id is never a file name.
@@ -173,9 +179,19 @@ values, which reach it through a config file whose `env` is reduced to names
 ### 3.3. Publication and Refusal
 
 - A spawn that never starts removes its start record, as it removes its log
-  ([§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming)), so the next attempt can take the same key.
+  ([§FS-rhei-agents.8.1](rhei-agents.spec.md#81-log-file-naming)), so the store holds no start for a process that never
+  ran.
 - A start record that cannot be written refuses the spawn, the way a log that
   cannot be created does. No worker runs unrecorded.
+- Why it could not be written is told apart. A key some record already holds
+  is a **collision**: two processes were given one identity, which
+  [§FS-rhei-evidence.2.1](rhei-evidence.spec.md#21-agents-and-programs) forbids. The refusal names the record that already
+  exists, says the key is already taken rather than that the store is
+  unwritable, prints the spawn's identity, and asks for the conflict to be
+  reported; it keeps the existing record and never advises deleting or moving
+  evidence. Any other failure — a directory that cannot be created, a write or
+  sync that fails — names the path and the cause and points at the store's
+  writability, as before.
 
 ### 3.4. The Group Record
 
@@ -394,7 +410,10 @@ which is canonical.
   `callback_id`), its `key`, and whether it `completed`;
 - `files`: `{path, sha256}` for every file the run's records name — the records
   themselves, group records ([§FS-rhei-evidence.3.4](rhei-evidence.spec.md#34-the-group-record)) included, the logs and the
-  stored objects;
+  stored objects. A log entry also carries `owner`, the key of the invocation
+  whose end record names it. A path two invocations of the run wrote — a
+  ticket's log after a reset reopened it inside the run ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event))
+  — keeps one entry per owner, each with the bytes that owner recorded;
 - `accounting`: `{path, sha256}` for each invocation's accounting record, where
   it has one. In a Panta project those live in the owning rhei's accounting
   root ([§FS-rhei-cost-accounting.2](rhei-cost-accounting.spec.md#2-runtime-files)), and their paths are relative to the run's
@@ -403,6 +422,14 @@ which is canonical.
   names. A generation file is written once ([§FS-rhei-seal.3.1](rhei-seal.spec.md#31-generations)), so any
   difference later is a real `mismatch`;
 - `snapshots`: `{ref, transcript_sha256}` for every generation used or emitted.
+
+`owner` here, and `owners` on a reset event ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event)), are
+optional fields of the v1 schemas, not a v2. An older `rhei verify` ignores
+them and prunes a removed path for every reference to it, as it always has: in
+place it then checks less in the one case where a path has two owners, and
+misreads and refuses nothing. A run where no log path has two owners writes the
+same manifest as before apart from `owner`, and verifies and archives as
+before.
 
 ### 9.2. Where It Is Announced
 
@@ -458,6 +485,16 @@ under the run's root it removed. A removed path is `pruned` for each manifest of
 a run the event lists, whatever is at that path now; the newer run's own
 manifest covers the new bytes ([§FS-rhei-verify.3](rhei-verify.spec.md#3-findings)). Ordering comes from that
 list, never from timestamps.
+
+A `--task` reset can happen while the run that spawned a ticket is still live
+([§FS-rhei-reset.2.5.3](rhei-reset.spec.md#253-the-held-supervisor)). That run is listed in `runs`, since its directory
+exists, and the ticket's next spawn writes at the same log path in the **same**
+run. So the event also carries `owners`: `{path, owner}` for each removed log
+and each invocation key whose records named it when the event was written.
+Where a removed path has `owners`, a manifest's reference to it is pruned only
+when its `owner` is listed; a reference a later spawn of the same run wrote is
+not pruned, and its bytes are checked. A removed path with no `owners`, a
+non-log path, and a reference with no `owner` are pruned path-wide, as before.
 
 For a `--task` scope ([§FS-rhei-reset.2.5](rhei-reset.spec.md#25-ticket-scope---task)), `tickets` is its closure, and `rheis` is
 the sorted, distinct rheis those tickets belong to, though the reset left their

@@ -366,19 +366,36 @@ holding it reports `complete` ([§FS-rhei-cost-accounting.6.2](rhei-cost-account
 One `invocation_id` identifies one spawned agent process. Before either the
 sequential or parallel scheduler spawns it, Rhei creates the id once from the
 shared persisted spawn plan and carries that value through every streamed
-usage report, the final report, and the durable invocation record. Reports
-from one process therefore have one stable id; a retry, a later `rhei run`, or
-a later entry into the same state has a different id.
+usage report, the final report, the durable invocation record, its evidence
+([§FS-rhei-evidence.2.1](rhei-evidence.spec.md#21-agents-and-programs)) and its spawn record ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)). Reports
+from one process therefore have one stable id; a retry, a later `rhei run`, a
+later entry into the same state, or a spawn after `rhei reset --task` reopened
+the ticket inside the same run ([§FS-rhei-reset.2.5.3](rhei-reset.spec.md#253-the-held-supervisor)) has a different id.
 
 New ids retain the readable `<task>::<state>::<target>::visit-<visit>` prefix
-and append `run-<run-id>::move-<moves>::attempt-<attempt>`. `run-id` is the
-current run's id, `moves` is the spawn plan's persisted visit key, and
-`attempt` is its one-based attempt number. Each component is encoded so the
-whole value remains an opaque string to consumers. The same shared spawn plan
-supplies sequential spawns, parallel spawns, attempt-budget checks, retry
-narration, and log naming; this identity rule does not introduce another
-counter or change attempt budgets, interruption charging, log names, or reset
-behavior.
+and append `spawn-<token>::run-<run-id>::move-<moves>::attempt-<attempt>`.
+`run-id` is the current run's id, `moves` is the spawn plan's persisted visit
+key, and `attempt` is its one-based attempt number. A reset deletes the ledger
+rows `moves` and `visit` are counted from, so those can repeat inside one run;
+`token` is what cannot. It is a UUID taken once per prepared process, and
+planning, dry runs and inspections take none:
+
+- an agent spawn that neural admission admits ([§AR-neural-admission.1](../architecture/neural-admission.spec.md#1-the-boundary)) takes the
+  UUID of the `attempt:<uuid>` identity that admission already mints for its
+  arm. The budget receipt's `attempt_identity` and the journal format are
+  unchanged; the token reuses that value rather than minting a second one;
+- a spawn that no admission covers — every program, and an agent where no
+  project account admits it — mints one UUID on its spawn plan.
+
+Each component is encoded so the whole value remains an opaque string to
+consumers. The same shared spawn plan supplies sequential spawns, parallel
+spawns, attempt-budget checks, retry narration, and log naming; the token
+confers no capacity and is no counter. This identity rule does not change
+attempt budgets, retry grants, interruption charging, ticket travel, project
+invocation, window, lifetime or spend bounds, log names, or reset behavior
+([§REQ-bounded-neural-work.1](../requirements/bounded-neural-work.spec.md#1-the-five-levels), [§REQ-bounded-neural-work.4](../requirements/bounded-neural-work.spec.md#4-nothing-creates-capacity)). Nothing keyed per
+visit — a once-per-run record of a spent visit among them — takes the token
+into its key.
 
 A program spawn gets an `invocation_id` from the same spawn plan in the same
 spelling, with `program` as its target segment, so its evidence
@@ -935,7 +952,11 @@ selection against those spawn records before they report coverage.
 2. **Matching.** A spawn record answers for the last attempt of one visit. It
    is **recorded** when a record in the reading names the same `task_id` and
    `state` and its attempt identity ([§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity)) names the spawn's `moves` and
-   `attempt`. A legacy record, whose identity carries neither, records a spawn
+   `attempt`. A spawn record that carries an `invocation_id` is recorded only by
+   a record with that exact `invocation_id`: after a reset inside one run, two
+   spawns of one ticket can share task, state, `moves` and `attempt`, and an
+   older spawn's record must not answer for the reopened one. A legacy record,
+   whose identity carries neither, records a spawn
    of the same task and state whose `[started, ended]` interval contains its
    `started_at`. A spawn record's times are whole seconds, so the instant is
    compared at whole seconds, and one second before `started` still counts:

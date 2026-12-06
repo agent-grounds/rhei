@@ -79,7 +79,10 @@ Each disagreement or omission is one **finding**, with a stable `reason_code`:
 | `not_finalized` | a run directory with no manifest: a live run, or a killed one the next run has not finalized | no |
 
 A `pruned` path is never also checked: the newer run's manifest covers what is
-there now.
+there now. Where the event names the path's `owners` ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event)),
+only the references those owners wrote are pruned, so a path reused inside one
+run after a `--task` reset is pruned for its first owner and checked for its
+replacement, which a later edit then fails as a `mismatch`.
 
 ## 4. Output
 

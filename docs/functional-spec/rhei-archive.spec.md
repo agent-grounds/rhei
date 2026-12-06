@@ -27,6 +27,13 @@ The run's manifest, every path the manifest names in `files`, `accounting` and
 and every snapshot generation the manifest names that is in the cache. Nothing
 else. A path a packed reset event prunes for this run ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event))
 is not packed: the bytes now at it belong to a newer run.
+Pruning is by reference, the rule `rhei verify` applies: where the event names
+the path's `owners` and the manifest holds a reference no owner names — the
+replacement a later spawn of the same run wrote — that path is packed once,
+with its current bytes, and verifying the archive checks them against the
+surviving reference. Only such a run's archive holds a member at a path a
+packed event prunes, which an older `rhei verify` reports `unlisted`; every
+other archive is as before.
 
 ### 2.1. Snapshot Generations
 

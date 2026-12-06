@@ -219,6 +219,33 @@ fn begin_program_evidence(
     EvidenceInvocation::publish(run, "program", "invocation_id", id, record).map(Some)
 }
 
+/// Why a start record could not be written, told apart: a key some record
+/// already holds is a collision of two identities — the record is kept, and the
+/// reader is asked for a report, never pointed at the store's writability or
+/// told to clear evidence; any other failure is the store's. §FS-rhei-evidence.3.3
+fn start_record_refusal(kind: &str, id: &str, path: &Path, err: &std::io::Error) -> miette::Report {
+    // Exclusive creation found the file itself, not a parent that is no directory.
+    let exists = err.kind() == std::io::ErrorKind::AlreadyExists;
+    if exists && fs::symlink_metadata(path).is_ok() {
+        let help = format!(
+            "two processes of this run were given one identity, which rhei must never do; the \
+             existing record is kept as it is, and {}",
+            internal_error_help()
+        );
+        return miette!(
+            help = help,
+            "refusing to start {kind} {id}: its evidence key is already taken by the start \
+             record {}",
+            path.display()
+        );
+    }
+    miette!(
+        help = "evidence records live under runtime/evidence/; check that it is writable",
+        "refusing to start {kind} {id}: its evidence start record {} could not be written: {err}",
+        path.display()
+    )
+}
+
 impl EvidenceInvocation {
     /// Write the start record under the id's key, exclusively.
     fn publish(
@@ -234,13 +261,8 @@ impl EvidenceInvocation {
         record["phase"] = serde_json::json!("start");
         record["run_id"] = serde_json::json!(run.run_id);
         record["started_at"] = serde_json::json!(format_iso8601_utc(std::time::SystemTime::now()));
-        write_evidence_exclusively(&start_path, &record).map_err(|err| {
-            miette!(
-                help = "evidence records live under runtime/evidence/; check that it is writable",
-                "refusing to start {kind} {id}: its evidence start record {} could not be written: {err}",
-                start_path.display()
-            )
-        })?;
+        write_evidence_exclusively(&start_path, &record)
+            .map_err(|err| start_record_refusal(kind, &id, &start_path, &err))?;
         let task_id = record["task_id"].as_str().unwrap_or_default().to_string();
         if kind != "callback" {
             // A new process of the task supersedes any exit still unrouted.

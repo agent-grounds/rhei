@@ -30,7 +30,6 @@ mod evidence_collision {
     }
 
     #[test]
-    #[ignore = "red until #837: an existing start record is told as a writability problem; implement removes this"]
     fn a_start_record_whose_key_is_taken_is_a_collision_not_a_write_failure() {
         let dir = tempfile::tempdir().expect("tmpdir");
         let run = run_in(dir.path());

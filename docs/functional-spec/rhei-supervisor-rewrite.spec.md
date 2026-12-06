@@ -73,7 +73,7 @@ spawn, a result link that no recorded terminal move wrote is put back together
 with the `**State:**` line, and named with it. Validation refuses a result link
 on a non-terminal step and a terminal step is never untouched, so such a link
 comes only beside a `**State:**` line moved to a terminal state by hand, and
-putting that line back alone would leave a plan that does not load. A recorded
+putting that line back alone would leave a plan that does not validate. A recorded
 terminal move's link stands ([§FS-rhei-supervisor-rewrite.6](rhei-supervisor-rewrite.spec.md#6-recorded-moves)). On a step with history
 the link is part of the section, which is compared whole
 ([§FS-rhei-supervisor-rewrite.5](rhei-supervisor-rewrite.spec.md#5-what-is-compared)).
@@ -199,8 +199,9 @@ A duplicated id, or a step moved under another parent, already fails to load
 the attempt wrote is kept: its own section, its rewrites, its appended
 descendants, its recorded moves and every file outside the plan.
 
-After the put-back the run reloads. A plan that then fails to load stops the
-run, attributed, as a refused restore does ([§FS-rhei-run.3.7.6](rhei-run.spec.md#376-stopping-attributed)).
+After the put-back the run reloads. A plan that then fails to load, or fails
+validation with an error it did not have before the put-back, stops the run,
+attributed, as a refused restore does ([§FS-rhei-run.3.7.6](rhei-run.spec.md#376-stopping-attributed)).
 
 ## 9. The Charge
 

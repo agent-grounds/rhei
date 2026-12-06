@@ -31,7 +31,8 @@ fn completed_example(case: &str) -> (TestDir, PathBuf) {
     let dir = unique_temp_dir(&format!("rhei-847-ledger-event-{case}"));
     let root = dir.join("ss");
     copy_dir_recursive(&repo_root().join("examples/subtree-supervision"), &root);
-    let root = root.canonicalize().expect("absolute plan root");
+    // Plain canonical form: a Windows verbatim prefix is #844's spelling issue, not this one.
+    let root = rhei_core::platform::canonical_path(&root).expect("absolute plan root");
     // Use the suite's interpreter selection on platforms without python3.
     let settings_path = root.join(".agent-grounds/rhei/settings.json");
     let mut settings: serde_json::Value =

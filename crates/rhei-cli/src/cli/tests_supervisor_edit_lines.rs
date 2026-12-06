@@ -239,12 +239,20 @@ mod supervisor_edit_lines {
         // Every reload after it reports the stop, a plan that still parses included.
         let stop = regions.stopped_report(locate_plan_break(&ws), miette!("a bare loader error"));
         let said = stop.to_string();
+        // Joined, not written with `/`: the stop spells a path the way the platform does.
+        // §REQ-cross-platform.5
+        let file = Path::new("tasks").join("01-t.md");
+        let text = Path::new("runtime").join("logs").join("task-ws.1-steer.reverted.md");
         assert_eq!(
             said,
-            "Task ws.1's put-back broke the plan at tasks/01-t.md:11: the run put back \
-             Task ws.1.2's **Prior:** line from its visit, and what the visit wrote is \
-             runtime/logs/task-ws.1-steer.reverted.md.\n\n\
-             The plan no longer validates:\n  - Task ws.1.2 depends on missing Task ws.1.9"
+            format!(
+                "Task ws.1's put-back broke the plan at {}:11: the run put back \
+                 Task ws.1.2's **Prior:** line from its visit, and what the visit wrote is \
+                 {}.\n\n\
+                 The plan no longer validates:\n  - Task ws.1.2 depends on missing Task ws.1.9",
+                file.display(),
+                text.display()
+            )
         );
         let help = stop.help().map(|help| help.to_string()).unwrap_or_default();
         assert!(help.contains("using what the visit wrote"), "{help}");

@@ -11,7 +11,6 @@ use serde_json::json;
 /// The fixture of `a_poll_visit_killed_twice_halts_naming_rhei_retry`: two runs
 /// killed mid-attempt, then a third whose spawn site halts the visit.
 #[test]
-#[ignore = "red until #789: a poll visit halted by its kills writes no spent_visit_halt kills_spent; implement removes this"]
 fn a_poll_visit_halted_by_its_kills_records_kills_spent_and_is_marked() {
     let fx = Fixture::poll("rhei-789-killed-poll");
     fx.hold("waiting");

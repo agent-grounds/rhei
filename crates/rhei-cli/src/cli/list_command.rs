@@ -383,6 +383,9 @@ fn list_command(
     }
 
     if as_json {
+        // The one runtime field, read for the printed rows alone. §FS-rhei-list.4.2
+        let rows = matches.iter().map(|(task, _)| *task);
+        let marks = spent_visit_marks(input, &loaded, &resolved, rows);
         let payload: Vec<serde_json::Value> = matches
             .iter()
             .map(|(task, parent_id)| {
@@ -412,6 +415,11 @@ fn list_command(
                     .and_then(|document| author_task_metadata(document, &task.id.to_string()))
                 {
                     entry["metadata"] = author;
+                }
+                // Count-free, and absent unless the visit waits on `rhei retry`.
+                // §FS-rhei-list.4.2
+                if let Some(remedy) = marks.get(&task.id) {
+                    entry["spent_visit"] = serde_json::Value::String(remedy.clone());
                 }
                 entry
             })

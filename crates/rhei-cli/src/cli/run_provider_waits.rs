@@ -130,8 +130,8 @@ fn settle_provider_unavailable(
         verdict.verdict(),
         unavailable_charge(record, verdict)
     ));
-    if record.attempt_charged && !matches!(stall.outlook, RetryOutlook::AttemptsLeft) {
-        warn(stall.outlook.halt_line(stall.task_id, stall.state, stall.missing));
+    if record.attempt_charged && stall.outlook.is_spent() {
+        stall.outlook.emit_halt(stall.task_id, stall.state, stall.missing, sink);
         // As any exhausted visit does, so the report names what it left unwritten.
         // §FS-rhei-run-json.2.1 §FS-rhei-run-report.3.1
         sink.emit(rhei_tui::RunEvent::TaskOutputsMissing {

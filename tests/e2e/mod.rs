@@ -464,6 +464,7 @@ mod spent_visit_halt_record_tests;
 mod spent_visit_halt_supervising_tests;
 mod spent_visit_halt_support;
 mod spent_visit_program_route_tests;
+mod spent_visit_quiet_runs_tests;
 mod standing_cycle_tests;
 mod state_machine_load_display_tests;
 mod state_machine_load_help_tests;

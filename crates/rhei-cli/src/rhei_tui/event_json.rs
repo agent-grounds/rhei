@@ -27,6 +27,7 @@ mod bounds;
 mod outcome;
 mod rfc3339;
 mod seal;
+mod spent_visit;
 
 use bounds::{bound_report, bound_value, ceiling_policy_value};
 use outcome::{decode_outcome, put_outcome};
@@ -197,6 +198,8 @@ fn payload(event: &RunEvent, workspace: Option<&Path>) -> Map<String, Value> {
             put("remedy", json!(remedy));
         }
         RunEvent::SealHalt { .. } => seal::put_seal_halt(event, &mut put),
+        // §FS-rhei-run-json.2.1
+        RunEvent::SpentVisitHalt { .. } => spent_visit::put_spent_visit_halt(event, &mut put),
     }
     map
 }
@@ -458,7 +461,10 @@ fn decode_event(kind: &str, v: &Value, wall_clock: SystemTime) -> Option<RunEven
                 ..decode_summary(v.get("summary"))
             },
         },
-        _ => return seal::decode_seal_halt(kind, v),
+        _ => {
+            return seal::decode_seal_halt(kind, v)
+                .or_else(|| spent_visit::decode_spent_visit_halt(kind, v))
+        }
     })
 }
 
@@ -486,5 +492,7 @@ fn decode_summary(value: Option<&Value>) -> RunSummary {
     }
 }
 
+#[cfg(test)]
+mod spent_visit_tests;
 #[cfg(test)]
 mod tests;

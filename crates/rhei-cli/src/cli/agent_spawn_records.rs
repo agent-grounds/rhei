@@ -268,6 +268,8 @@ struct SpawnPlan {
     /// `None` where nothing is accounted. Every budget receipt of this arm, and
     /// the descriptor its descendants inherit, names it. §FS-rhei-budgets.6.2.1
     budget_arm: Option<String>,
+    /// The `{identity}` segment of the planned name, `None` for none. §FS-rhei-agents.8.1
+    identity: Option<String>,
 }
 
 impl SpawnPlan {
@@ -313,32 +315,6 @@ impl SpawnPlan {
             previous.ending_sentence(),
             previous.log.display()
         ))
-    }
-
-    /// Whether the attempt about to run leaves another one behind it.
-    ///
-    /// Asked *before* the spawn and answered about the state of the visit after
-    /// it, because the message that needs it is printed when that spawn has
-    /// already finished. An interrupted spawn never reaches that message, so the
-    /// charge this predicts is the charge that happens. A poll state's own
-    /// exhaustion rule is its only bound, so it always has attempts left here.
-    // §FS-rhei-agents.3.2.1 §FS-rhei-agents.3.2.3
-    fn retry_outlook(&self, budget: AttemptBudget) -> RetryOutlook {
-        let AttemptBudget::Visit(budget) = budget else {
-            return RetryOutlook::AttemptsLeft;
-        };
-        let configured = budget;
-        let budget = self.effective_allowance(budget);
-        if self.charged.saturating_add(1) < budget {
-            RetryOutlook::AttemptsLeft
-        } else if configured == budget {
-            RetryOutlook::BudgetSpent { budget }
-        } else {
-            RetryOutlook::BudgetSpentWithRecovery {
-                budget,
-                recovery: HaltRecovery::Visit { configured, checkpoints: None },
-            }
-        }
     }
 }
 

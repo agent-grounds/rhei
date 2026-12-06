@@ -39,23 +39,20 @@ impl JsonSink {
     }
 }
 
-impl EventSink for JsonSink {
-    fn emit(&self, event: RunEvent) {
-        if !self.agent_output && !event_json::is_structural(&event) {
+impl JsonSink {
+    /// Write one record, the caller holding `out`.
+    fn write_locked(&self, event: &RunEvent) {
+        if !self.agent_output && !event_json::is_structural(event) {
             return;
         }
-        let at = event_json::event_wall_clock(&event).unwrap_or_else(SystemTime::now);
-        let guard = match self.out.lock() {
-            Ok(g) => g,
-            Err(p) => p.into_inner(),
-        };
+        let at = event_json::event_wall_clock(event).unwrap_or_else(SystemTime::now);
         // Structural records alone carry — and burn — a sequence number, so
         // the numbering on stdout is identical to the one in
         // `runtime/events.jsonl`, whose filter is not the same as this one.
 
         // §FS-rhei-run-json.2 §FS-rhei-run-json.2.3
         let seq =
-            event_json::is_structural(&event).then(|| self.seq.fetch_add(1, Ordering::SeqCst) + 1);
+            event_json::is_structural(event).then(|| self.seq.fetch_add(1, Ordering::SeqCst) + 1);
         let mut stdout = std::io::stdout().lock();
         // A failed write is the reader going away, which the run's own
         // lost-output path already handles as a broken pipe on the way out.
@@ -64,8 +61,29 @@ impl EventSink for JsonSink {
 
         // §FS-rhei-run.3.2
         let _ =
-            writeln!(stdout, "{}", event_json::encode(seq, &event, at, Some(&self.workspace_root)));
+            writeln!(stdout, "{}", event_json::encode(seq, event, at, Some(&self.workspace_root)));
         let _ = stdout.flush();
+    }
+}
+
+impl EventSink for JsonSink {
+    fn emit(&self, event: RunEvent) {
+        if !self.agent_output && !event_json::is_structural(&event) {
+            return;
+        }
+        self.emit_together(vec![event]);
+    }
+
+    /// One hold of `out` across every record, so their sequence numbers are
+    /// consecutive. §FS-rhei-run-json.2.1
+    fn emit_together(&self, events: Vec<RunEvent>) {
+        let guard = match self.out.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        for event in &events {
+            self.write_locked(event);
+        }
         drop(guard);
     }
 }

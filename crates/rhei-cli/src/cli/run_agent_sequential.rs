@@ -140,11 +140,9 @@ fn run_sequential_agent_invocation(
         };
         let agents = Some((settings, opts));
         let workers = VisitWorkers { runtime_dir: &agent_runtime_dir, agents };
-        let rhei = &loaded.rhei;
-        run_warn!(
-            "{}",
-            spent_visit_halt_line(task_id_str, site, workers, rhei, &plan, spent_budget, budget)
-        );
+        let (rhei, arm) = (&loaded.rhei, Some(resolved));
+        spent_visit_at_spawn_site(task_id_str, site, workers, rhei, &plan, spent_budget, budget, arm)
+            .emit(sink);
         progress.stalled_tasks.insert(task_id_str.clone());
         return Ok(());
     }

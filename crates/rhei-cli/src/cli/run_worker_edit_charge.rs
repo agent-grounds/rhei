@@ -84,6 +84,31 @@ impl SpawnPlan {
     }
 }
 
+impl WorkerRevert {
+    /// The one warning a restore prints. §FS-rhei-run.3.7.7
+    fn warning(&self) -> String {
+        let task = &self.task_id;
+        let spent = match (self.attempt_charged, self.budget) {
+            (false, _) => "the attempt is not charged".to_string(),
+            (true, AttemptBudget::Visit(budget)) => {
+                format!("attempt {} of {budget} spent", self.charged)
+            }
+            (true, AttemptBudget::Poll { max_attempts }) => {
+                format!("attempt {} of {max_attempts} (poll.max_attempts) spent", self.charged)
+            }
+        };
+        format!(
+            "warning: Task {task}'s edit to its own task body broke the plan at {}\n         \
+             ({}).\n         Reverted Task {task} to its text before this attempt; {spent}.\n         \
+             The reverted text is {}\n  help: {}",
+            self.location,
+            self.message,
+            self.reverted_display,
+            worker_edit_help()
+        )
+    }
+}
+
 /// Put a restore's key on the attempt's release and tell the operator, with the
 /// halt when it spent the last attempt. §FS-rhei-run.3.7.4 §FS-rhei-run.3.7.7
 fn announce_worker_revert(revert: &WorkerRevert, release: &mut PendingSlotRelease) {
@@ -93,9 +118,24 @@ fn announce_worker_revert(revert: &WorkerRevert, release: &mut PendingSlotReleas
     // A restore is a revert, so its attempt is the visit's last reverted one.
     let spent = revert.budget.spent(revert.charged, true).filter(|_| revert.attempt_charged);
     if let Some(budget) = spent {
-        let halt =
-            render_spent_visit_halt(&revert.task_id, &revert.state, budget, REVERTED_EDIT_OWED, revert.recovery);
-        emit_run_message(sink, rhei_tui::MessageLevel::Warn, halt);
+        revert.spent_visit(budget).emit(sink);
+    }
+}
+
+impl WorkerRevert {
+    /// The visit its reverted attempt spent, `allowance` being the budget it
+    /// spent: it owes no file, and a poll's names no retry, so has no record.
+    /// §FS-rhei-run.3.7.4 §FS-rhei-run-json.2.1
+    fn spent_visit(&self, allowance: u64) -> SpentVisit {
+        let hold = SpentVisitHold::Unmet { label: REVERTED_EDIT_OWED.to_string(), owed: Vec::new() };
+        SpentVisit {
+            task: self.task_id.clone(),
+            state: self.state.clone(),
+            of: self.of.clone(),
+            spent: self.charged,
+            allowance,
+            cause: SpentVisitCause::Attempts { hold, recovery: self.recovery },
+        }
     }
 }
 

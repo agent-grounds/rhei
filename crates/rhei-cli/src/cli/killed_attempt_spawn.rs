@@ -213,11 +213,46 @@ impl SpawnRecord {
 /// The halt of a poll visit its kills have spent, naming the grant that allows
 /// `configured` more. §FS-rhei-agents.3.2.3 §FS-rhei-retry.2
 fn kill_halt_line(task_id: &str, state_name: &str, kills: u64, configured: u64) -> String {
+    let remedy = retry_remedy(task_id);
     format!(
         "halting Task {task_id} in state '{state_name}': killed together with its run {kills} \
          times on this visit. The ticket stays in '{state_name}'. To give this visit \
-         {configured} more attempts, run: rhei retry {task_id}."
+         {configured} more attempts, run: {remedy}."
     )
+}
+
+impl SpawnPlan {
+    /// The halt of this poll visit, spent by `kills`: its record's allowance is
+    /// the kills the visit tolerates, one free and one per granted attempt.
+    /// §FS-rhei-agents.3.2.3 §FS-rhei-run-json.2.1
+    fn kill_halt(&self, task_id: &str, state_name: &str, kills: u64, configured: u64) -> SpentVisit {
+        let tolerated = self.previous.as_ref().map_or(FREE_KILLS_PER_VISIT, |last| {
+            last.allowance(FREE_KILLS_PER_VISIT)
+        });
+        SpentVisit {
+            task: task_id.to_string(),
+            state: state_name.to_string(),
+            of: self.invocation_visit(),
+            spent: kills,
+            allowance: tolerated,
+            cause: SpentVisitCause::Kills { configured },
+        }
+    }
+}
+
+/// Why a spawn site declines a spawn before anything is paid for: its plan's
+/// refusal, in words, or a poll visit its kills have spent, which is also a
+/// `spent_visit_halt` record. §FS-rhei-agents.8.1 §FS-rhei-run-json.2.1
+#[derive(Debug)]
+enum SiteRefusal {
+    Plan(String),
+    Kills(Box<SpentVisit>),
+}
+
+impl From<String> for SiteRefusal {
+    fn from(reason: String) -> Self {
+        Self::Plan(reason)
+    }
 }
 
 /// What a run's spawn site knows beyond the name of the spawn it plans: the
@@ -248,7 +283,7 @@ impl SpawnSite<'_> {
         visit_count: u64,
         identity: Option<&str>,
         worker: &str,
-    ) -> Result<(SpawnPlan, LogNumber), String> {
+    ) -> Result<(SpawnPlan, LogNumber), SiteRefusal> {
         let task_id = &self.task.id.to_string();
         let (machine, reset) = (self.machine, self.reset);
         let named = NamedSpawn {
@@ -274,7 +309,8 @@ impl SpawnSite<'_> {
         let state_def = machine.states.get(state_name);
         if let Some(kills) = plan.kills_spent(resolve_attempt_budget(state_def, self.settings)) {
             let configured = configured_attempts(state_def, self.settings);
-            return Err(kill_halt_line(task_id, state_name, kills, configured));
+            let halt = plan.kill_halt(task_id, state_name, kills, configured);
+            return Err(SiteRefusal::Kills(Box::new(halt)));
         }
         Ok((plan, number))
     }

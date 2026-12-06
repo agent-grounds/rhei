@@ -30,7 +30,6 @@ fn refused_record(records: &[Value], task: &str, edge: &[&str], run: &str) -> Va
 /// finishes and its edge back is refused. The program re-spawns until its two
 /// attempts are spent; a later run's spawn site declines it.
 #[test]
-#[ignore = "red until #789: a destination-refused spent visit writes no spent_visit_halt with its refused edge; implement removes this"]
 fn spent_visit_behind_spent_destination_visits_records_the_refused_edge() {
     use super::spent_destination_support::{text, Worker, World, REFUSAL};
     for parallel in [1, 2] {
@@ -75,7 +74,6 @@ fn spent_visit_behind_spent_destination_visits_records_the_refused_edge() {
 /// again on each successful visit while `read`'s required input is missing. The
 /// second run spends the visit, the third declines it at its spawn site.
 #[test]
-#[ignore = "red until #789: a destination-refused spent visit writes no spent_visit_halt with its missing input; implement removes this"]
 fn spent_visit_behind_a_missing_destination_input_records_the_input_not_owed() {
     use super::refused_input_support::{text, Outputs, Worker, World};
     let world = World::new(Worker::Agent, Outputs::Bare);

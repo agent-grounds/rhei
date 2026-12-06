@@ -210,13 +210,11 @@ fn spent_visit_is_a_record_and_a_mark(parallel: bool) {
 }
 
 #[test]
-#[ignore = "red until #789: a spent visit writes no spent_visit_halt and no spent_visit mark; implement removes this"]
 fn spent_visit_is_a_record_and_a_mark_sequentially() {
     spent_visit_is_a_record_and_a_mark(false);
 }
 
 #[test]
-#[ignore = "red until #789: a spent visit writes no spent_visit_halt and no spent_visit mark; implement removes this"]
 fn spent_visit_is_a_record_and_a_mark_in_the_worker_pool() {
     spent_visit_is_a_record_and_a_mark(true);
 }

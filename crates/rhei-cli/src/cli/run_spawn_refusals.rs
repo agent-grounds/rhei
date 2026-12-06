@@ -103,29 +103,38 @@ impl SpawnRefusals {
 
     /// Say and retain an actual scheduling refusal, never a hypothetical poll
     /// eligibility check. A later successful allocation clears that invocation's
-    /// earlier refusal without clearing a fan-out sibling's. §FS-rhei-run.3
-    fn observe<T>(
+    /// earlier refusal without clearing a fan-out sibling's. A kill halt is said
+    /// as its line and its record. §FS-rhei-run.3 §FS-rhei-run-json.2.1
+    fn observe<T, E: Into<SiteRefusal>>(
         &mut self,
         task: &str,
         state: &str,
         identity: Option<&str>,
-        planned: Result<T, String>,
+        planned: Result<T, E>,
         sink: &Arc<dyn rhei_tui::EventSink>,
     ) -> Result<T, String> {
         self.entries.retain(|entry| {
             entry.task != task || entry.state != state || entry.identity.as_deref() != identity
         });
-        if let Err(reason) = &planned {
-            emit_run_message(sink, rhei_tui::MessageLevel::Error, format!("  {reason}"));
-            self.entries.push(SpawnRefusal {
-                task: task.to_owned(),
-                state: state.to_owned(),
-                identity: identity.map(str::to_owned),
-                arrival: None,
-                reason: reason.clone(),
-            });
-        }
-        planned
+        let reason = match planned.map_err(Into::into) {
+            Ok(planned) => return Ok(planned),
+            Err(SiteRefusal::Plan(reason)) => {
+                emit_run_message(sink, rhei_tui::MessageLevel::Error, format!("  {reason}"));
+                reason
+            }
+            Err(SiteRefusal::Kills(halt)) => {
+                halt.emit(sink);
+                halt.line()
+            }
+        };
+        self.entries.push(SpawnRefusal {
+            task: task.to_owned(),
+            state: state.to_owned(),
+            identity: identity.map(str::to_owned),
+            arrival: None,
+            reason: reason.clone(),
+        });
+        Err(reason)
     }
 
     /// Repeat the diagnostic lead for tickets still in their refused state;

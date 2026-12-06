@@ -24,9 +24,20 @@ Agents pass the handoff to a human; they must not perform this ceremony.
 
 When a visit has exhausted its attempts, grant it another configured budget
 without moving it. A supervisor keeps its held subtree and unread checkpoints
-([§FS-rhei-retry.2](functional-spec/rhei-retry.spec.md#2-grant-and-refusals)); the grant takes effect on the next run:
+([§FS-rhei-retry.2](functional-spec/rhei-retry.spec.md#2-grant-and-refusals)); the grant takes effect on the next run. A script finds
+such a ticket without parsing the halt line. On the run's stream, a
+`spent_visit_halt` record comes right after that line, here without its `seq`
+and `ts` ([§FS-rhei-run-json.2.1](functional-spec/rhei-run-json.spec.md#21-records)):
+
+```json
+{"event":"spent_visit_halt","task":"plan.1","state":"work","reason_code":"attempts_spent","hold":"unmet","spent":1,"allowance":1,"owed":["delivery (runtime/exports/plan.1/delivery.md)"],"remedy":"rhei retry plan.1","identity":null}
+```
+
+Between runs, `rhei list --json` marks the same row with `spent_visit`, the
+command that releases it and no counts ([§FS-rhei-list.4.2](functional-spec/rhei-list.spec.md#42-json---json)):
 
 ```bash
+rhei list plan.rhei.md --json | jq -r '.[] | .spent_visit // empty'   # rhei retry plan.1
 rhei retry plan.1
 rhei run plan.rhei.md
 ```

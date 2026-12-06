@@ -14,6 +14,15 @@ use super::event::RunEvent;
 /// safe to share across threads (the engine spawns parallel workers).
 pub trait EventSink: Send + Sync {
     fn emit(&self, event: RunEvent);
+
+    /// Emit `events` in order, with nothing another thread emits between them
+    /// in this sink's stream: a halt line and the record that follows it.
+    /// The default suits a sink whose stream numbers nothing. §FS-rhei-run-json.2.1
+    fn emit_together(&self, events: Vec<RunEvent>) {
+        for event in events {
+            self.emit(event);
+        }
+    }
 }
 
 /// Composite sink that forwards every event to each inner sink in order.
@@ -32,6 +41,12 @@ impl EventSink for Tee {
     fn emit(&self, event: RunEvent) {
         for sink in self.inners.iter() {
             sink.emit(event.clone());
+        }
+    }
+
+    fn emit_together(&self, events: Vec<RunEvent>) {
+        for sink in self.inners.iter() {
+            sink.emit_together(events.clone());
         }
     }
 }

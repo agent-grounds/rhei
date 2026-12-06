@@ -170,7 +170,7 @@ fn handle_sequential_agent_completion(
                     state: current_state,
                     spawn_record: &spawn_record,
                     missing: &missing,
-                    outlook: retry_outlook,
+                    outlook: retry_outlook.clone(),
                     verdict: provider_unavailable.as_ref(),
                 };
                 if settle_nonzero_unavailable(stall, &mut release, sink)? {

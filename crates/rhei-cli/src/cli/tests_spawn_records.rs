@@ -199,6 +199,7 @@ mod spawn_records {
             evidence_state: serde_json::Value::Null,
             reset: None,
             budget_arm: None,
+            identity: None,
         };
         fix.record_spawn(SpawnEnding {
             task_id: "plan.1",

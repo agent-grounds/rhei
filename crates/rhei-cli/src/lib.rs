@@ -27,6 +27,7 @@ include!("cli/command_target_dispatch.rs");
 include!("cli/completion_candidates.rs");
 include!("cli/completion_context.rs");
 include!("cli/list_command.rs");
+include!("cli/list_spent_visit.rs");
 include!("cli/show_command.rs");
 // §FS-rhei-gate-cmd: one part per concern, the brief's inputs to its printing.
 include!("cli/gate_cli.rs");
@@ -185,6 +186,7 @@ include!("cli/spawn_record_writes.rs");
 include!("cli/retry_discovery.rs");
 include!("cli/retry_command.rs");
 include!("cli/visit_halt_recovery.rs");
+include!("cli/spent_visit_halt.rs");
 include!("cli/manual_supervision_release.rs");
 include!("cli/agent_spawn_plan.rs");
 include!("cli/killed_attempt.rs");

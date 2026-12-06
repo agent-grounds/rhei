@@ -48,6 +48,19 @@ impl TicketSpawnPlans {
             Some(all.max(one))
         })
     }
+
+    /// Whether every pending spawn is halted by a bound whose halt names
+    /// `rhei retry`: [`Self::halt`]'s spent reading, kept to a poll visit's
+    /// kills and a visit's spent `attempts:`. A poll's `max_attempts`, spent by
+    /// reverted attempts, names no retry. §FS-rhei-list.4.2 §FS-rhei-run.5.1.1
+    fn waits_on_retry(&self) -> bool {
+        let visit = matches!(self.budget, AttemptBudget::Visit(_));
+        self.halt() == Some(SpawnHalt::Spent)
+            && self.invocations.iter().flat_map(|(_, plan)| plan).all(|plan| {
+                plan.kills_spent(self.budget).is_some()
+                    || (visit && plan.budget_spent(self.budget).is_some())
+            })
+    }
 }
 
 impl SpawnSiteRoots<'_> {

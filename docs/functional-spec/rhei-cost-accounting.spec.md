@@ -1195,8 +1195,8 @@ It publishes, through the same command, the ids of the other durable documents
 it writes: `rhei.summary.checkpoint.v1` ([§FS-rhei-summary.6](rhei-summary.spec.md#6-the-checkpoint-document)), the seal's
 `rhei.seal.v1` ([§FS-rhei-seal.3](rhei-seal.spec.md#3-the-record)), the evidence schemas
 `rhei.evidence.invocation.v1`, `rhei.evidence.manifest.v1` and
-`rhei.evidence.event.v1` ([§FS-rhei-evidence](rhei-evidence.spec.md#fs-rhei-evidence-per-invocation-evidence)), the archive index `rhei.archive.v1`
-([§FS-rhei-archive.4.2](rhei-archive.spec.md#42-the-index)), and the gate documents `rhei.gate.request.v1`,
+`rhei.evidence.event.v1` ([§FS-rhei-evidence](rhei-evidence.spec.md#fs-rhei-evidence-per-invocation-evidence)), the archive indexes `rhei.archive.v1`
+and `rhei.archive.v2` ([§FS-rhei-archive.4.2](rhei-archive.spec.md#42-the-index)), and the gate documents `rhei.gate.request.v1`,
 `rhei.gate.answer.v1`, `rhei.gate.show.v1`, `rhei.gate.result.v1` and
 `rhei.gate.list.v1` ([§FS-rhei-gate-brief.9](rhei-gate-brief.spec.md#9-schemas)). Listing is sorted by id.
 

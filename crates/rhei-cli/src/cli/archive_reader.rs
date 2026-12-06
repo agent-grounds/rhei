@@ -4,6 +4,9 @@
 
 const ARCHIVE_INDEX: &str = "rhei-archive.json";
 const ARCHIVE_SCHEMA: &str = "rhei.archive.v1";
+/// The index of the one archive an older reader would misread: it holds a
+/// member at a path a packed reset event removed. §FS-rhei-archive.4.2
+const ARCHIVE_SCHEMA_V2: &str = "rhei.archive.v2";
 const TAR_BLOCK: usize = 512;
 
 /// Whether `path` may name a member: relative, `/`-separated, not empty, with
@@ -131,7 +134,8 @@ fn read_archive(bytes: &[u8]) -> Option<ArchiveSource> {
                 return None;
             }
             let index: serde_json::Value = serde_json::from_slice(data).ok()?;
-            let readable = index["schema"] == ARCHIVE_SCHEMA
+            let readable = (index["schema"] == ARCHIVE_SCHEMA
+                || index["schema"] == ARCHIVE_SCHEMA_V2)
                 && index["run_id"].is_string()
                 && index["manifest"]["path"].is_string();
             if !readable {
@@ -233,6 +237,12 @@ impl EvidenceSource for ArchiveSource {
         self.members.get(path).cloned().map_or(SourceRead::Absent, SourceRead::Found)
     }
 
+    /// A v1 archive was packed when a removed path was pruned for every
+    /// reference, so it is read that way. §FS-rhei-archive.4.2 §FS-rhei-verify.2.1
+    fn prunes_by_reference(&self) -> bool {
+        self.index["schema"] == ARCHIVE_SCHEMA_V2
+    }
+
     fn records(&self, run: &SourceRun) -> Vec<String> {
         let prefix = format!("{}/", run.dir);
         self.members
@@ -284,7 +294,7 @@ fn archive_member_findings(source: &ArchiveSource, findings: &mut Vec<VerifyFind
         .and_then(|bytes| serde_json::from_slice(bytes).ok())
         .unwrap_or_default();
     let pruned = pruned_by_events(&source.events()).remove(source.run_id()).unwrap_or_default();
-    let pruned = pruned.for_manifest(&manifest_named(&manifest));
+    let pruned = pruned.for_run(source, &manifest);
     let named = source.named_members(&manifest);
     // A pruned path a surviving reference still names holds its replacement. §FS-rhei-archive.2
     let gone = pruned.gone(&manifest_named(&manifest));

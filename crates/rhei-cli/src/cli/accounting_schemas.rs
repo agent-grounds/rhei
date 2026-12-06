@@ -32,6 +32,10 @@ const PUBLISHED_ACCOUNTING_SCHEMAS: &[(&str, &str)] = &[
         "rhei.archive.v1",
         include_str!("../../schemas/rhei.archive.v1.schema.json"),
     ),
+    (
+        "rhei.archive.v2",
+        include_str!("../../schemas/rhei.archive.v2.schema.json"),
+    ),
     // The evidence documents and the summary checkpoint, beside the accounting
     // ones. §FS-rhei-evidence §FS-rhei-summary.6
     (

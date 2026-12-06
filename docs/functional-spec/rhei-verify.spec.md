@@ -58,7 +58,10 @@ A member path is safe when it is relative, `/`-separated, not empty, and has no
 regular file — or a GNU `././@LongLink` naming the next one — and appear once;
 otherwise it is `archive_unsafe_member`. A member at a path a packed reset event
 prunes for the run is `unlisted`: the packer never writes one, so it was added
-afterwards. A member the index lists that is not in the archive is `missing`.
+afterwards. In a `rhei.archive.v1` archive an event prunes every path it
+removed for every reference, as it did when such an archive was packed
+([§FS-rhei-archive.4.2](rhei-archive.spec.md#42-the-index)). A member the index lists that is not in the archive is
+`missing`.
 
 
 ## 3. Findings

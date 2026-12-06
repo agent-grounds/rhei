@@ -38,6 +38,11 @@ trait EvidenceSource {
     fn records(&self, run: &SourceRun) -> Vec<String>;
     /// The generation `reference` names, or `None` when it is not cached.
     fn generation(&self, reference: &serde_json::Value) -> Option<SourceGeneration>;
+    /// Whether a reset event's `owners` narrow what it prunes: in place and in
+    /// a `rhei.archive.v2` archive, never in a v1 one. §FS-rhei-archive.4.2
+    fn prunes_by_reference(&self) -> bool {
+        true
+    }
 }
 
 /// A workspace read in place: the run's root, and the snapshot cache its

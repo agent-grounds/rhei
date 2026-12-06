@@ -126,6 +126,22 @@ impl PrunedReferences {
         PrunedReferences(narrowed.collect())
     }
 
+    /// Every path pruned for every reference, whatever owners an event named:
+    /// how a `rhei.archive.v1` archive was packed. §FS-rhei-archive.4.2
+    fn path_wide(&self) -> PrunedReferences {
+        PrunedReferences(self.0.keys().map(|path| (path.clone(), None)).collect())
+    }
+
+    /// What these prune of `manifest`, read the way `source` was written.
+    /// §FS-rhei-evidence.10.1 §FS-rhei-archive.4.2
+    fn for_run(&self, source: &dyn EvidenceSource, manifest: &serde_json::Value) -> PrunedReferences {
+        if source.prunes_by_reference() {
+            self.for_manifest(&manifest_named(manifest))
+        } else {
+            self.path_wide()
+        }
+    }
+
     /// Whether some reference at `path` is pruned.
     #[cfg(test)]
     fn contains(&self, path: &str) -> bool {
@@ -309,7 +325,7 @@ fn verify_source(source: &dyn EvidenceSource, digest: Option<&str>) -> VerifyOut
         run.manifest = Some(manifest_path.clone());
         run.digest = Some(found);
         let manifest = serde_json::from_slice(bytes).unwrap_or(serde_json::Value::Null);
-        let pruned = pruned.get(&run_id).unwrap_or(&empty).for_manifest(&manifest_named(&manifest));
+        let pruned = pruned.get(&run_id).unwrap_or(&empty).for_run(source, &manifest);
         verify_manifest(source, &source_run, &mut run, &manifest, &pruned, &mut outcome.findings);
         outcome.runs.push(run);
     }

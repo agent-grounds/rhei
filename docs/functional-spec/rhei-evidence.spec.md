@@ -411,7 +411,9 @@ which is canonical.
 - `files`: `{path, sha256}` for every file the run's records name — the records
   themselves, group records ([§FS-rhei-evidence.3.4](rhei-evidence.spec.md#34-the-group-record)) included, the logs and the
   stored objects. A log entry also carries `owner`, the key of the invocation
-  whose end record names it. A path two invocations of the run wrote — a
+  whose records name the log: its end record's `log`, or, for an invocation
+  with no end record, its start record's `log_path`. A path two invocations of
+  the run wrote — a
   ticket's log after a reset reopened it inside the run ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event))
   — keeps one entry per owner, each with the bytes that owner recorded;
 - `accounting`: `{path, sha256}` for each invocation's accounting record, where
@@ -424,12 +426,17 @@ which is canonical.
 - `snapshots`: `{ref, transcript_sha256}` for every generation used or emitted.
 
 `owner` here, and `owners` on a reset event ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event)), are
-optional fields of the v1 schemas, not a v2. An older `rhei verify` ignores
-them and prunes a removed path for every reference to it, as it always has: in
-place it then checks less in the one case where a path has two owners, and
-misreads and refuses nothing. A run where no log path has two owners writes the
-same manifest as before apart from `owner`, and verifies and archives as
-before.
+optional fields of the v1 schemas, not a v2. In place an older `rhei verify`
+ignores them and prunes a removed path for every reference to it, as it always
+has: it checks less in the one case where a run's manifest names a path under
+two owners, and misreads and refuses nothing. An archive is the one place an
+older reader would misread them, because only there does the replacement such a
+run wrote stand as a member at a pruned path, which an older reader takes for a
+member added afterwards and reports `unlisted`. So exactly such an archive is
+written as `rhei.archive.v2` ([§FS-rhei-archive.4.2](rhei-archive.spec.md#42-the-index)), which an older reader refuses as
+`archive_unreadable` instead of reporting tampering. A run where no log path
+has two owners writes the same manifest as before apart from `owner`, and
+verifies and archives exactly as before, as `rhei.archive.v1`.
 
 ### 9.2. Where It Is Announced
 

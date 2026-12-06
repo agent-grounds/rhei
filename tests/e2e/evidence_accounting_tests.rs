@@ -93,8 +93,8 @@ fn a_panta_projects_manifest_names_records_relative_to_the_project_root() {
     assert_eq!(named_accounting(&manifest), held);
 }
 
-/// The twelve published ids, sorted, as `rhei schema --list` prints them.
-const PUBLISHED: [&str; 17] = [
+/// Every published id, sorted, as `rhei schema --list` prints them.
+const PUBLISHED: [&str; 18] = [
     "rhei.accounting.cost.v1",
     "rhei.accounting.invocation.v1",
     "rhei.accounting.prices.v1",
@@ -102,6 +102,7 @@ const PUBLISHED: [&str; 17] = [
     "rhei.accounting.task.v1",
     "rhei.accounting.usage.v1",
     "rhei.archive.v1",
+    "rhei.archive.v2",
     "rhei.evidence.event.v1",
     "rhei.evidence.invocation.v1",
     "rhei.evidence.manifest.v1",

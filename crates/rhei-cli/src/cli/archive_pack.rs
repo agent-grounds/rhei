@@ -37,6 +37,8 @@ struct PackingSource {
     run_id: String,
     members: std::cell::RefCell<BTreeMap<String, PackedMember>>,
     events: std::cell::RefCell<BTreeSet<String>>,
+    /// Every path a packed event names in `removed`. §FS-rhei-archive.4.2
+    removed: std::cell::RefCell<BTreeSet<String>>,
     generations: std::cell::RefCell<Vec<serde_json::Value>>,
     refused: std::cell::RefCell<Vec<String>>,
 }
@@ -48,6 +50,7 @@ impl PackingSource {
             run_id: run_id.to_string(),
             members: std::cell::RefCell::default(),
             events: std::cell::RefCell::default(),
+            removed: std::cell::RefCell::default(),
             generations: std::cell::RefCell::default(),
             refused: std::cell::RefCell::default(),
         }
@@ -112,6 +115,8 @@ impl EvidenceSource for PackingSource {
             if lists {
                 self.take(root, &path, &path);
                 self.events.borrow_mut().insert(path);
+                let removed = event["removed"].as_array().into_iter().flatten();
+                self.removed.borrow_mut().extend(removed.filter_map(|p| p.as_str().map(str::to_string)));
                 out.push(bytes);
             }
         }
@@ -217,8 +222,12 @@ fn write_archive(source: &PackingSource, output: &Path) -> Result<WrittenArchive
     let members = source.members.borrow();
     let manifest = format!("runtime/evidence/runs/{}/manifest.json", source.run_id);
     let generations = source.generations.borrow();
+    // A member at a removed path is what an older reader calls `unlisted`, so
+    // only that archive names v2; every other one is v1. §FS-rhei-archive.4.2
+    let removed = source.removed.borrow();
+    let by_reference = members.keys().any(|path| removed.contains(path));
     let index = serde_json::json!({
-        "schema": ARCHIVE_SCHEMA,
+        "schema": if by_reference { ARCHIVE_SCHEMA_V2 } else { ARCHIVE_SCHEMA },
         "run_id": source.run_id,
         "manifest": { "path": manifest, "sha256": members.get(&manifest).map(|m| m.sha256.clone()) },
         "events": *source.events.borrow(),

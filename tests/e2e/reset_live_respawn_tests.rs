@@ -8,7 +8,10 @@
 use std::collections::BTreeSet;
 use std::fs;
 
-use super::archive_support::{archive, elsewhere, members, rhei_in, verify_archive_json};
+use super::archive_support::{
+    archive, elsewhere, index, members, rewrite, rhei_in, verify_archive_json,
+};
+use super::evidence_support::assert_valid;
 use super::reset_live_respawn_support::{
     agent_world, assert_no_collision, program_world, said, LiveReset,
 };
@@ -95,7 +98,9 @@ fn a_reopened_program_child_runs_again_under_its_own_identity() {
 /// The reopened child's log path is used twice in one run. Verify prunes the
 /// first spawn's reference, checks the replacement's bytes, and fails once the
 /// replacement is tampered with; the archive packs that path once, with the
-/// replacement's bytes. §FS-rhei-verify.3 §FS-rhei-archive.2 §FS-rhei-evidence.9.1
+/// replacement's bytes, as `rhei.archive.v2`, and the archive an older rhei
+/// packed of the run still verifies.
+/// §FS-rhei-verify.3 §FS-rhei-archive.2 §FS-rhei-archive.4.2 §FS-rhei-evidence.9.1
 #[test]
 fn a_log_path_reused_in_one_run_verifies_and_archives_its_replacement() {
     let world = agent_world("reset-live-respawn-verify", &[2]);
@@ -140,6 +145,32 @@ fn a_log_path_reused_in_one_run_verifies_and_archives_its_replacement() {
     assert_eq!(copies, vec![replacement.clone()], "the archive holds {log} once, the replacement");
     let (unpacked, json) = verify_archive_json(&out, &tar, &[]);
     assert!(unpacked.status.success(), "the archive verifies: {json:#}");
+    // It holds a member at a path its reset event removed, so it is the one
+    // archive written as v2, which an older reader refuses. §FS-rhei-archive.4.2
+    let packed_index = index(&tar);
+    assert_eq!(packed_index["schema"], "rhei.archive.v2", "{packed_index:#}");
+    assert_valid("rhei.archive.v2", &packed_index);
+
+    // What an older rhei packed of the same run: v1, pruned path-wide, so the
+    // replacement is not in it, and read path-wide. §FS-rhei-verify.2.1
+    let older = out.join("older.tar");
+    let as_v1 = |path: &str, bytes: Vec<u8>| -> Option<Vec<u8>> {
+        if path.ends_with(&log) {
+            return None;
+        }
+        if path != "rhei-archive.json" {
+            return Some(bytes);
+        }
+        let mut v1: serde_json::Value = serde_json::from_slice(&bytes).expect("the index");
+        v1["schema"] = "rhei.archive.v1".into();
+        Some(serde_json::to_vec(&v1).expect("the index serializes"))
+    };
+    rewrite(&tar, &older, as_v1, &[]);
+    let (read, json) = verify_archive_json(&out, &older, &[]);
+    assert!(read.status.success(), "an older packer's archive verifies: {json:#}");
+    assert!(finding(&json, "missing").is_none(), "nothing is missing: {json:#}");
+    let pruned = finding(&json, "pruned").unwrap_or_else(|| panic!("a pruned log: {json:#}"));
+    assert_eq!(pruned["path"], log.as_str(), "{json:#}");
 
     let mut tampered = replacement;
     tampered.extend_from_slice(b"tampered\n");

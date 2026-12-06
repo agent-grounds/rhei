@@ -28,12 +28,14 @@ and every snapshot generation the manifest names that is in the cache. Nothing
 else. A path a packed reset event prunes for this run ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event))
 is not packed: the bytes now at it belong to a newer run.
 Pruning is by reference, the rule `rhei verify` applies: where the event names
-the path's `owners` and the manifest holds a reference no owner names — the
-replacement a later spawn of the same run wrote — that path is packed once,
-with its current bytes, and verifying the archive checks them against the
-surviving reference. Only such a run's archive holds a member at a path a
-packed event prunes, which an older `rhei verify` reports `unlisted`; every
-other archive is as before.
+the path's `owners` and the manifest names the path under two owners or more,
+one of them not listed — the replacement a later spawn of the same run wrote —
+that path is packed once, with its current bytes, and verifying the archive
+checks them against the surviving reference. Only such a run's archive holds a
+member at a path a packed event removed, and only it is written as
+`rhei.archive.v2` ([§FS-rhei-archive.4.2](rhei-archive.spec.md#42-the-index)), so an older `rhei verify` refuses it as one
+it cannot read instead of calling that member `unlisted`. Every other archive
+is `rhei.archive.v1`, byte for byte as before.
 
 ### 2.1. Snapshot Generations
 
@@ -132,6 +134,16 @@ the archive, not to the evidence. It is canonical JSON:
   "events": ["runtime/evidence/events/<uuid>.json"],
   "snapshots": [ { "ref": { … }, "members": ["snapshots/…/g1/manifest.json", "snapshots/…/g1/transcript.jsonl"] } ] }
 ```
+
+An archive that holds a member at a path one of its packed reset events names
+in `removed` — the replacement of [§FS-rhei-archive.2](rhei-archive.spec.md#2-what-it-packs) — names `rhei.archive.v2`,
+also published by `rhei schema`, and nothing else about it differs; every
+other archive names `rhei.archive.v1`. An older reader knows only v1, so it
+refuses a v2 archive as `archive_unreadable` ([§FS-rhei-verify.3](rhei-verify.spec.md#3-findings)) rather than
+misreading the replacement as a member added afterwards. A reader reads both.
+A v1 archive was packed when a removed path was pruned for every reference, so
+it is read that way, whatever `owners` its events name; a v2 archive is read by
+reference, as in place ([§FS-rhei-evidence.10.1](rhei-evidence.spec.md#101-the-reset-event)).
 
 `events` lists the reset-event members and `snapshots` each packed generation's
 `ref` with its member paths. A reader classifies members from these lists,

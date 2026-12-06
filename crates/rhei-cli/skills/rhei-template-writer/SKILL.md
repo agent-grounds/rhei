@@ -194,7 +194,15 @@ The renderer is strict: referencing an undefined variable or missing object prop
 
 ### Project templates
 
-A template whose entry point is `index.panta.md` lays a whole Panta project ([§FS-rhei-templates.6.4](../../../../docs/functional-spec/rhei-templates.spec.md#64-laying-a-panta-project)). Its `states.yaml` is required and becomes the project default at the root, and the manifest names no machine; `prompt_templates/` and `scripts/` are copied beside it (`README.md` is not), `settings.json` is hoisted, and each `includes:` entry — a directory-workspace template, never with `under:` — is laid as a member at `<project>/<entry-name>/`. A member that should not follow the default carries its own `states.yaml`. `--output <dir>` lays a new project; `--into <project>` keeps the manifest, replaces the default and its bundle — naming every bundle file that changes, and refusing one reached through a symbolic link — and lays only the members not already there, refusing before it writes when a ticket would be stranded. Validate and dry-run the laid project like any plan.
+A template whose entry point is `index.panta.md` lays a whole Panta project ([§FS-rhei-templates.6.4](../../../../docs/functional-spec/rhei-templates.spec.md#64-laying-a-panta-project)). Its `states.yaml` is required and becomes the project default at the root, and the manifest names no machine; `prompt_templates/` and `scripts/` are copied beside it (`README.md` is not), `settings.json` is hoisted, and each `includes:` entry — a directory-workspace template, never with `under:` — is laid as a member at `<project>/<entry-name>/`. A member that should not follow the default carries its own `states.yaml`. `--output <dir>` lays a new project; `--into <project>` keeps the manifest, replaces the default and its bundle — naming every bundle file that changes, and refusing one reached through a symbolic link — and lays only the members not already there, refusing before it writes when a ticket would be stranded. Validate and dry-run the laid project like any plan, and read its whole schedule before the first run:
+
+```bash
+rhei validate <project>
+rhei run <project> --dry-run      # the one pass a run would make next
+rhei schedule <project>           # every ticket, in order, under an assumed outcome policy; writes nothing
+```
+
+`rhei schedule` exits 1 when the projection stalls or meets an agent state whose clean exit selects no edge; both are worth fixing before a real run ([§FS-rhei-schedule.4](../../../../docs/functional-spec/rhei-schedule.spec.md#4-stops-and-exit-status)).
 
 ### Authoring verification
 

@@ -53,6 +53,11 @@ Rhei is the only agent runtime that combines all of:
   the earliest next attempt instead of holding a process. `--strict-inputs`
   seals each rhei's machine, scripts, settings and price book, and refuses to
   start work after one changed until `rhei seal` accepts the change.
+- **The whole schedule, before anything runs.** `rhei schedule` projects which
+  ticket runs when, alongside what, at which visit, and where the plan stops,
+  read-only and under a written outcome policy, through the same scheduling
+  decisions `rhei run` makes. See
+  [`docs/functional-spec/rhei-schedule.spec.md`](docs/functional-spec/rhei-schedule.spec.md).
 - **Parents that supervise, not just integrate.** A state declaring
   `execute_on: <scope>-<event>` turns the task holding it into a *supervisor*: the
   orchestrator wakes it after every finished child, every child transition,

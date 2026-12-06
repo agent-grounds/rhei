@@ -651,7 +651,7 @@ fn execute_transition_with_origin(
     // transition`, `rhei complete`, and a callback redirect all maintain it
     // identically. §FS-rhei-supervision.2 §FS-rhei-supervision.3.3
     announce_supervision_gate_handoff(machine, files.artifact_id, from, to);
-    let TransitionMetadata { metadata: mut updated_metadata, to_visit: to_visit_count } =
+    let TransitionMetadata { metadata: mut updated_metadata, to_visit: to_visit_count, .. } =
         metadata_after_transition(
             metadata_for_checks,
             normalized_metadata.as_ref(),

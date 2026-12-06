@@ -178,6 +178,14 @@ fn dispatch(cli: Cli, invoked: Invocation) -> MietteResult<()> {
                 no_content,
             )
         }
+        // §FS-rhei-schedule.3
+        Commands::Schedule { options: ScheduleOptions { input, rhei, parallel, state_machine } } => {
+            let target = resolve_plan_target(input)?;
+            let mut opts = default_run_options();
+            opts.standalone.parallel = parallel;
+            opts.narrow_to(target.scope_with(&rhei));
+            schedule_command(target.path(), state_machine.or(before_subcommand).as_deref(), opts)
+        }
         Commands::States { input, rhei, json, state_machine } => {
             states_command(input, state_machine.or(before_subcommand).as_deref(), &rhei, json)
         }

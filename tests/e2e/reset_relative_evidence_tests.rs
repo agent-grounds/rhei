@@ -136,7 +136,6 @@ fn reset_case(spelling: &str) -> BTreeSet<String> {
 /// Both controls must succeed before the relative-parent case can pin the bug.
 /// §FS-rhei-evidence.10.1 §FS-rhei-verify.3
 #[test]
-#[ignore = "red until #844: relative-parent reset records run-root-relative paths; implement removes this"]
 fn narrowed_reset_evidence_paths_are_independent_of_plan_spelling_and_cwd() {
     let absolute = reset_case("absolute");
     let inside = reset_case("inside");

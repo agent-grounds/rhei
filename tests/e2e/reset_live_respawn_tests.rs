@@ -97,7 +97,6 @@ fn a_reopened_program_child_runs_again_under_its_own_identity() {
 /// replacement is tampered with; the archive packs that path once, with the
 /// replacement's bytes. §FS-rhei-verify.3 §FS-rhei-archive.2 §FS-rhei-evidence.9.1
 #[test]
-#[ignore = "red until #837: the run dies on the re-spawn's start-record collision before its log is reused; implement removes this"]
 fn a_log_path_reused_in_one_run_verifies_and_archives_its_replacement() {
     let world = agent_world("reset-live-respawn-verify", &[2]);
     let run = world.run();

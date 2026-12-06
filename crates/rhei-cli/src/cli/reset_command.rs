@@ -138,13 +138,21 @@ fn reset_scoped_command(
         }
     }
 
+    // Whose records name each log, read under the held stack before anything
+    // goes, so a later spawn's log is never counted among them. §FS-rhei-reset.2.5.5
+    let log_owners = if decision.reset_scope().is_narrowed() {
+        evidence_log_owners(input)
+    } else {
+        BTreeMap::new()
+    };
     let mut progress = ResetProgress::default();
     let removed = apply_reset(&loaded, input, &decision, &machines, &mut reset_locks, &mut progress)
         .map_err(|err| progress.stopped(err))?;
     report_reset_summary(&decision, removed);
 
     if decision.reset_scope().is_narrowed() {
-        report_narrowed_reset_kept(&loaded, input, &decision, &progress.removed_paths);
+        let removed = &progress.removed_paths;
+        report_narrowed_reset_kept(&loaded, input, &decision, removed, &log_owners);
     }
     #[cfg(test)]
     run_reset_before_unlock_hook(&decision);
@@ -157,9 +165,11 @@ fn report_narrowed_reset_kept(
     input: &Path,
     decision: &ResetDecision,
     removed_paths: &[PathBuf],
+    log_owners: &BTreeMap<String, BTreeSet<String>>,
 ) {
     // The store is kept and the removals recorded for verify. §FS-rhei-evidence.10.1
-    if let Some(event) = write_reset_event(loaded, input, decision.reset_scope(), removed_paths) {
+    let scope = decision.reset_scope();
+    if let Some(event) = write_reset_event(loaded, input, scope, removed_paths, log_owners) {
         println!("Kept run evidence in runtime/evidence/; recorded the removed paths as reset event {event}.");
     }
     // A narrowed reset can only speak for ticket-owned artifacts; run-scoped

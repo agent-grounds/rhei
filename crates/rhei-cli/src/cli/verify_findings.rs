@@ -79,16 +79,65 @@ impl VerifyOutcome {
     }
 }
 
-/// The paths each reset event prunes, by the run ids it lists.
+/// What reset events prune of one run's manifest, by path: every reference to
+/// it (`None`), or only the references the processes it names wrote. The one
+/// rule verify and archive share. §FS-rhei-evidence.10.1 §FS-rhei-archive.2
+#[derive(Clone, Debug, Default)]
+struct PrunedReferences(BTreeMap<String, Option<BTreeSet<String>>>);
+
+impl PrunedReferences {
+    /// Prune `path` for `owners`' references, or for every one where an event
+    /// names none; path-wide wins over any owners another event named.
+    fn add(&mut self, path: &str, owners: Option<BTreeSet<String>>) {
+        let held = self.0.entry(path.to_string()).or_insert_with(|| Some(BTreeSet::new()));
+        match (held.as_mut(), owners) {
+            (Some(held), Some(owners)) => held.extend(owners),
+            _ => *held = None,
+        }
+    }
+
+    /// Whether one manifest reference is pruned: a reference with no `owner`,
+    /// or at a path no event names owners for, is pruned path-wide, as before.
+    /// §FS-rhei-verify.3 §FS-rhei-evidence.10.1
+    fn prunes(&self, entry: &serde_json::Value) -> bool {
+        let Some(path) = entry["path"].as_str() else { return false };
+        match self.0.get(path) {
+            None => false,
+            Some(None) => true,
+            Some(Some(owners)) => entry["owner"].as_str().is_none_or(|owner| owners.contains(owner)),
+        }
+    }
+
+    /// Whether some reference at `path` is pruned.
+    #[cfg(test)]
+    fn contains(&self, path: &str) -> bool {
+        self.0.contains_key(path)
+    }
+
+    /// The pruned paths no reference among `named` survives at: the paths whose
+    /// bytes belong to nothing this run still names. §FS-rhei-archive.2
+    fn gone(&self, named: &[serde_json::Value]) -> BTreeSet<String> {
+        let surviving: BTreeSet<&str> = named
+            .iter()
+            .filter(|entry| !self.prunes(entry))
+            .filter_map(|entry| entry["path"].as_str())
+            .collect();
+        self.0.keys().filter(|path| !surviving.contains(path.as_str())).cloned().collect()
+    }
+}
+
+/// What each reset event prunes, by the run ids it lists.
 /// §FS-rhei-evidence.10.1
 #[cfg(test)]
-fn pruned_paths(evidence: &Path) -> BTreeMap<String, BTreeSet<String>> {
+fn pruned_paths(evidence: &Path) -> BTreeMap<String, PrunedReferences> {
     pruned_by_events(&workspace_events(evidence))
 }
 
-/// [`pruned_paths`] over events a source read. §FS-rhei-evidence.10.1
-fn pruned_by_events(events: &[Vec<u8>]) -> BTreeMap<String, BTreeSet<String>> {
-    let mut pruned: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+/// [`pruned_paths`] over events a source read. An event's `owners`, absent on
+/// an older one, narrow each removed log it names to those processes'
+/// references. §FS-rhei-evidence.10.1
+fn pruned_by_events(events: &[Vec<u8>]) -> BTreeMap<String, PrunedReferences> {
+    let mut pruned: BTreeMap<String, PrunedReferences> = BTreeMap::new();
     for bytes in events {
         let Ok(event) = serde_json::from_slice::<serde_json::Value>(bytes) else { continue };
         let strings = |field: &str| -> Vec<String> {
@@ -97,21 +146,30 @@ fn pruned_by_events(events: &[Vec<u8>]) -> BTreeMap<String, BTreeSet<String>> {
                 .map(|items| items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
                 .unwrap_or_default()
         };
+        let mut owners: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+        for named in event["owners"].as_array().into_iter().flatten() {
+            if let (Some(path), Some(owner)) = (named["path"].as_str(), named["owner"].as_str()) {
+                owners.entry(path).or_default().insert(owner.to_string());
+            }
+        }
         let removed = strings("removed");
         for run in strings("runs") {
-            pruned.entry(run).or_default().extend(removed.iter().cloned());
+            let run = pruned.entry(run).or_default();
+            for path in &removed {
+                run.add(path, owners.get(path.as_str()).cloned());
+            }
         }
     }
     pruned
 }
 
 /// Check one manifest-named file against its recorded hash.
-fn check_named_file(source: &dyn EvidenceSource, run: &mut VerifiedRun, entry: &serde_json::Value, pruned: &BTreeSet<String>, findings: &mut Vec<VerifyFinding>) {
+fn check_named_file(source: &dyn EvidenceSource, run: &mut VerifiedRun, entry: &serde_json::Value, pruned: &PrunedReferences, findings: &mut Vec<VerifyFinding>) {
     let (Some(path), Some(recorded)) = (entry["path"].as_str(), entry["sha256"].as_str()) else {
         return;
     };
-    // A pruned path is never also checked. §FS-rhei-verify.3
-    if pruned.contains(path) {
+    // A pruned reference is never also checked; its replacement is. §FS-rhei-verify.3
+    if pruned.prunes(entry) {
         findings.push(VerifyFinding::new("pruned", Some(&run.run_id), Some(path.to_string())));
         return;
     }
@@ -178,7 +236,7 @@ fn manifest_named(manifest: &serde_json::Value) -> Vec<serde_json::Value> {
 }
 
 /// Verify one finalized run directory against its manifest.
-fn verify_manifest(source: &dyn EvidenceSource, source_run: &SourceRun, run: &mut VerifiedRun, manifest: &serde_json::Value, pruned: &BTreeSet<String>, findings: &mut Vec<VerifyFinding>) {
+fn verify_manifest(source: &dyn EvidenceSource, source_run: &SourceRun, run: &mut VerifiedRun, manifest: &serde_json::Value, pruned: &PrunedReferences, findings: &mut Vec<VerifyFinding>) {
     run.status = manifest["status"].as_str().unwrap_or_default().to_string();
     run.exit_code = manifest["exit_code"].as_i64();
     run.started_at = manifest["started_at"].as_str().unwrap_or_default().to_string();
@@ -214,7 +272,7 @@ fn verify_evidence(root: &Path, digest: Option<&str>) -> VerifyOutcome {
 fn verify_source(source: &dyn EvidenceSource, digest: Option<&str>) -> VerifyOutcome {
     let pruned = pruned_by_events(&source.events());
     let mut outcome = VerifyOutcome::default();
-    let empty = BTreeSet::new();
+    let empty = PrunedReferences::default();
     for source_run in source.runs() {
         let run_id = source_run.run_id.clone();
         let mut run = VerifiedRun { run_id: run_id.clone(), ..VerifiedRun::default() };

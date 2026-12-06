@@ -315,8 +315,9 @@ A supervisor can reopen a child the live run has already finished, during its
 own visit, so that the same run works the child again:
 
 ```bash
-rhei reset WORKSPACE --task plan.1.1 --yes
-rhei verify WORKSPACE --json
+cd WORKSPACE
+rhei reset . --task plan.1.1 --yes
+rhei verify . --json
 ```
 
 The run spawns the child again under an `invocation_id` of its own, and the

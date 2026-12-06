@@ -84,6 +84,24 @@ fn ledger_rewritten_warning(task_id: &str) -> String {
     )
 }
 
+/// The warning of a visit whose sections the plan as loaded did not confirm:
+/// nothing checked, uncharged, its transition not held back.
+/// §FS-rhei-supervisor-rewrite.8.1 §FS-rhei-supervisor-rewrite.10
+fn sections_unconfirmed_warning(task_id: &str) -> String {
+    format!(
+        "warning: Task {task_id}'s visit: the run could not read its subtree's sections as the \
+         parser does,\n         so it checked nothing on this attempt; the attempt is not charged."
+    )
+}
+
+/// Say that the sections were not confirmed, so nothing was checked: nothing is
+/// put back or charged, and the exit routes as it would. §FS-rhei-supervisor-rewrite.8.1
+fn sections_unconfirmed(release: &PendingSlotRelease, task_id: &str) -> Option<WorkerRevert> {
+    let warning = sections_unconfirmed_warning(task_id);
+    emit_run_message(&release.sink, rhei_tui::MessageLevel::Warn, warning);
+    None
+}
+
 /// The sentence a retry's `## Previous Visits` paragraph ends with after a
 /// put-back, each field name in backticks; `text` is the reverted-text file as
 /// the prompt spells it. §FS-rhei-supervisor-rewrite.10 §FS-rhei-memory.4.4
@@ -121,7 +139,8 @@ fn record_spawn_put_back(record: &Path, put_back: &PutBackRecord) -> Option<(u64
 /// stable writer lock, what a supervisor may not change in its region, keeping
 /// the region it left beside the attempt's log and every other edit, and charge
 /// the attempt; or warn, uncharged, that a rewritten ledger left a runtime line
-/// as it is. A run that has stopped checks nothing.
+/// as it is, or that the sections did not match the plan and nothing was
+/// checked. A run that has stopped checks nothing.
 // §FS-rhei-supervisor-rewrite.7 §FS-rhei-supervisor-rewrite.8 §FS-rhei-supervisor-rewrite.9
 fn check_supervisor_edits(
     regions: &mut WorkerRegions,
@@ -132,14 +151,21 @@ fn check_supervisor_edits(
 ) -> Option<WorkerRevert> {
     let region = &held.region;
     let baseline = region.supervision.as_ref().filter(|_| !regions.stopped)?;
-    let (_, local_id) = node_heading(&region.snapshot.heading)?;
+    let local_id = rhei_core::node_heading::read_node_heading(&region.snapshot.heading)?.id;
     let lock = LockedPlanFile::open(&region.file).ok()?;
     let raw = lock.read_to_string("failed to read task file").ok()?;
     // Judged after the mark an editor may have saved, which is written back. §REQ-cross-platform.9
     let text = rhei_core::source::without_byte_order_mark(&raw);
     let mark = &raw[..raw.len() - text.len()];
     let moves = attempt_moves(baseline);
-    let judged = judge_region(baseline, moves.as_ref(), &region.snapshot, local_id, text)?;
+    // The plan the visit left, loaded under the lock; one that no longer loads confirms no section.
+    let Ok(loaded) = load_plan(input) else { return sections_unconfirmed(release, &held.task_id) };
+    let supervisor = find_task_by_id_str(&loaded.rhei.tasks, &held.task_id);
+    let reloaded = supervisor.map(descendant_ids).unwrap_or_default();
+    let judged = judge_region(baseline, moves.as_ref(), &region.snapshot, local_id, text, &reloaded)?;
+    if judged.verdict.unconfirmed {
+        return sections_unconfirmed(release, &held.task_id);
+    }
     let Some(put_back) = judged.verdict.put_back else {
         if judged.verdict.ledger_rewritten {
             let warning = ledger_rewritten_warning(&held.task_id);
@@ -148,7 +174,8 @@ fn check_supervisor_edits(
         return None;
     };
     // A put-back is judged by what it adds to the faults of the plan the visit left.
-    let left_faults = plan_faults(input, &baseline.machine).ok();
+    let left_faults = validation_errors(&loaded, &baseline.machine);
+    drop(loaded);
     let (before, left, after) =
         (&text[..judged.start], &text[judged.start..judged.end], &text[judged.end..]);
     let reverted = reverted_text_path(&held.log);
@@ -168,10 +195,10 @@ fn check_supervisor_edits(
         text: reverted.clone(),
     };
     let charged = record_spawn_put_back(record, &entry);
-    // §FS-rhei-supervisor-rewrite.8: a put-back the plan cannot load after stops the run.
-    let added = left_faults.map(|left| plan_faults(input, &baseline.machine).map(|now| &now - &left));
-    if let Some(fault) = added.filter(|added| added.as_ref().map_or(true, |added| !added.is_empty())) {
-        regions.stop_on_put_back(input, &held.task_id, &entry, fault);
+    // §FS-rhei-supervisor-rewrite.8: a put-back the plan cannot load, or validate as it did, after stops the run.
+    let added = plan_faults(input, &baseline.machine).map(|now| &now - &left_faults);
+    if added.as_ref().map_or(true, |added| !added.is_empty()) {
+        regions.stop_on_put_back(input, &held.task_id, &entry, added);
     }
     Some(WorkerRevert {
         task_id: held.task_id.clone(),
@@ -216,8 +243,12 @@ fn check_settled_exit(
 /// What `input` fails on: the loader's report, or the validation errors it has
 /// under the supervisor's machine. §FS-rhei-supervisor-rewrite.8
 fn plan_faults(input: &Path, machine: &rhei_validator::StateMachine) -> MietteResult<BTreeSet<String>> {
-    let loaded = load_plan(input)?;
-    Ok(rhei_validator::validate_with_machine(&loaded.rhei, machine).errors.into_iter().collect())
+    Ok(validation_errors(&load_plan(input)?, machine))
+}
+
+/// The validation errors a loaded plan has under the supervisor's machine.
+fn validation_errors(loaded: &LoadedPlan, machine: &rhei_validator::StateMachine) -> BTreeSet<String> {
+    rhei_validator::validate_with_machine(&loaded.rhei, machine).errors.into_iter().collect()
 }
 
 impl WorkerRegions {

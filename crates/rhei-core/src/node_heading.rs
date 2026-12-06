@@ -1,4 +1,6 @@
-//! Shared line recognition for node headings. §FS-rhei-plan-language.2.4
+//! Shared line recognition for node headings: the parser, the tokenizer, the
+//! writers and the supervisor check all split a plan at the lines this reads.
+//! §FS-rhei-plan-language.2.4 §FS-rhei-supervisor-rewrite.4
 
 use regex::Regex;
 use std::sync::OnceLock;
@@ -37,4 +39,42 @@ pub fn read_node_heading(line: &str) -> Option<NodeHeading<'_>> {
         id: captures.get(3)?.as_str(),
         title: captures.get(4)?.as_str(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parts(line: &str) -> Option<(u8, &str, &str, &str)> {
+        read_node_heading(line)
+            .map(|heading| (heading.level, heading.kind, heading.id, heading.title))
+    }
+
+    #[test]
+    fn a_heading_is_read_whatever_whitespace_surrounds_or_separates_it() {
+        for line in [
+            "#### Task 1.3: Re-review",
+            "  #### Task 1.3: Re-review",
+            "####\tTask 1.3: Re-review",
+            "#### Task\t1.3: Re-review",
+            "####  Task  1.3:  Re-review\r",
+        ] {
+            assert_eq!(parts(line), Some((4, "Task", "1.3", "Re-review")), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_that_is_no_node_heading_is_none() {
+        for line in [
+            "## Tasks",
+            "####### Task 1: Too deep",
+            "#### Task 1.3:",
+            "#### Task 01: Leading zero",
+            "#### Task 1 extra: Two words",
+            "####Task 1: No space",
+            "Text #### Task 1: inline",
+        ] {
+            assert_eq!(parts(line), None, "{line:?}");
+        }
+    }
 }

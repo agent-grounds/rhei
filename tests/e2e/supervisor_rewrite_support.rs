@@ -37,7 +37,8 @@ pub enum Machine {
 }
 
 /// One mock for every state. `# SUPERVISOR` is replaced by the scenario's
-/// supervisor action and `# UNRELATED` by what `ss.2` does, where there is one.
+/// supervisor action, `# UNRELATED` by what `ss.2` does, where there is one,
+/// and `# OBSERVER` by what every spawn does first, where a scenario says.
 const AGENT: &str = r#"import subprocess
 
 RHEI_BIN = __RHEI_BIN__
@@ -132,11 +133,18 @@ def left():
     write(here / 'left-{}-{}.md'.format(visit, attempt), read())
 
 
+def observe():
+    """The plan and `rhei list` as this spawn found them."""
+    write(here / 'observed-{}-{}-{}.md'.format(task, visit, attempt), read())
+    rhei('list', str(root))
+
+
 def children_closed():
     states = re.findall(r'^\*\*State:\*\* (\S+)', read(), re.MULTILINE)[1:]
     return all(s in ('completed', 'cancelled') for s in states)
 
 
+# OBSERVER
 if task == 'ss.1':
     # SUPERVISOR
     left()
@@ -197,15 +205,35 @@ fn machine_text(machine: Machine) -> String {
 impl Chain {
     /// The example chain, with `supervisor` as the supervisor's action.
     pub fn new(name: &str, machine: Machine, supervisor: &str) -> Self {
-        Self::build(name, machine, supervisor, None)
+        Self::build(name, machine, supervisor, None, "")
     }
 
     /// The chain beside an unrelated `Task 2`, which does `unrelated`.
     pub fn with_unrelated(name: &str, supervisor: &str, unrelated: &str) -> Self {
-        Self::build(name, Machine::Example, supervisor, Some(unrelated))
+        Self::build(name, Machine::Example, supervisor, Some(unrelated), "")
     }
 
-    fn build(name: &str, machine: Machine, supervisor: &str, unrelated: Option<&str>) -> Self {
+    /// The example chain, whose every spawn first does `observer`.
+    pub fn observing(name: &str, supervisor: &str, observer: &str) -> Self {
+        Self::build(name, Machine::Example, supervisor, None, observer)
+    }
+
+    /// What [`Chain::observing`]'s `observe()` kept of `task`'s spawn: the plan's
+    /// task file, and every `rhei` call the mock made, `rhei list` among them.
+    pub fn observed(&self, task: &str, visit: u32, attempt: u32) -> (String, String) {
+        let plan = self.dir.join(format!("observed-{task}-{visit}-{attempt}.md"));
+        let plan = fs::read_to_string(&plan)
+            .unwrap_or_else(|_| panic!("{task} was not observed at {}", plan.display()));
+        (plan, fs::read_to_string(self.dir.join("rhei-calls.log")).unwrap_or_default())
+    }
+
+    fn build(
+        name: &str,
+        machine: Machine,
+        supervisor: &str,
+        unrelated: Option<&str>,
+        observer: &str,
+    ) -> Self {
         let dir = unique_temp_dir(&format!("supervisor-rewrite-{name}"));
         let ws = dir.join("ss");
         let example = repo_root().join("examples/subtree-supervision");
@@ -222,7 +250,8 @@ impl Chain {
         let body = AGENT
             .replace("__RHEI_BIN__", &rhei_bin)
             .replace("    # SUPERVISOR", &indent(supervisor))
-            .replace("    # UNRELATED", &indent(unrelated.unwrap_or("pass")));
+            .replace("    # UNRELATED", &indent(unrelated.unwrap_or("pass")))
+            .replace("# OBSERVER", observer);
         let script = write_python_agent(&dir, "mock-agent.py", &body);
         let settings = ws.join(".agent-grounds/rhei");
         fs::create_dir_all(&settings).expect("create the settings directory");
@@ -317,14 +346,14 @@ impl Chain {
     }
 }
 
-/// The id of a task heading line, `#### Task 1.2: …` → `1.2`.
+/// The id of a task heading line, `#### Task 1.2: …` → `1.2`, read as the
+/// parser reads one: indented, or with any whitespace between its words.
 fn heading_id(line: &str) -> Option<&str> {
-    let rest = line.trim_start_matches('#');
-    let depth = line.len() - rest.len();
-    if !(3..=6).contains(&depth) {
+    let mut words = line.split_whitespace();
+    let hashes = words.next()?;
+    if !(3..=6).contains(&hashes.len()) || hashes.chars().any(|c| c != '#') {
         return None;
     }
-    let mut words = rest.strip_prefix(' ')?.splitn(3, ' ');
     words.next().filter(|kind| kind.chars().all(char::is_alphabetic))?;
     let id = words.next()?.strip_suffix(':')?;
     id.chars().all(|c| c.is_ascii_digit() || c == '.').then_some(id)

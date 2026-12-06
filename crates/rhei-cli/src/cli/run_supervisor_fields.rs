@@ -120,10 +120,10 @@ fn heading_key(heading: &str) -> &str {
 }
 
 /// The heading up to its title as the parser reads it: depth, node kind and id.
+/// §FS-rhei-supervisor-rewrite.4
 fn heading_fields(heading: &str) -> Option<(usize, String, &str)> {
-    let (depth, id) = node_heading(bare(heading))?;
-    let kind = heading_key(heading)[depth..].split_whitespace().next()?;
-    Some((depth, kind.to_ascii_lowercase(), id))
+    let heading = rhei_core::node_heading::read_node_heading(heading)?;
+    Some((usize::from(heading.level), heading.kind.to_ascii_lowercase(), heading.id))
 }
 
 /// The result-link lines of a section, as written. §FS-rhei-complete.3

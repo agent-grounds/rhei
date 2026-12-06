@@ -34,8 +34,11 @@ fn directory_plan(dir: &TestDir, name: &str, index: &str, tasks: &[(&str, &str)]
 /// `rhei <args> <plan>` with its state under `dir`, read with miette's wrap
 /// undone and Windows path separators read as `/`, the way the cases name them.
 fn rhei(dir: &TestDir, args: &[&str], plan: &Path) -> CliRun {
+    // Run from the resolved directory, so Windows short names and macOS's /private/var
+    // alias cannot keep the child's cwd from prefixing the resolved plan path.
+    let cwd = rhei_core::platform::canonical_path(dir).expect("the test directory should resolve");
     let out = rhei_command(dir.join(".home"))
-        .current_dir(dir)
+        .current_dir(cwd)
         .args(args)
         .arg(plan)
         .output()
@@ -100,8 +103,8 @@ fn assert_loader_help(dir: &TestDir, plan: &Path, head: &str, message: &str) {
 fn a_retired_states_line_stops_the_run_with_the_loaders_help() {
     let dir = unique_temp_dir("stop-help-states-line");
     let index = "# Rhei: demo\n**States:** x\n\n### Task 1: One\n**State:** pending\n\nBody.\n";
-    // Match the child's resolved cwd when macOS aliases /var to /private/var,
-    // so the source edit stays relative while the retry keeps its absolute target.
+    // Resolved like the child's cwd, so the source edit stays relative while the
+    // retry keeps its absolute target.
     let plan =
         rhei_core::platform::canonical_path(&directory_plan(&dir, "states-line", index, &[]))
             .expect("the workspace path should resolve");

@@ -62,14 +62,14 @@ fn write_run_lock_owner(lock: &mut HeldRunLock, id: &str, pid: u32) -> Result<()
 // §FS-rhei-run-headless.3
 #[cfg(target_os = "linux")]
 fn probe_recorded_lock_owner(descriptor: &RunDescriptor) -> ProcessProbe {
-    probe_recorded_lock_owner_with(descriptor, |_fd, path| {
-        fs::File::open(path).map_err(|err| err.to_string())
-    })
+    probe_recorded_lock_owner_with(descriptor, |_fd, path| fs::File::open(path))
 }
 
 /// The pre-signal variant can duplicate a target descriptor through the pidfd
 /// when the inode itself became unreadable. Positional reads below leave the
-/// target process's shared file offset untouched. §FS-rhei-run-headless.7
+/// target process's shared file offset untouched. A descriptor whose path is
+/// gone is not duplicated: nothing is left to hold, and a reused number would
+/// name another file. §FS-rhei-run-headless.7 §FS-rhei-run-headless.3
 #[cfg(target_os = "linux")]
 fn probe_recorded_lock_owner_for_signal(
     descriptor: &RunDescriptor,
@@ -79,18 +79,28 @@ fn probe_recorded_lock_owner_for_signal(
 
     probe_recorded_lock_owner_with(descriptor, |fd, path| match fs::File::open(path) {
         Ok(file) => Ok(file),
+        Err(open_err) if open_err.kind() == std::io::ErrorKind::NotFound => Err(open_err),
         Err(open_err) => pidfd_getfd(process, fd, PidfdGetfdFlags::empty())
             .map(fs::File::from)
             .map_err(|duplicate_err| {
-                format!("{open_err}; the held descriptor could not be duplicated: {duplicate_err}")
+                std::io::Error::new(
+                    open_err.kind(),
+                    format!(
+                        "{open_err}; the held descriptor could not be duplicated: {duplicate_err}"
+                    ),
+                )
             }),
     })
 }
 
+/// The one /proc walk both probes share. `open_locked_file` reports the open's
+/// own error kind, so a descriptor closed mid-walk (`NotFound`) is passed over
+/// in either probe rather than making the inspection inconclusive.
+/// §FS-rhei-run-headless.3
 #[cfg(target_os = "linux")]
 fn probe_recorded_lock_owner_with(
     descriptor: &RunDescriptor,
-    mut open_locked_file: impl FnMut(i32, &Path) -> Result<fs::File, String>,
+    mut open_locked_file: impl FnMut(i32, &Path) -> std::io::Result<fs::File>,
 ) -> ProcessProbe {
     if descriptor.pid == 0 {
         return ProcessProbe::Unknown("recorded pid 0 does not identify one process".to_string());
@@ -128,6 +138,8 @@ fn probe_recorded_lock_owner_with(
     for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
+            // The process exited mid-walk: it holds nothing more. §FS-rhei-run-headless.3
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => break,
             Err(err) => {
                 inconclusive = Some(format!("{} could not be inspected: {err}", fdinfo_dir.display()));
                 continue;
@@ -169,6 +181,8 @@ fn probe_recorded_lock_owner_with(
         }
         let file = match open_locked_file(fd_number, &fd_path) {
             Ok(file) => file,
+            // Closed since `metadata`: no longer held, so passed over. §FS-rhei-run-headless.3
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
             Err(reason) => {
                 inconclusive = Some(format!("{} could not be read: {reason}", fd_path.display()));
                 continue;

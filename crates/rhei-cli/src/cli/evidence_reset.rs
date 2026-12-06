@@ -91,9 +91,12 @@ fn write_reset_event(
         loaded.task_roots.keys().filter(|id| scope.contains(id)).cloned().collect();
     tickets.sort();
     let rheis: Vec<String> = scope.rheis().into_iter().flatten().collect();
+    // Cleanup paths are cwd-relative, not record keys; resolve their existing
+    // ancestor because reset has already removed the leaf. §FS-rhei-evidence.10.1
     let removed: BTreeSet<String> = removed
         .iter()
-        .map(|path| evidence_relative(&root, path))
+        .filter_map(|path| std::path::absolute(path).ok().and_then(|path| canonical_spelling(&path)))
+        .map(|path| evidence_relative(&root, &path))
         .filter(|path| !Path::new(path).is_absolute())
         .collect();
     // `{path, owner}` for each removed log and each process whose records

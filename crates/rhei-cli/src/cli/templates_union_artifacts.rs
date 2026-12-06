@@ -202,14 +202,15 @@
     }
 
     /// Every heading's kind and id, in document order.
+    /// §FS-rhei-plan-language.2.4: read the kind with the shared heading grammar.
     fn declared_kinds(body: &str) -> Vec<(String, String)> {
         // §FS-rhei-plan-language.2.1: quoted kinds do not declare placed tickets.
         let mut in_code_block = rhei_core::header::DocumentFence::body();
         body.lines()
             .filter_map(|line| {
-                let (hashes, id) = node_heading_outside_code(line, &mut in_code_block)?;
-                let kind = line[hashes + 1..].split_whitespace().next()?;
-                Some((kind.to_ascii_lowercase(), id.to_owned()))
+                node_heading_outside_code(line, &mut in_code_block)?;
+                let heading = rhei_core::node_heading::read_node_heading(line)?;
+                Some((heading.kind.to_ascii_lowercase(), heading.id.to_owned()))
             })
             .collect()
     }

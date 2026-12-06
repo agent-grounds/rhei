@@ -122,6 +122,7 @@ fn remap_error_line(error: &mut ParseError, line_map: &[usize]) {
 /// tasks at all, since doing so would cascade into "Tasks section must
 /// contain at least one task" — an artifact of the recovery, not a real
 /// authoring mistake.
+/// §FS-rhei-plan-language.2.4: recovery boundaries use the parser's heading reader.
 fn strip_for_recovery(
     input: &str,
     line_map: &[usize],
@@ -150,10 +151,17 @@ fn strip_for_recovery(
     }
 
     let idx = line - 1;
-    let heading_re = regex::Regex::new(r#"^#{3,6}\s+[A-Za-z][A-Za-z0-9_-]*\s+"#).expect("regex");
-
     if drop_whole_task {
-        let total_tasks = lines.iter().filter(|l| heading_re.is_match(l)).count();
+        let mut fence = crate::header::DocumentFence::plan(input);
+        let headings: Vec<bool> = lines
+            .iter()
+            .map(|line| {
+                !fence.read(line)
+                    && !fence.is_open()
+                    && crate::node_heading::read_node_heading(line).is_some()
+            })
+            .collect();
+        let total_tasks = headings.iter().filter(|&&heading| heading).count();
         if total_tasks <= 1 {
             // Stripping would empty the Tasks section, which cascades into
             // secondary errors. Bail instead.
@@ -163,7 +171,7 @@ fn strip_for_recovery(
         // Walk backwards to find the task heading that owns this line.
         let mut start = idx;
         loop {
-            if heading_re.is_match(lines[start]) {
+            if headings[start] {
                 break;
             }
             if start == 0 {
@@ -172,7 +180,7 @@ fn strip_for_recovery(
             start -= 1;
         }
         let mut end = start + 1;
-        while end < lines.len() && !heading_re.is_match(lines[end]) {
+        while end < lines.len() && !headings[end] {
             end += 1;
         }
         if start == 0 && end == lines.len() {

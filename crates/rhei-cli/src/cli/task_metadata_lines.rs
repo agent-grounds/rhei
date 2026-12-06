@@ -116,16 +116,10 @@ fn node_heading_outside_code<'a>(
     node_heading(line)
 }
 
+// §FS-rhei-plan-language.2.4: lookup and body boundaries share the parser's recognition.
 fn node_heading(line: &str) -> Option<(usize, &str)> {
-    let hashes = line.as_bytes().iter().take_while(|byte| **byte == b'#').count();
-    if !(3..=6).contains(&hashes) || !line.as_bytes().get(hashes).is_some_and(|b| *b == b' ') {
-        return None;
-    }
-
-    let body = &line[hashes + 1..];
-    let (prefix, _) = body.split_once(':')?;
-    let (_, id) = prefix.rsplit_once(' ')?;
-    if id.is_empty() { None } else { Some((hashes, id)) }
+    rhei_core::node_heading::read_node_heading(line)
+        .map(|heading| (usize::from(heading.level), heading.id))
 }
 
 fn format_assignee(value: &str) -> String {
@@ -214,6 +208,7 @@ mod next_assignee_rewrite_tests {
 /// Locates the task node header and replaces the immediately following
 /// `**State:**` line with the new state value.
 /// §FS-rhei-complete.4.2 §FS-rhei-complete.4.3: preserve quoted content in either layout.
+/// §FS-rhei-transition-cmd.3: find the parser-accepted target while keeping its raw heading.
 fn rewrite_task_state(
     raw: &str,
     role: rhei_core::header::DocumentRole,

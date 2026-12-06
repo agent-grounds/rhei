@@ -6,6 +6,7 @@
 
 use crate::ast::{ConsumedExport, TaskId, TaskSnapshotInherit};
 use crate::header::{header_regex, DocumentFence, RHEI_HEADER};
+use crate::node_heading::read_node_heading;
 use crate::text::parse_task_id;
 use crate::tokens::Token;
 use regex::Regex;
@@ -16,7 +17,6 @@ pub struct Tokenizer<'a> {
 
     re_rhei: Regex,
     re_tasks: Regex,
-    re_node_header: Regex,
     re_prior_ref: Regex,
     re_consumes_ref: Regex,
     re_inherits: Regex,
@@ -37,16 +37,8 @@ impl<'a> Tokenizer<'a> {
         let re_rhei = header_regex(&[RHEI_HEADER]);
         let re_tasks = Regex::new(r#"^##\s+Tasks\s*$"#).unwrap();
 
-        // Node headers at H3..=H6: `### Task 1: Title`, `#### Bug 1.1: Title`.
-        // Captures: 1=hashes, 2=kind, 3=id (dotted path of NUMBER|IDENTIFIER
-        // segments), 4=title. Each id segment is either all digits or starts
-        // with a letter, matching the grammar.
         let task_id_segment = r#"(?:[A-Za-z][A-Za-z0-9_-]*|0|[1-9][0-9]*)"#;
         let task_id_pattern = format!(r#"{task_id_segment}(?:\.{task_id_segment})*"#);
-        let re_node_header = Regex::new(&format!(
-            r#"^(#{{3,6}})\s+([A-Za-z][A-Za-z0-9_-]*)\s+({task_id_pattern}):\s+(.*)$"#
-        ))
-        .unwrap();
 
         // For "**Prior:** Task 1, Bug 1.2, Task api.cache" — captures kind + id pairs.
         let re_prior_ref =
@@ -78,7 +70,6 @@ impl<'a> Tokenizer<'a> {
             lines: input.lines(),
             re_rhei,
             re_tasks,
-            re_node_header,
             re_prior_ref,
             re_consumes_ref,
             re_inherits,
@@ -147,12 +138,11 @@ impl<'a> Iterator for Tokenizer<'a> {
                 }
             }
 
-            if let Some(caps) = self.re_node_header.captures(line) {
-                let hashes = caps.get(1).map(|m| m.as_str()).unwrap_or("");
-                let level = hashes.len() as u8;
-                let kind = caps.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
-                let id_str = caps.get(3).map(|m| m.as_str()).unwrap_or("");
-                if let Some(id) = parse_task_id(id_str) {
+            // Tokenize the same headings the parser and writers read. §FS-rhei-plan-language.2.4
+            if let Some(heading) = read_node_heading(line) {
+                let level = heading.level;
+                let kind = heading.kind.to_string();
+                if let Some(id) = parse_task_id(heading.id) {
                     return Some(Token::NodeHeader { level, kind, id });
                 }
                 // Malformed id — fall through to text content.

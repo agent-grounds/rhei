@@ -190,6 +190,7 @@
     /// The markdown half of a re-parenting: headings gain the prefix and a
     /// level of depth, and every reference to a template task is rewritten to
     /// the placed id. §FS-rhei-library.4
+    /// §FS-rhei-plan-language.2.4: surrounding whitespace is not part of the hash depth.
     fn reparent_body(body: &str, parent: &str, known: &BTreeSet<String>) -> String {
         // §FS-rhei-plan-language.2.1: quoted headings and references remain verbatim.
         let mut in_code_block = rhei_core::header::DocumentFence::body();
@@ -201,8 +202,11 @@
                 if known.contains(id) {
                     let placed = format!("{parent}.{id}");
                     let depth = placed.split('.').count();
-                    let rest = &text[hashes..];
+                    let trimmed = text.trim_start();
+                    let indent = &text[..text.len() - trimmed.len()];
+                    let rest = &trimmed[hashes..];
                     let replaced = replace_first_id(rest, id, &placed);
+                    out.push_str(indent);
                     out.push_str(&"#".repeat(depth + 2));
                     out.push_str(&replaced);
                     out.push_str(eol);

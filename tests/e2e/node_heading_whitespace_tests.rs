@@ -134,7 +134,6 @@ fn check_terminal_write(pattern: &str, command: &str, workspace: bool, predecess
 macro_rules! regression {
     ($name:ident, $pattern:expr, $command:literal, $workspace:expr, $predecessor:expr) => {
         #[test]
-        #[ignore = "red until #841: parser-accepted headings must bound terminal writes; implement removes this"]
         fn $name() {
             check_terminal_write($pattern, $command, $workspace, $predecessor);
         }

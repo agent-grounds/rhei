@@ -296,7 +296,7 @@ fn remove_scoped_runtime_artifacts(
         removed |= remove_scoped_target(target, &removals.owners, &mut progress.removed_paths)?;
     }
     for (root, ids) in &removals.ledgers {
-        let pruned = prune_transition_ledger(root, ids, reset_locks)?;
+        let pruned = prune_transition_ledger(root, ids, reset_locks, &mut progress.removed_paths)?;
         progress.landed |= pruned;
         removed |= pruned;
     }
@@ -409,12 +409,20 @@ fn remove_runtime_path(path: &Path, removed_paths: &mut Vec<PathBuf>) -> MietteR
 /// Drop the in-scope tickets' lines from one execution root's transition
 /// ledger, so a reset ticket's recorded history matches its plan state.
 /// Lines read `<task-id> <from>@<to>`. §FS-rhei-panta.6.4
+/// Record a deleted ledger while its writer lock is held; retained or already
+/// absent ledgers are not removed paths. §FS-rhei-evidence.10.1
 fn prune_transition_ledger(
     root: &Path,
     task_ids: &BTreeSet<String>,
     reset_locks: &mut ResetWriterLocks,
+    removed_paths: &mut Vec<PathBuf>,
 ) -> MietteResult<bool> {
-    reset_locks.ledger(root)?.prune(task_ids)
+    let ledger = reset_locks.ledger(root)?;
+    let pruned = ledger.prune(task_ids)?;
+    if pruned && path_is_gone(ledger.path()) {
+        removed_paths.push(ledger.path().to_path_buf());
+    }
+    Ok(pruned)
 }
 
 /// Whether `path` itself is gone. A link is there until it is removed, wherever it

@@ -98,7 +98,6 @@ fn assert_disk_event_agreement(gone: &BTreeSet<String>, removed: &[String]) {
 /// Pruning all owners deletes the ledger, so the event must account for it
 /// exactly once along with every other disappeared file. §FS-rhei-evidence.10.1
 #[test]
-#[ignore = "red until #847: reset event omits the deleted ledger; implement removes this"]
 fn narrowed_reset_records_deleted_ledger_exactly_once() {
     let (_dir, root) = completed_example("deleted");
     let (gone, removed) = reset(&root, "ss.1.1", &["ss.1", "ss.1.1", "ss.1.2", "ss.1.3", "ss.1.4"]);

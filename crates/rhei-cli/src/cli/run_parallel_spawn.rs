@@ -294,6 +294,7 @@ fn spawn_parallel_agent_work_item(
     let from_state = task.state.as_str().to_string();
     let started_at = std::time::Instant::now();
     let started_wall = std::time::SystemTime::now();
+    plan.launching(&item.task_id_str, sink);
     sink.emit(rhei_tui::RunEvent::SlotAssigned {
         slot,
         task: item.task_id_str.clone(),

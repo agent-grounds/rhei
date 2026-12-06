@@ -560,7 +560,11 @@ held supervisor's next visit briefs the child again, and the same run spawns it
 again: that spawn is a new process with an `invocation_id` of its own
 ([§FS-rhei-cost-accounting.3.7](rhei-cost-accounting.spec.md#37-attempt-identity)), its evidence is written beside the first
 spawn's, which the reset kept, and the run goes on to finish. The reset refunds
-nothing the first spawn spent ([§REQ-bounded-neural-work.4](../requirements/bounded-neural-work.spec.md#4-nothing-creates-capacity)). A reset that reopens
+nothing the first spawn spent ([§REQ-bounded-neural-work.4](../requirements/bounded-neural-work.spec.md#4-nothing-creates-capacity)). The same holds for a
+ticket the run halted on a spent visit and a reset reopened in that live run.
+The run spawns it again, and if that visit is spent again, its halt writes a
+`spent_visit_halt` record of its own ([§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records)), next to the
+first one. A reset that reopens
 a child whose process is still running in that run — a start record with no end
 record yet — is left as it is: this point does not specify it.
 

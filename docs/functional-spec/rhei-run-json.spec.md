@@ -305,6 +305,16 @@ stall back in ([§FS-rhei-run.3.6.1](rhei-run.spec.md#361-a-spent-bound-during-a
 while the run is live ([§FS-rhei-inflight-refill.5.2](rhei-inflight-refill.spec.md#52-a-spent-or-refused-ticket)) whose attempts are spent as
 well writes a second record with the larger allowance.
 
+A spawn of the visit's invocation makes the run forget that one record. The run
+spawns only a visit its allowance has not spent, so a halt after the spawn is a
+new spending, not the old one printed again. A visit that a `--task` reset
+reopens inside the run ([§FS-rhei-reset.2.5.3](rhei-reset.spec.md#253-the-held-supervisor)) is spent anew in this way, and
+writes its own record when it halts again, even though its ticket, visit,
+invocation and allowance are the first record's. Nothing else makes the run
+forget a record. A spawn site that declines the visit, and the end of a deadline
+wait, spawn nothing, and a spawn of another arm of the visit forgets only that
+arm's record.
+
 A poll whose reverted attempts have spent `poll.max_attempts`
 ([§FS-rhei-run.3.7.4](rhei-run.spec.md#374-the-charge)) is halted at its spawn site too, but `rhei retry` refuses
 it ([§FS-rhei-retry.2](rhei-retry.spec.md#2-grant-and-refusals)) and its halt names no retry. It gets neither the record

@@ -87,6 +87,21 @@ mod supervisor_edit_lines {
         assert_eq!(put_back(&verdict), appended);
     }
 
+    /// §FS-rhei-supervisor-rewrite.2: Prior ids are compared as the parser keeps
+    /// them, so a repeated id is a change and an order is none.
+    #[test]
+    fn a_repeated_prior_id_is_a_change_and_an_order_is_none() {
+        let verdict = judge(&["1.2", "1.3"], Some(&[]), &edited("**Prior:** Task 1.2\n", "**Prior:** 1.2, Task 1.2\n"));
+        assert_eq!(verdict.items, ["Task ss.1.3's **Prior:** line"]);
+        assert_eq!(put_back(&verdict), CHAIN);
+        fn prior<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+            SectionFields::read(lines).prior
+        }
+        let both = prior(&["#### Task 1.3: R\n", "**Prior:** Task 1.1, Task 1.2\n"]);
+        assert_eq!(both, prior(&["#### Task 1.3: R\n", "**Prior:** 1.2\n", "**Prior:** Task 1.1\n"]));
+        assert_ne!(both, prior(&["#### Task 1.3: R\n", "**Prior:** Task 1.1, Task 1.2, 1.2\n"]));
+    }
+
     /// A supervisor over a finished step and an untouched one whose spawn Prior
     /// names a step that is gone, so putting that Prior back breaks the plan.
     const STEER: &str = "### Task 1: Steer\n**State:** pending\n\nSteer it.\n\n\

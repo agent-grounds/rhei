@@ -20,6 +20,10 @@ struct SpawnRecordFacts {
     moves: u64,
     attempt: u64,
     kind: String,
+    /// The exact process it answers for; absent in a record older than it.
+    /// §FS-rhei-agents.8.4
+    #[serde(default)]
+    invocation_id: Option<String>,
     worker: String,
     started: String,
     ended: String,
@@ -145,11 +149,12 @@ fn read_agent_spawns(accounting_root: &Path) -> (Vec<SpawnRecordFacts>, Vec<Stri
 
 /// The spawns no record answers for, in `started` order.
 ///
-/// A record answers for a spawn when it names the same task and state and its
-/// attempt identity names the spawn's `moves` and `attempt`; a legacy record,
-/// whose identity carries neither, answers for one whose `[started, ended]`
-/// holds its `started_at`. Matched as fields, never by file names or counts.
-/// §FS-rhei-cost-accounting.6.2.1 §FS-rhei-cost-accounting.3.7
+/// A record answers for a spawn that names its `invocation_id` only when it
+/// carries that exact id. For an older spawn, one of the same task and state
+/// answers when its attempt identity names the spawn's `moves` and `attempt`; a
+/// legacy record, whose identity carries neither, answers for one whose
+/// `[started, ended]` holds its `started_at`. Matched as fields, never by file
+/// names or counts. §FS-rhei-cost-accounting.6.2.1 §FS-rhei-cost-accounting.3.7
 fn unrecorded_agent_spawns(
     spawns: Vec<SpawnRecordFacts>,
     records: &[InspectedRecord],
@@ -186,6 +191,10 @@ fn sort_unrecorded(unrecorded: &mut [UnrecordedSpawn]) {
 /// Whether one record of the spawn's own task and state is the record of it.
 /// §FS-rhei-cost-accounting.6.2.1
 fn record_answers_for(record: &AccountingInvocationRecord, spawn: &SpawnRecordFacts) -> bool {
+    // A reset inside one run can repeat task, state, moves and attempt; the id cannot.
+    if let Some(id) = &spawn.invocation_id {
+        return record.invocation_id == *id;
+    }
     if let Some(identity) = invocation_attempt_identity(&record.invocation_id) {
         return identity == (spawn.moves, spawn.attempt);
     }

@@ -48,6 +48,11 @@ struct SpawnRecord {
     /// `agent` or `program`, so the account of a state says which kind ran
     /// rather than assuming the one the state would resolve to today.
     kind: String,
+    /// The exact identity of the process this record last answered for; absent
+    /// on a record older than it, which is matched by `moves` and `attempt`.
+    /// §FS-rhei-agents.8.4 §FS-rhei-cost-accounting.6.2.1
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    invocation_id: Option<String>,
     /// The resolved agent id, or the program's command line.
     worker: String,
     log: PathBuf,
@@ -247,10 +252,10 @@ struct SpawnPlan {
     moves: u64,
     /// 1 for the first spawn of this visit.
     attempt: u64,
-    /// One accounting identity for this agent process, created with the same
-    /// persisted visit and attempt facts that name its log and budget charge.
-    // §FS-rhei-cost-accounting.3.7
-    accounting: Option<AccountingAttemptIdentity>,
+    /// The identity of this one process, given by its spawn site just before
+    /// it starts and never by planning: an agent's is also its accounting
+    /// identity. §FS-rhei-cost-accounting.3.7 §FS-rhei-evidence.2.1
+    invocation: Option<AccountingAttemptIdentity>,
     /// What this visit has already spent of its budget. §FS-rhei-agents.3.2.3
     charged: u64,
     /// The previous attempt *of this same visit*, when there was one. A record
@@ -334,32 +339,6 @@ fn completion_debt_label(missing: &[String]) -> String {
     }
 }
 
-
-/// Give an agent process's plan its accounting identity before it can be
-/// spawned. Programs skip this because they do not produce agent-accounting
-/// records. §FS-rhei-cost-accounting.3.7
-fn attach_agent_accounting(
-    plan: &mut SpawnPlan,
-    task_id: &str,
-    state_name: &str,
-    resolved: &ResolvedAgent,
-    visit: u64,
-    run_id: &str,
-) {
-    // §FS-rhei-cost-accounting.3.7: the caller's run identity survives descriptor publication failure.
-    plan.accounting = Some(AccountingAttemptIdentity {
-        invocation_id: accounting_attempt_invocation_id(
-            task_id,
-            state_name,
-            resolved,
-            visit,
-            run_id,
-            plan.moves,
-            plan.attempt,
-        ),
-        run_id: Some(run_id.to_string()),
-    });
-}
 
 /// The most recent worker that actually ran in this state on this ticket, of
 /// whatever identity or visit — or `None` when none did.

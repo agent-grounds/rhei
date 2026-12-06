@@ -120,7 +120,6 @@ fn run_sequential_agent_invocation(
             return Ok(());
         }
     };
-    attach_agent_accounting(&mut plan, task_id_str, current_state, resolved, visit_count, run_id);
     let budget = resolve_attempt_budget(machine.states.get(current_state), settings);
     plan.evidence_state = agent_evidence_state(machine.states.get(current_state), budget);
     if let Some(spent_budget) = plan.budget_spent(budget) {
@@ -162,14 +161,18 @@ fn run_sequential_agent_invocation(
         budget_run,
     )?;
     // Retain and report admission through the same path as the pool. §FS-rhei-run.3.4
-    let Some(arm) = progress.spawn_refusals.admission(
+    let Some(admitted) = progress.spawn_refusals.admission(
         task_id_str, current_state, identity.as_deref(), log_number, admitted, sink,
     ) else {
         progress.stalled_tasks.insert(task_id_str.clone());
         return Ok(());
     };
     // Every receipt of this visit names the arm it was admitted on. §FS-rhei-budgets.6.2.1
-    plan.budget_arm = arm;
+    plan.budget_arm = admitted.arm;
+    // Identity once admitted: the admission's token, or one minted. §FS-rhei-cost-accounting.3.7
+    attach_agent_accounting(
+        &mut plan, task_id_str, current_state, resolved, visit_count, run_id, admitted.token,
+    );
     // A sequential pass runs one invocation at a time, so nothing else of this
     // run is in flight. §FS-rhei-memory.4.3
     let exclusions = loaded_task_exclusions(
@@ -393,7 +396,7 @@ fn run_sequential_agent_invocation(
         price_book: opts.price_book(),
         sink,
         },
-        plan.accounting
+        plan.invocation
             .as_ref()
             .expect("agent spawn plans carry accounting identity"),
     ) {

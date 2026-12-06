@@ -17,6 +17,7 @@ fn spawn_parallel_program_work_item(
     settings: &RheiSettings,
     executable_environment: Arc<RunningExecutableEnvironment>,
     workspace_root: &Path,
+    run_id: &str,
     sink: &Arc<dyn rhei_tui::EventSink>,
     spawn_refusals: &mut SpawnRefusals,
 ) -> MietteResult<ParallelProgramSpawnOutcome> {
@@ -52,7 +53,7 @@ fn spawn_parallel_program_work_item(
     let state = item.current_state.as_str();
     let plan = site.plan(&task_workspace_root, &task_runtime_dir, state, visit_count, None, "");
     // Refused before it runs: a stall the pool re-reads. §FS-rhei-agents.8.1 §FS-rhei-run.3.6.2
-    let plan = match spawn_refusals.observe(
+    let mut plan = match spawn_refusals.observe(
         &item.task_id_str, &item.current_state, None, plan, sink,
     ) {
         Ok((plan, _)) => plan,
@@ -81,6 +82,8 @@ fn spawn_parallel_program_work_item(
         spent_visit_at_spawn_site(id, site, workers, rhei, &plan, spent_budget, budget, None).emit(sink);
         return Ok(ParallelProgramSpawnOutcome::Skipped);
     }
+    // The sequential site's identity rule, through the same function. §FS-rhei-evidence.2.1
+    attach_program_identity(&mut plan, &item.task_id_str, state, visit_count, run_id);
     let workspace_root = task_workspace_root.as_path();
 
     let log = plan.log.clone();

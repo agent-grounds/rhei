@@ -33,6 +33,7 @@ mod visit_pairing {
             grants: Vec::new(),
             attempt_charged: true,
             kind: "agent".into(),
+            invocation_id: None,
             worker: "mock".into(),
             log: PathBuf::from("runtime/logs/x.log"),
             started: "2026-10-04T10:00:00Z".into(),

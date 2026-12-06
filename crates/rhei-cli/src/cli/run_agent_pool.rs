@@ -72,6 +72,7 @@ fn run_agent_worker_pool(
         &live.settings,
         live.executable_environment(),
         workspace_root,
+        run_id,
         sink,
         progress.spawn_refusals,
         &mut free_slots,

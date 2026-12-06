@@ -57,7 +57,7 @@ fn plan_following(
         record: record_path,
         moves,
         attempt,
-        accounting: None,
+        invocation: None,
         charged,
         previous,
         evidence_state: serde_json::Value::Null,
@@ -431,8 +431,9 @@ fn spawn_plan_for_test(log: &Path) -> SpawnPlan {
         record: log.with_extension("spawn.json"),
         moves: 0,
         attempt: 1,
-        accounting: Some(AccountingAttemptIdentity {
-            invocation_id: "test::pending::mock::visit-1::run-test::move-0::attempt-1".into(),
+        invocation: Some(AccountingAttemptIdentity {
+            invocation_id: "test::pending::mock::visit-1::spawn-test::run-test::move-0::attempt-1"
+                .into(),
             run_id: Some("test".into()),
         }),
         charged: 0,

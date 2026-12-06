@@ -40,6 +40,8 @@ impl SpawnPlan {
             grants: Vec::new(),
             attempt_charged,
             kind: ended.kind.to_string(),
+            // The exact process this record now answers for. §FS-rhei-agents.8.4
+            invocation_id: self.invocation.as_ref().map(|identity| identity.invocation_id.clone()),
             worker: ended.worker.to_string(),
             log: self.log.clone(),
             started: ended.started.to_string(),

@@ -163,7 +163,7 @@ mod killed_attempt {
     #[test]
     fn all_six_conditions_account_for_the_log_as_a_killed_attempt() {
         let verdict = Workspace::new().classify(&KilledRun::default(), false);
-        let TakenLog::Killed { started } = verdict else { panic!("{verdict:?}") };
+        let TakenLog::Killed { started, .. } = verdict else { panic!("{verdict:?}") };
         assert_eq!(started, "2026-11-13T10:00:00Z");
     }
 

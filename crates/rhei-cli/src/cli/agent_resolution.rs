@@ -500,6 +500,7 @@ fn state_outputs_exist_for_resolved_invocation(
     metadata: Option<&Metadata>,
     state_def: &rhei_validator::StateDef,
     resolved: &ResolvedAgent,
+    observed: ArtifactObservation<'_>,
 ) -> bool {
     ensure_state_outputs_exist(
         artifact_root,
@@ -515,6 +516,7 @@ fn state_outputs_exist_for_resolved_invocation(
         resolved.mode.as_deref(),
         // A readiness probe, not a refusal anyone reads: the help never renders.
         false,
+        observed,
     )
     .is_ok()
 }

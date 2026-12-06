@@ -81,15 +81,7 @@ fn blocker_no_clock_releases(
     let state = normalized_state_name(task.state.as_str(), machine);
     // §FS-rhei-seal.8.4: only a person resumes a refused ticket.
     strict_ticket_refused(&task_id)
-        || !state_inputs_exist_for_ready_set(
-            spawns.tasks.workspace_root,
-            spawns.tasks.artifact_root(&task_id),
-            rhei,
-            machine,
-            task,
-            &state,
-            Some(spawns.opts),
-        )
+        || !state_inputs_exist_for_ready_set(spawns.tasks, rhei, machine, task, &state, Some(spawns.opts))
         || spawns.attempt_budget_spent(rhei, machine, task, &state)
 }
 

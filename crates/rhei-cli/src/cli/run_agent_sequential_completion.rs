@@ -188,6 +188,7 @@ fn handle_sequential_agent_completion(
                     loaded.rhei.metadata.as_ref(),
                     state_def,
                     resolved,
+                    ArtifactObservation::DISK,
                 )
                 && missing_terminal_result_output(
                     &task_workspace_root,

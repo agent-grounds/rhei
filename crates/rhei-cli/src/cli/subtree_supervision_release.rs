@@ -126,6 +126,8 @@ fn withhold_empty_supervising_visit(visit: FinishedVisit<'_>) -> Option<String> 
         roots: ReadySetRoots {
             workspace_root: visit.workspace_root,
             task_roots: &visit.plan.task_roots,
+            // Judged after a real visit, so on what it left on disk.
+            observed: ArtifactObservation::DISK,
         },
         supervisor: task,
     };
@@ -223,15 +225,7 @@ fn descendant_can_still_move(
     // A descendant held by a *nested* supervisor needs no special case: that
     // supervisor is itself a descendant, and it answers here for itself.
     prior_blocking_descendant(held, states, subtree, task).is_none()
-        && state_inputs_exist_for_ready_set(
-            held.roots.workspace_root,
-            held.roots.artifact_root(&task.id.to_string()),
-            held.rhei,
-            machine,
-            task,
-            &state,
-            None,
-        )
+        && state_inputs_exist_for_ready_set(held.roots, held.rhei, machine, task, &state, None)
 }
 
 /// The first `**Prior:**` that keeps this descendant from moving once the

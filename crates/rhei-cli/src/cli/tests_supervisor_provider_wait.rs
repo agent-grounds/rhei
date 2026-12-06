@@ -129,7 +129,11 @@ transitions:
             machines.for_task(&parse_task_id("1")), "supervising", &settings, &opts, Some(&rhei.tasks[0]),
         ).expect("the fixture's registered model override resolves");
         let spawns = SpawnSiteRoots {
-            tasks: ReadySetRoots { workspace_root: dir.path(), task_roots: &roots },
+            tasks: ReadySetRoots {
+                workspace_root: dir.path(),
+                task_roots: &roots,
+                observed: ArtifactObservation::DISK,
+            },
             settings: Some(&settings),
             opts: &opts,
             ..SpawnSiteRoots::plan_only(dir.path(), &runtime)

@@ -12,6 +12,8 @@ fn ensure_state_inputs_exist(
     agent: Option<&str>,
     agent_mode: Option<&str>,
     context: &str,
+    // A projection's reading also finds what its settled steps left. §FS-rhei-schedule.2
+    observed: ArtifactObservation<'_>,
 ) -> MietteResult<()> {
     for artifact in &state_def.inputs {
         if artifact.optional {
@@ -38,7 +40,7 @@ fn ensure_state_inputs_exist(
                 relative
             ));
         }
-        if !path.exists() {
+        if !observed.exists(&path) {
             // Pre-qualification artifacts are keyed by the rhei-local id;
             // when one exists, name it so the fix is one rename away. §FS-rhei-panta.6
             let local_id = rhei_local_id_str(task_id);
@@ -113,6 +115,7 @@ fn missing_state_inputs(
     model_name: Option<&str>,
     agent: Option<&str>,
     agent_mode: Option<&str>,
+    observed: ArtifactObservation<'_>,
 ) -> Vec<String> {
     let root = absolutize(workspace_root);
     let local_id = rhei_local_id_str(task_id);
@@ -137,7 +140,7 @@ fn missing_state_inputs(
                 )
             };
             let (relative, path) = resolve(task_id);
-            if path.exists() {
+            if observed.exists(&path) {
                 return None;
             }
             // Pre-qualification artifacts are keyed by the rhei-local id; when
@@ -174,6 +177,7 @@ fn ensure_state_outputs_exist(
     agent: Option<&str>,
     agent_mode: Option<&str>,
     entering_final: bool,
+    observed: ArtifactObservation<'_>,
 ) -> MietteResult<()> {
     for artifact in &state_def.outputs {
         let (relative, path) = resolve_artifact_path(
@@ -199,7 +203,7 @@ fn ensure_state_outputs_exist(
                 relative
             ));
         }
-        if !path.exists() {
+        if !observed.exists(&path) {
             // A caller aiming at a final state has a second way out the help
             // hides: abandon the step through its cancellation role. §FS-rhei-states.1.4
             let cancel_hint = if entering_final {

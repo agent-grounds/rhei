@@ -119,6 +119,8 @@ struct Projection {
     supervisor_visits: usize,
     /// A gate held or reached: admission has stopped. §FS-rhei-schedule.2
     gate: Option<(String, String)>,
+    /// What the settled steps left, read beside the disk. §FS-rhei-schedule.2
+    artifacts: ProjectedArtifacts,
 }
 
 impl Projection {
@@ -159,6 +161,7 @@ impl Projection {
     /// §FS-rhei-schedule.3
     fn admit(&mut self, scene: &ScheduleScene<'_>, loaded: &mut LoadedPlan) -> MietteResult<Admitted> {
         let (callback, programs, agents, ready_ids) = {
+            let observed = ArtifactObservation::projected(&self.artifacts);
             let spawns = SpawnSiteRoots::new(
                 &scene.workspace_root,
                 &scene.runtime_dir,
@@ -166,7 +169,8 @@ impl Projection {
                 &scene.machines,
                 Some(&scene.settings),
                 &scene.opts,
-            );
+            )
+            .observing(observed);
             let running: HashSet<String> = self.running.iter().map(|run| run.task.clone()).collect();
             // §AR-agent-orchestrator-workflow.3.3.3: the run's ready scan, held subtrees and drain included.
             let ready = narrow_to_rhei_scope(
@@ -184,8 +188,7 @@ impl Projection {
                     &scene.machines,
                     &scene.settings,
                     &scene.opts,
-                    &scene.workspace_root,
-                    &scene.runtime_dir,
+                    TicketWorkSites::new(&scene.workspace_root, &scene.runtime_dir, observed),
                     None,
                 )?;
                 match work {

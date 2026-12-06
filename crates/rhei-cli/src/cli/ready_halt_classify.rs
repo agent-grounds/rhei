@@ -96,10 +96,7 @@ fn classify_halt(
         let held = SupervisedSubtree {
             rhei,
             machines,
-            roots: ReadySetRoots {
-                workspace_root: spawns.tasks.workspace_root,
-                task_roots: spawns.tasks.task_roots,
-            },
+            roots: spawns.tasks,
             supervisor: task,
         };
         if let Some(open) = stranded_released_supervisor(&held, &open) {

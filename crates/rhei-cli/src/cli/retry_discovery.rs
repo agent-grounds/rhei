@@ -60,6 +60,7 @@ fn retry_current_records(
         moves: ticket_move_count(artifact_root, runtime, &task_id),
         invocations: &invocations,
         pairing: std::cell::OnceCell::new(),
+        observed: ArtifactObservation::DISK,
     };
     // Keep the ledger's path and typed read/parse guidance. §FS-rhei-errors.6
     let stay = Stay::of(machine, state, &task.state);

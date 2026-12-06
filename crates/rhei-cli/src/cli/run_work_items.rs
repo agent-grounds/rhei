@@ -338,13 +338,13 @@ fn collect_ready_agent_work_items(
     machines: &ExecutionMachines,
     settings: &RheiSettings,
     opts: &RunOptions,
-    workspace_root: &Path,
-    runtime_dir: &Path,
+    sites: TicketWorkSites<'_>,
     active_task_ids: &HashSet<String>,
     out_of_running: &HashSet<String>,
     in_flight: &NonConcurrentInFlight,
-    sink: &Arc<dyn rhei_tui::EventSink>,
+    sink: Option<&Arc<dyn rhei_tui::EventSink>>,
 ) -> MietteResult<(Vec<AgentWorkItem>, Vec<String>)> {
+    let TicketWorkSites { workspace_root, runtime_dir, observed } = sites;
     let mut agent_tasks = Vec::new();
     // Waits behind in-flight work per (machine source, state). §FS-rhei-run.5.2.1
     let mut claims = NonConcurrentClaims::behind(in_flight);
@@ -356,7 +356,8 @@ fn collect_ready_agent_work_items(
         find_runnable_tasks_with_options(
             &loaded.rhei,
             &machines.set,
-            &SpawnSiteRoots::new(workspace_root, runtime_dir, loaded, machines, Some(settings), opts),
+            &SpawnSiteRoots::new(workspace_root, runtime_dir, loaded, machines, Some(settings), opts)
+                .observing(observed),
             active_task_ids,
         ),
         &rhei_scope,
@@ -419,17 +420,15 @@ fn collect_ready_agent_work_items(
             &current_state,
             state_def,
             invocations,
-            Some((sink, &machines.reset)),
+            sink.map(|sink| (sink, &machines.reset)),
+            observed,
         )
         .into_iter()
+        // A projection never consults a provider's availability. §FS-rhei-schedule.2
         .filter(|resolved| {
-            resolved_provider_deadline(
-                &loaded.rhei,
-                &machines.set,
-                resolved,
-                current_unix_secs(),
-            )
-            .is_none()
+            observed.is_projection()
+                || resolved_provider_deadline(&loaded.rhei, &machines.set, resolved, current_unix_secs())
+                    .is_none()
         })
         .collect::<Vec<_>>();
 
@@ -464,12 +463,12 @@ fn collect_ready_program_work_items(
     machines: &ExecutionMachines,
     settings: &RheiSettings,
     opts: &RunOptions,
-    workspace_root: &Path,
-    runtime_dir: &Path,
+    sites: TicketWorkSites<'_>,
     active_task_ids: &HashSet<String>,
     out_of_running: &HashSet<String>,
     in_flight: &NonConcurrentInFlight,
 ) -> MietteResult<(Vec<ProgramWorkItem>, Vec<String>)> {
+    let TicketWorkSites { workspace_root, runtime_dir, observed } = sites;
     let mut program_tasks = Vec::new();
     // Waits behind in-flight work per (machine source, state). §FS-rhei-run.5.2.1
     let mut claims = NonConcurrentClaims::behind(in_flight);
@@ -481,7 +480,8 @@ fn collect_ready_program_work_items(
         find_runnable_tasks_with_options(
             &loaded.rhei,
             &machines.set,
-            &SpawnSiteRoots::new(workspace_root, runtime_dir, loaded, machines, Some(settings), opts),
+            &SpawnSiteRoots::new(workspace_root, runtime_dir, loaded, machines, Some(settings), opts)
+                .observing(observed),
             active_task_ids,
         ),
         &rhei_scope,

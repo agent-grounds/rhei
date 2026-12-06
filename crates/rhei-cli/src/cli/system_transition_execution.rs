@@ -726,6 +726,7 @@ fn execute_transition_with_origin(
         &settings,
         run_options,
         &entry_context,
+        ArtifactObservation::DISK,
     )?;
     // A gate's display and request are inputs the author did not list. §FS-rhei-gate-brief.2
     ensure_gate_inputs_on_entry(files.artifact_root, Some(&task_info.task), files.artifact_id, to, to_state_def, &entry_context)?;

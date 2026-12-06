@@ -284,6 +284,16 @@ onto a dependent. Every row carries all five keys:
 With several polls every row keeps its own deadline; the run's next attempt is
 the earliest of them.
 
+**Test assurance.** Activity fixtures that persist deadlines as setup time plus
+an offset must retain that setup instant for their exact expected timestamps.
+Advancing the clock by one second after observation and before constructing
+expectations must preserve exact row and listing assertions, including the
+earliest of distinct poll deadlines. Exercise labelled and unlabelled polls,
+a poll beside a gate, and a wait beside active work; retain their phase, row
+order and reason text assertions. A later clock sample, a tolerance, or an
+expected timestamp copied from the observed activity cannot establish this
+assurance.
+
 ## 3. Run Identity and Liveness
 
 The run id is the same short identifier the run report already uses

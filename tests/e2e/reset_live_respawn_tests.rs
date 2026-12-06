@@ -180,3 +180,53 @@ fn a_log_path_reused_in_one_run_verifies_and_archives_its_replacement() {
     let mismatch = finding(&json, "mismatch").unwrap_or_else(|| panic!("a mismatch: {json:#}"));
     assert_eq!(mismatch["path"], log.as_str(), "{json:#}");
 }
+
+/// A checkpoint the supervisor takes before it reopens its child names the
+/// child's first spawn. The respawn rewrites that spawn record under the same
+/// name, task, state, move and attempt, so only its `invocation_id` tells the
+/// two processes apart, and a replay after the run refuses the member rather
+/// than reading the second process's facts as the first's.
+/// §FS-rhei-summary.6.1 §FS-rhei-summary.5
+#[test]
+fn a_checkpoint_taken_before_a_live_reset_refuses_the_respawns_record() {
+    let world = agent_world("reset-live-respawn-checkpoint", &[2]);
+    let run = world.run();
+    assert_finished(&world, &run);
+
+    let file = world.root.join("witness/checkpoint-2.json");
+    let text = fs::read_to_string(&file).expect("the supervisor took a checkpoint");
+    let doc: serde_json::Value =
+        serde_json::from_str(&text).unwrap_or_else(|err| panic!("checkpoint ({err}):\n{text}"));
+    let member = doc["spawns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|spawn| spawn["task"] == "plan.1.1" && spawn["state"] == "review")
+        .unwrap_or_else(|| panic!("the child's first spawn is a member: {doc:#}"))
+        .clone();
+    let name = member["spawn"].as_str().expect("the spawn file name").to_string();
+    let path = world.root.join("runtime/spawns").join(&name);
+    let record: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the respawn's record"))
+            .expect("the spawn record parses");
+    let tuple = |value: &serde_json::Value| (value["moves"].clone(), value["attempt"].clone());
+    assert_eq!(tuple(&record), tuple(&member), "fixture: the respawn rewrote {name}, same tuple");
+
+    let file_arg = file.display().to_string();
+    let replay = run_cli("summary", &world.plan, &world.machine, &["--checkpoint", &file_arg]);
+    assert!(
+        !replay.status.success(),
+        "the replay refuses the respawn's record:\n{}",
+        said(&replay)
+    );
+    let named = format!("missing member spawn {name}");
+    assert!(replay.stderr.contains(&named), "names {name}:\n{}", said(&replay));
+
+    let identities = world.review_identities();
+    let first = member["invocation_id"].as_str().expect("the member carries its record's id");
+    assert!(
+        identities.iter().any(|id| id == first),
+        "{first} is a spawn of the child: {identities:?}"
+    );
+    assert_ne!(record["invocation_id"], first, "the record now answers for the respawn");
+}

@@ -3,7 +3,8 @@
 //! so the run has to spawn that child again under the run id it already used.
 //!
 //! The supervisor snapshots every evidence start record before each reset, so
-//! a case can tell that the reset kept the first spawn's record byte for byte.
+//! a case can tell that the reset kept the first spawn's record byte for byte,
+//! and takes a summary checkpoint, which a case replays after the run.
 
 // §FS-rhei-reset.2.5.3 §FS-rhei-evidence.2.1 §FS-rhei-evidence.10.1
 use std::fs;
@@ -15,11 +16,17 @@ use super::supervision_tests::{
 };
 use super::*;
 
-/// Spliced into the supervisor's arm: on each visit `resets` names, keep a copy
-/// of every start record, then reopen `plan.1.1` and log what reset said.
+/// Spliced into the supervisor's arm: on each visit `resets` names, take a
+/// summary checkpoint and keep a copy of every start record, then reopen
+/// `plan.1.1` and log what reset said.
 const RESET_HOOK: &str = r#"    if visit in RESETS:
         import shutil
         import subprocess
+        checkpoint = subprocess.run(
+            [RHEI, '--state-machine', str(root / 'states.yaml'), 'summary',
+             str(root / 'plan.rhei.md'), '--print-checkpoint'],
+            capture_output=True, text=True)
+        write(root / 'witness' / ('checkpoint-' + visit + '.json'), checkpoint.stdout)
         held = root / 'witness' / ('before-reset-' + visit)
         held.mkdir(parents=True, exist_ok=True)
         for start in sorted((root / 'runtime' / 'evidence' / 'runs').glob('*/*.start.json')):

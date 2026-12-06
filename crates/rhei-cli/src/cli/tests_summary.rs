@@ -175,6 +175,7 @@ fn summary_spawn(task: &str, worker: &str, started: &str, ended: &str) -> Unreco
         moves: 1,
         attempt: 1,
         spawn: format!("task-{task}-work-{started}.json"),
+        invocation_id: None,
         worker: worker.to_string(),
         started: started.to_string(),
         ended: ended.to_string(),

@@ -14,6 +14,7 @@ fn a_checkpoint_prints_canonically_and_its_id_is_the_digest_of_those_bytes() {
         moves: 2,
         attempt: 1,
         spawn: name.to_string(),
+        invocation_id: None,
     };
     let checkpoint = SummaryCheckpoint {
         schema: SUMMARY_CHECKPOINT_SCHEMA.to_string(),
@@ -34,6 +35,28 @@ fn a_checkpoint_prints_canonically_and_its_id_is_the_digest_of_those_bytes() {
     // A replay re-encodes what it read, so the order it was read in is moot.
     let read: SummaryCheckpoint = serde_json::from_str(&canonical).expect("round trip");
     assert_eq!(read.id(), checkpoint.id());
+}
+
+/// A member carries its record's `invocation_id` only where the record has one,
+/// so a checkpoint over older records keeps the bytes above. §FS-rhei-summary.6.1
+#[test]
+fn a_spawn_member_names_its_records_invocation_id_only_where_it_has_one() {
+    let id = "t::implement::mock::visit-1::spawn-6f1d2c0a::run-4c5985::move-2::attempt-1";
+    let mut member = CheckpointSpawn {
+        task: "t".to_string(),
+        state: "implement".to_string(),
+        moves: 2,
+        attempt: 1,
+        spawn: "task-t-implement.json".to_string(),
+        invocation_id: Some(id.to_string()),
+    };
+    let json = serde_json::to_value(&member).expect("serialize");
+    assert_eq!(json["invocation_id"], id);
+    let read: CheckpointSpawn = serde_json::from_value(json).expect("round trip");
+    assert_eq!(read, member);
+    member.invocation_id = None;
+    let json = serde_json::to_value(&member).expect("serialize");
+    assert!(json.get("invocation_id").is_none(), "{json}");
 }
 
 #[test]

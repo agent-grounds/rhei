@@ -383,6 +383,21 @@ transitions:
         );
     }
 
+    /// §FS-rhei-supervisor-rewrite.9 §FS-rhei-run-json.2.1: a put-back that spends the
+    /// visit halts naming the put-back, and its record owes no file, as a restore's does.
+    #[test]
+    fn a_put_back_that_spends_the_visit_records_that_it_owes_no_file() {
+        let notice = PutBackNotice { items: vec!["Task ss.1.3's **Prior:** line".into()], ledger_rewritten: false };
+        let halt = revert(notice, true).spent_visit(2);
+        assert!(halt.line().contains(PUT_BACK_OWED), "{}", halt.line());
+        let record = halt.record().expect("a visit's put-back names `rhei retry`");
+        assert_eq!(
+            (record.reason_code.as_str(), record.hold.as_str(), record.owed.len()),
+            ("attempts_spent", "unmet", 0)
+        );
+        assert_eq!((record.task.as_str(), record.spent, record.allowance), ("ss.1", 1, 2));
+    }
+
     /// §FS-rhei-supervisor-rewrite.10 §FS-rhei-agents.8.4: a record written before
     /// the field existed reads as before, and one with it routes as undone.
     #[test]

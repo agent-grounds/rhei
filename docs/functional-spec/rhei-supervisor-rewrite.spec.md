@@ -229,7 +229,9 @@ the supervisor did not leave. The attempt is charged against the state's
 ([§FS-rhei-supervision.3.5](rhei-supervision.spec.md#35-failed-visits)): `supervision.phase` stays `held`, the checkpoints
 stay, the visit is not spent, and the next attempt is the same visit. A
 supervisor that keeps making the change spends its budget and halts with the
-`rhei retry` recovery of [§FS-rhei-retry.2](rhei-retry.spec.md#2-grant-and-refusals). Nothing is refunded
+`rhei retry` recovery of [§FS-rhei-retry.2](rhei-retry.spec.md#2-grant-and-refusals). Its halt line names the put-back
+as what is still owed, and the `spent_visit_halt` record that follows it owes
+no file, as a restore's does ([§FS-rhei-run-json.2.1](rhei-run-json.spec.md#21-records)). Nothing is refunded
 ([§REQ-bounded-neural-work.4](../requirements/bounded-neural-work.spec.md#4-nothing-creates-capacity)).
 
 ## 10. What the Operator and the Retry Read

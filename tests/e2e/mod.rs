@@ -415,6 +415,7 @@ mod run_dry_mode_phrase_tests;
 mod run_dry_spawn_refusal_tests;
 mod run_id_conflict_tests;
 mod run_lock_wait_tests;
+mod run_parallel_fallback_record_tests;
 mod run_report_driver_labels_tests;
 mod run_report_worked_pending_tests;
 mod run_result_directory_tests;

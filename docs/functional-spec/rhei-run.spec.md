@@ -108,6 +108,20 @@ and project-wide locking, but never become candidates in that run.
   to sequential execution with a warning, exactly as for a bare single-file
   plan. `rhei validate` tests this same condition and warns before the run
   when a concurrent state would be serialized by it ([§FS-rhei-validate.4.5](rhei-validate.spec.md#45-a-layout-that-serializes-a-concurrent-state)).
+- Both layout warnings — the shared file and the fallback to sequential — are
+  the run's own records, not a line on stderr alone. Each is emitted into the
+  run's one event stream as a warn-level `message` after `run_started`, beside
+  the run's other initial validation warnings, so `--json`,
+  `runtime/events.jsonl` and the TUI journal all carry it, and each frontend
+  shows it where it shows any engine warning ([§FS-rhei-run-tui.1.8](rhei-run-tui.spec.md#18-failure-modes)).
+  `run_started` keeps reporting the parallelism the run schedules under.
+- The run report's header carries that same parallelism
+  ([§FS-rhei-run-report.2](rhei-run-report.spec.md#2-markdown-ui)). When the layout lowered it below the `--parallel` asked
+  for, its `Mode:` line puts the requested value and the reason beside the
+  number, naming the plan file relative to the workspace:
+  `Mode: agent · parallel 1 (asked for 3; every ticket lives in tasks/01-fix.md)`.
+  A run at the parallelism it asked for — a shared file included, which lowers
+  nothing — keeps the bare `Mode: agent · parallel 3`.
 
 ### 2.6. Run Lock
 

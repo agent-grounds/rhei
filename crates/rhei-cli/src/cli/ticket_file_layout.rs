@@ -34,34 +34,63 @@ fn ticket_file_layout(loaded: &LoadedPlan) -> TicketFileLayout<'_> {
     }
 }
 
-/// The `--parallel` a run of `loaded` schedules under, and the warning that
-/// says why it differs from the one asked for: every ticket in one plan file
-/// falls back to one at a time. The one decision `rhei run` and `rhei schedule`
-/// both take. §FS-rhei-run.2.5 §FS-rhei-schedule.3
-fn parallel_for_layout(loaded: &LoadedPlan, requested: usize) -> (usize, Option<String>) {
+/// The `--parallel` a run of `loaded` schedules under, as the plan's file
+/// layout decides it from the one asked for. §FS-rhei-run.2.5
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LayoutParallel {
+    /// The parallelism the run schedules under and `run_started` reports.
+    parallel: usize,
+    /// The layout warning, without its `warning: ` prefix: the run emits it as
+    /// an initial warning after `run_started`. §FS-rhei-run.2.5
+    warning: Option<String>,
+    /// Set only when the layout lowered `--parallel`: what was asked for and
+    /// why, for the run report's `Mode:` line, e.g. `asked for 3; every ticket
+    /// lives in tasks/01-fix.md`. §FS-rhei-run.2.5
+    lowered: Option<String>,
+}
+
+/// The `--parallel` a run of the plan at `input` schedules under, and the
+/// warning that says why it differs from the one asked for: every ticket in
+/// one plan file falls back to one at a time. The one decision `rhei run` and
+/// `rhei schedule` both take. §FS-rhei-run.2.5 §FS-rhei-schedule.3
+fn parallel_for_layout(input: &Path, loaded: &LoadedPlan, requested: usize) -> LayoutParallel {
     match ticket_file_layout(loaded) {
-        TicketFileLayout::AllInOne(_) if requested > 1 => (
-            1,
-            Some(
+        TicketFileLayout::AllInOne(file) if requested > 1 => LayoutParallel {
+            parallel: 1,
+            warning: Some(
                 "--parallel > 1 is not supported when every ticket lives in one plan file \
                  (risk of conflicting edits). Falling back to sequential execution."
                     .to_string(),
             ),
-        ),
+            lowered: Some(format!(
+                "asked for {requested}; every ticket lives in {}",
+                layout_file_shown(input, file).display()
+            )),
+        },
         // A project keeps parallelism, but two tickets of one rhei file are
         // still concurrent work against a single checkout — say so instead
         // of silently dropping the single-file warning. §FS-rhei-run.2.5
-        TicketFileLayout::Shared(shared) if requested > 1 => (
-            requested,
-            Some(format!(
+        TicketFileLayout::Shared(shared) if requested > 1 => LayoutParallel {
+            parallel: requested,
+            warning: Some(format!(
                 "--parallel > 1 schedules tickets from the same rhei file concurrently ({}); \
                  plan-file writes serialize on the sibling sidecar, but agents may still \
                  collide in the shared checkout.",
                 shared.display()
             )),
-        ),
-        _ => (requested, None),
+            lowered: None,
+        },
+        _ => LayoutParallel { parallel: requested, warning: None, lowered: None },
     }
+}
+
+/// `file` as the layout's messages name it: relative to the plan root, where a
+/// single-file plan is its own shared file, so its root is its directory.
+fn layout_file_shown<'f>(input: &Path, file: &'f Path) -> &'f Path {
+    let input = normalize_workspace_input(input);
+    let root =
+        if input.is_dir() { input.as_path() } else { input.parent().unwrap_or(Path::new("")) };
+    file.strip_prefix(root).unwrap_or(file)
 }
 
 /// One warning per `concurrent: true` state that the plan's file layout
@@ -86,11 +115,7 @@ fn serialized_concurrent_state_warnings(
             *held.entry(state).or_default() += 1;
         }
     }
-    // A single-file plan is its own shared file, so its root is its directory.
-    let input = normalize_workspace_input(input);
-    let root =
-        if input.is_dir() { input.as_path() } else { input.parent().unwrap_or(Path::new("")) };
-    let shown = file.strip_prefix(root).unwrap_or(file);
+    let shown = layout_file_shown(input, file);
     held.into_iter()
         .filter(|(_, count)| *count >= 2)
         .map(|(state, _)| {

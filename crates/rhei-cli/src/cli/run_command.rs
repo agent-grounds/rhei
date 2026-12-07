@@ -178,10 +178,7 @@ fn run_command(
     // §FS-rhei-run.2.5: when every ticket lives in one plan file, parallelism
     // can only schedule same-file tickets against one checkout — fall back to
     // sequential, as for a bare single-file plan. Validate reads this same layout.
-    let (effective_parallel, layout_warning) = parallel_for_layout(&loaded, opts.parallel());
-    if let Some(warning) = layout_warning {
-        eprintln!("warning: {warning}");
-    }
+    let layout = parallel_for_layout(input, &loaded, opts.parallel());
 
     // Initial validation pass.
     let mut report = rhei_validator::validate_with_machine_set(&loaded.rhei, &machines.set);
@@ -209,6 +206,9 @@ fn run_command(
     // initial warning for the selected frontend to emit after `RunStarted`.
     // §FS-rhei-validate.4 §FS-rhei-run.3
     report.warnings.dedup();
+    // The layout warning is one of them, so every record of the run carries
+    // it, not stderr alone. §FS-rhei-run.2.5
+    report.warnings.splice(0..0, layout.warning.clone());
 
     // Resolved once: it composes the profile book where no caller book won, and
     // coverage is checked over it below, where a failure only skips the check.
@@ -321,7 +321,7 @@ fn run_command(
             input,
             &mut live,
             &opts,
-            effective_parallel,
+            &layout,
             &report.warnings,
             &identity,
         )
@@ -330,7 +330,7 @@ fn run_command(
             input,
             &mut live,
             &opts,
-            effective_parallel,
+            &layout,
             &report.warnings,
             &identity,
         )

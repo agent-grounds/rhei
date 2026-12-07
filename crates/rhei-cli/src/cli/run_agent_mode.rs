@@ -449,9 +449,9 @@ fn run_agent_mode(
     input: &Path,
     live: &mut LiveRunContext,
     opts: &RunOptions,
-    max_parallel: usize,
+    layout: &LayoutParallel,
     initial_warnings: &[String],
     identity: &RunIdentity,
 ) -> MietteResult<()> {
-    drive_run(input, live, opts, max_parallel, initial_warnings, identity, AgentMode::default())
+    drive_run(input, live, opts, layout, initial_warnings, identity, AgentMode::default())
 }

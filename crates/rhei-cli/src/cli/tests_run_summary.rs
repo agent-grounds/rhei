@@ -43,6 +43,7 @@
             workspace_root: std::path::PathBuf::from("examples/test"),
             command: "rhei run .".to_string(),
             parallel: 4,
+            parallel_lowered: None,
             mode: "agent",
             initial_states: HashMap::new(),
             dry_run: false,

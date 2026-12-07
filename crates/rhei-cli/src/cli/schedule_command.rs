@@ -64,7 +64,8 @@ fn schedule_command(
         ));
     }
     // §FS-rhei-schedule.3: the run's fallback when every ticket shares one file.
-    let (parallel, layout_warning) = parallel_for_layout(&loaded, opts.parallel());
+    let LayoutParallel { parallel, warning: layout_warning, .. } =
+        parallel_for_layout(input, &loaded, opts.parallel());
     if let Some(warning) = layout_warning {
         eprintln!("warning: {warning}");
     }

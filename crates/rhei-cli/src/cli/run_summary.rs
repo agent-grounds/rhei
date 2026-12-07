@@ -406,6 +406,7 @@ struct RunReportGuard<'a> {
     workspace_root: std::path::PathBuf,
     command: String,
     parallel: usize,
+    parallel_lowered: Option<String>,
     mode: &'static str,
     initial_states: HashMap<String, String>,
     /// A dry run is side-effect-free, so the fallback writes nothing on an early
@@ -455,6 +456,7 @@ impl Drop for RunReportGuard<'_> {
                 workspace_root: self.workspace_root.clone(),
                 command: self.command.clone(),
                 parallel: self.parallel,
+                parallel_lowered: self.parallel_lowered.clone(),
                 mode: self.mode,
                 initial_states: self.initial_states.clone(),
                 dry_run: false,
@@ -658,6 +660,9 @@ pub struct RunStats {
     pub command: String,
     /// Worker parallelism for the run.
     pub parallel: usize,
+    /// What was asked for and why, when the plan's file layout lowered
+    /// `--parallel`: the `Mode:` line carries it. §FS-rhei-run.2.5
+    pub parallel_lowered: Option<String>,
     /// `"agent"` or `"callback"` execution mode.
     pub mode: &'static str,
     /// Task id → normalized state at run start, for terminal-at-start detection
@@ -738,6 +743,7 @@ pub struct RunSummaryReport {
     workspace: String,
     command: String,
     parallel: usize,
+    parallel_lowered: Option<String>,
     mode: &'static str,
     agents_spawned: u32,
     programs_spawned: u32,
@@ -973,6 +979,7 @@ impl RunSummaryReport {
             workspace: stats.workspace_root.display().to_string(),
             command: stats.command,
             parallel: stats.parallel,
+            parallel_lowered: stats.parallel_lowered,
             mode: stats.mode,
             agents_spawned: stats.agents_spawned,
             programs_spawned: stats.programs_spawned,
@@ -1107,7 +1114,12 @@ impl RunSummaryReport {
         out.push_str(&format!("Run: {when}\n"));
         out.push_str(&format!("Workspace: {}\n", self.workspace));
         out.push_str(&format!("Command: {}\n", self.command));
-        out.push_str(&format!("Mode: {} · parallel {}\n", self.mode, self.parallel));
+        out.push_str(&format!("Mode: {} · parallel {}", self.mode, self.parallel));
+        // A parallelism the operator did not ask for carries its reason. §FS-rhei-run.2.5
+        if let Some(lowered) = &self.parallel_lowered {
+            out.push_str(&format!(" ({lowered})"));
+        }
+        out.push('\n');
         if let Some(dur) = self.duration {
             out.push_str(&format!("Duration: {}\n", format_duration_long(dur)));
         }

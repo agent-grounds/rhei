@@ -3,14 +3,46 @@
 *Each release's section is generated from the pull requests merged since the
 previous release; nothing here is written by hand.*
 
-## 2. [0.7.1] - 2026-11-30
+## 2. [0.7.2] - 2026-12-07
 
-- [Offer an id in the plan slot a form the subcommand takes for what the id is](https://github.com/agent-grounds/rhei/pull/785) (PR #785)
-- [Point validate task-file errors to the owning workspace manifest](https://github.com/agent-grounds/rhei/pull/783) (PR #783)
-- [Re-read a refused log name while the worker pool waits, and spawn it once freed](https://github.com/agent-grounds/rhei/pull/784) (PR #784)
+- [Record transition ledgers deleted by narrowed resets in reset events](https://github.com/agent-grounds/rhei/pull/848) (PR #848)
+- [Keep activity deadline tests stable across a second boundary](https://github.com/agent-grounds/rhei/pull/850) (PR #850)
+- [Let a supervisor rewrite a step nothing has acted on, and put back what it may not change when its visit exits](https://github.com/agent-grounds/rhei/pull/836) (PR #836)
+- [Record reset removals relative to the run root from every plan spelling](https://github.com/agent-grounds/rhei/pull/846) (PR #846)
+- [Give every spawn its own identity, so a ticket reset during its live run spawns again in that run](https://github.com/agent-grounds/rhei/pull/840) (PR #840)
+- [Pass over a run-lock descriptor closed mid-inspection in the Linux ownership probe](https://github.com/agent-grounds/rhei/pull/845) (PR #845)
+- [Find parser-accepted task headings and keep results under the right task](https://github.com/agent-grounds/rhei/pull/843) (PR #843)
+- [Add rhei schedule: a read-only projection of a plan's whole schedule under a declared outcome policy](https://github.com/agent-grounds/rhei/pull/838) (PR #838)
+- [Write a spent visit's halt as a spent_visit_halt record after its line, and mark its row in rhei list --json](https://github.com/agent-grounds/rhei/pull/839) (PR #839)
+- [Keep precise parse remedies and the invoking command in closing help](https://github.com/agent-grounds/rhei/pull/835) (PR #835)
+- [Offer deliberate recovery for a budget journal ahead of its witness](https://github.com/agent-grounds/rhei/pull/833) (PR #833)
+- [Share TUI journal and event timestamp formatting](https://github.com/agent-grounds/rhei/pull/830) (PR #830)
+- [Read every non-creating run-lock probe through one shared probe, and stop budget recovery reading an unopenable held lock as gone](https://github.com/agent-grounds/rhei/pull/832) (PR #832)
+- [Say in the root-guard lever that XDG_STATE_HOME also places the budget witness](https://github.com/agent-grounds/rhei/pull/834) (PR #834)
+- [Quote the error text an agent's stream carried when rhei run reports an exit nothing recognizes](https://github.com/agent-grounds/rhei/pull/831) (PR #831)
+- [Take startup and live-admission run locks through one helper](https://github.com/agent-grounds/rhei/pull/828) (PR #828)
+- [Make live checkpoint fixtures tolerate healthy scheduling delays](https://github.com/agent-grounds/rhei/pull/827) (PR #827)
+- [Drive agent and callback modes through one run lifecycle and pass driver](https://github.com/agent-grounds/rhei/pull/829) (PR #829)
+- [Write a callback's transition.timestamp with the agent log's UTC formatter, so the two cannot disagree about an instant](https://github.com/agent-grounds/rhei/pull/826) (PR #826)
+- [Release every e2e test lock through a guard that unlocks before it closes, so a sibling test's spawn cannot keep a dropped lock held](https://github.com/agent-grounds/rhei/pull/825) (PR #825)
+- [Refuse unsafe YAML block scalar input placements by name](https://github.com/agent-grounds/rhei/pull/820) (PR #820)
+- [Park a Claude limit whose reset is printed with a date, within its period](https://github.com/agent-grounds/rhei/pull/823) (PR #823)
+- [Recognize a Codex model at capacity as provider unavailability, so the run waits and spawns the step again](https://github.com/agent-grounds/rhei/pull/821) (PR #821)
+- [Stop reading a PATH-editing python3 launcher's entries as rhei's in the running-rhei e2e tests, so they pass on a pyenv machine](https://github.com/agent-grounds/rhei/pull/822) (PR #822)
+- [Say the run journal's columns are two-space separated and unpadded, show its examples as the lines rhei run writes, and stop calling it fixed-column](https://github.com/agent-grounds/rhei/pull/819) (PR #819)
+- [Pass over a stalled or unpromptable ticket before giving a non-concurrent state's claim, so the next sibling takes the state within the pass](https://github.com/agent-grounds/rhei/pull/818) (PR #818)
+- [Report a member published mid-run outside the --rhei scope as locked and not scheduled, not as admitted](https://github.com/agent-grounds/rhei/pull/814) (PR #814)
+- [Deliver a TUI message away from the render thread, so an agent that is not reading its stdin no longer freezes the screen](https://github.com/agent-grounds/rhei/pull/810) (PR #810)
+- [Keep spawned workers on the running Rhei](https://github.com/agent-grounds/rhei/pull/809) (PR #809)
+- [Make remove dry runs refuse live runs](https://github.com/agent-grounds/rhei/pull/800) (PR #800)
+- [Keep a running agent's pipes open and judge its outcome as usual when a write to its log fails, and mark the gap](https://github.com/agent-grounds/rhei/pull/794) (PR #794)
+- [Fill a free --parallel slot when work becomes ready while other workers run](https://github.com/agent-grounds/rhei/pull/793) (PR #793)
+- [Write one transitions.log usage line per invocation, on its final report](https://github.com/agent-grounds/rhei/pull/792) (PR #792)
+- [List a live run waiting on a gate or a poll as waiting, with what it waits on and its next attempt](https://github.com/agent-grounds/rhei/pull/790) (PR #790)
 
 ## 3. Older releases
 
+- [0.7.1](changelog/0.7.1.md) - 2026-11-30: 3 pull requests.
 - [0.7.0](changelog/0.7.0.md) - 2026-11-25: 9 pull requests.
 - [0.6.6](changelog/0.6.6.md) - 2026-11-23: 9 pull requests.
 - [0.6.5](changelog/0.6.5.md) - 2026-11-16: 41 pull requests.

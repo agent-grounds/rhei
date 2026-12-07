@@ -108,8 +108,6 @@ fn names_file(text: &str, relative: &str) -> bool {
 /// asked for and why it was lowered. §FS-rhei-run.2.5 §FS-rhei-run-report.2
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #852: the fallback is only eprintln!ed, so --json, events.jsonl and the \
-            report's Mode: line never name it; implement removes this"]
 fn run_parallel_fallback_is_recorded_in_json_events_and_report() {
     let all_in_one = format!("{}\n{}\n{}", ticket(1), ticket(2), ticket(3));
     let (_dir, ws, machine) = fix_plan("run-852-fallback", &[("01-fix.md", all_in_one)]);
@@ -144,8 +142,6 @@ fn run_parallel_fallback_is_recorded_in_json_events_and_report() {
 /// Nothing was lowered, so the `Mode:` line stays bare. §FS-rhei-run.2.5
 #[cfg(unix)]
 #[test]
-#[ignore = "red until #852: the shared-file warning is only eprintln!ed, so --json and \
-            events.jsonl never name it; implement removes this"]
 fn run_parallel_shared_file_warning_is_recorded_in_json_and_events() {
     let shared = format!("{}\n{}", ticket(1), ticket(2));
     let (_dir, ws, machine) =

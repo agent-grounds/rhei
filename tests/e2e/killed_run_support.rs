@@ -25,7 +25,9 @@ pub const PATIENCE: Duration = Duration::from_secs(60);
 /// wrote before it spawned this attempt. While `hold-<state>` exists the worker
 /// stays inside its visit (`exec sleep`, so the parent-death signal reaches
 /// it); with `straggler` present it first leaves a child in its group that
-/// ignores `SIGTERM`. Otherwise it writes a result where one is asked for - an
+/// ignores `SIGTERM`. Where `output-<state>` names a path under the rhei, an
+/// agent writes `PARTIAL` there before it holds and `FINISHED` once it runs to
+/// its end. Otherwise it writes a result where one is asked for - an
 /// agent at the path its prompt's `## Result` names, a program (no prompt) at
 /// `$RHEI_RESULT_PATH` - and exits 0.
 const WORKER: &str = r#"#!/bin/sh
@@ -42,7 +44,13 @@ if [ -n "$root" ]; then
     [ -e "$record" ] && cp "$record" "$fixture/seen/$state-$n.json"
   done
 fi
+out=''
+if [ -n "$root" ] && [ -e "$fixture/output-$state" ]; then
+  out="$root/$(cat "$fixture/output-$state")"
+  mkdir -p "$(dirname "$out")"
+fi
 if [ -e "$fixture/hold-$state" ]; then
+  if [ -n "$out" ]; then printf 'PARTIAL\n' > "$out"; fi
   if [ -e "$fixture/straggler" ]; then
     (trap '' TERM; exec sleep 300) &
     printf '%s\n' "$!" > "$fixture/pids/straggler"
@@ -51,6 +59,7 @@ if [ -e "$fixture/hold-$state" ]; then
   mv "$fixture/pids/$state.tmp" "$fixture/pids/$state"
   exec sleep 300
 fi
+if [ -n "$out" ]; then printf 'FINISHED\n' > "$out"; fi
 result_path=''
 if [ -n "$root" ]; then
   result_path="$(printf '%s\n' "$prompt" | sed -n '/^## Result$/,/^## /s/^- `\([^`]*\)`$/\1/p')"
@@ -120,6 +129,33 @@ transitions:
     condition: pollAttempts >= pollMaxAttempts
 "#;
 
+/// The issue #854 machine: the first state is an agent's that declares an
+/// output, and its edge leads to a gate, so a reused output is not overwritten
+/// by a later state. §FS-rhei-agent-visit-pairing.6.1
+const OUTPUT_MACHINE: &str = r#"name: killed-output
+version: 1
+states:
+  work:
+    initial: true
+    description: Write the output
+    agent: mock
+    agent_timeout: 120s
+    outputs:
+      - name: out
+        path: runtime/out.md
+  check:
+    gating: true
+    description: A person checks the output
+  done:
+    final: true
+    description: Done
+transitions:
+  - from: work
+    to: check
+  - from: check
+    to: done
+"#;
+
 /// One killed-run workspace: `dir` holds the worker's own files, `workspace`
 /// the plan.
 pub struct Fixture {
@@ -150,6 +186,19 @@ impl Fixture {
     /// One ticket parked in the agent poll state `waiting`.
     pub fn poll(prefix: &str) -> Self {
         Self::with_machine(prefix, POLL_MACHINE, "waiting")
+    }
+
+    /// One ticket in `work`, whose worker writes the declared `runtime/out.md`
+    /// before it holds. Read it with [`Self::declared_output`].
+    pub fn with_output(prefix: &str) -> Self {
+        let fixture = Self::with_machine(prefix, OUTPUT_MACHINE, "work");
+        fs::write(fixture.path("output-work"), "runtime/out.md").expect("write output flag");
+        fixture
+    }
+
+    /// What `work`'s declared output holds now.
+    pub fn declared_output(&self) -> String {
+        fs::read_to_string(self.workspace.join("runtime/out.md")).unwrap_or_default()
     }
 
     fn with_machine(prefix: &str, machine: &str, initial: &str) -> Self {
@@ -378,6 +427,16 @@ pub fn wait_group_gone(pgid: i32, patience: Duration) -> bool {
         std::thread::sleep(Duration::from_millis(50));
     }
     true
+}
+
+/// Kills group `pgid` when dropped, so a case that fails before it stops what
+/// a killed run left behind leaves no process running. §DA-supervised-process-groups
+pub struct KillGroupOnDrop(pub i32);
+
+impl Drop for KillGroupOnDrop {
+    fn drop(&mut self) {
+        kill_group(self.0);
+    }
 }
 
 pub fn kill_group(pgid: i32) {

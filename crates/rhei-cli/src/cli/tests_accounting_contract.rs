@@ -8,6 +8,13 @@ fn accounting_session_ids_are_extracted_only_from_typed_agent_events() {
             r#"{"type":"result","session_id":"claude-session"}"#,
             "claude-session",
         ),
+        // Claude Code names its session before any work, so a turn that never
+        // reaches `result` still has one. §FS-rhei-cost-accounting.3.4.2
+        (
+            AgentUsageExtractor::Claude,
+            r#"{"type":"system","subtype":"init","session_id":"claude-init"}"#,
+            "claude-init",
+        ),
         (
             AgentUsageExtractor::Codex,
             r#"{"type":"thread.started","thread_id":"codex-thread"}"#,
@@ -25,11 +32,62 @@ fn accounting_session_ids_are_extracted_only_from_typed_agent_events() {
         assert_eq!(session.store_path, None);
     }
 
-    assert!(extract_cli_session_from_output_line(
-        AgentUsageExtractor::Codex,
-        r#"{"type":"item.completed","thread_id":"not-a-session-event"}"#,
-    )
-    .is_none());
+    for (extractor, line) in [
+        (
+            AgentUsageExtractor::Codex,
+            r#"{"type":"item.completed","thread_id":"not-a-session-event"}"#,
+        ),
+        // Claude Code's other events carry a `session_id` too, but only the
+        // init and the result name the session. §FS-rhei-cost-accounting.3.4.2
+        (
+            AgentUsageExtractor::Claude,
+            r#"{"type":"system","subtype":"api_retry","session_id":"not-a-session-event"}"#,
+        ),
+        (
+            AgentUsageExtractor::Claude,
+            r#"{"type":"assistant","session_id":"not-a-session-event"}"#,
+        ),
+        (AgentUsageExtractor::Claude, r#"{"type":"system","subtype":"init","session_id":""}"#),
+    ] {
+        assert!(extract_cli_session_from_output_line(extractor, line).is_none(), "{line}");
+    }
+}
+
+/// Each typed event replaces the id an earlier one recorded: the init's id
+/// stands until a result names the session the turn ended in, and an event
+/// that names none leaves it. §FS-rhei-cost-accounting.3.4.2
+#[test]
+fn claude_session_capture_keeps_the_init_id_until_a_result_names_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let capture = AgentUsageCapture {
+        extractor: AgentUsageExtractor::Claude,
+        replace_usage_capture: false,
+        path: dir.path().join("usage.jsonl"),
+        invocation_id: "1::work::claude-code::visit-1".to_string(),
+        task_id: "1".to_string(),
+        state: "work".to_string(),
+        agent: "claude-code".to_string(),
+        provider: Some("anthropic".to_string()),
+        model: Some("claude-sonnet-4-6".to_string()),
+        price_book: builtin_price_book(),
+        slot: 0,
+        cli_session: Arc::new(Mutex::new(None)),
+    };
+    let observed = |line: &str| {
+        capture_cli_session_from_output(&capture, line);
+        capture.cli_session.lock().expect("session capture").clone().map(|session| session.id)
+    };
+
+    let init = r#"{"type":"system","subtype":"init","session_id":"opened"}"#;
+    assert_eq!(observed(init).as_deref(), Some("opened"), "the init line names the session");
+    for unnamed in [
+        r#"{"type":"system","subtype":"api_retry","session_id":"retried"}"#,
+        r#"{"type":"result","result":"ok"}"#,
+    ] {
+        assert_eq!(observed(unnamed).as_deref(), Some("opened"), "{unnamed} names no session");
+    }
+    let result = r#"{"type":"result","session_id":"closed","result":"ok"}"#;
+    assert_eq!(observed(result).as_deref(), Some("closed"), "the result wins over its init");
 }
 
 #[test]

@@ -321,6 +321,9 @@ mod parallel_target_override_tests;
 mod parallel_task_cap_tests;
 mod parent_prior_children_tests;
 mod plan_slot_id_tests;
+// Unix file modes are what a plan rewrite keeps. §FS-rhei-transition-cmd.3.6
+#[cfg(unix)]
+mod plan_rewrite_mode_tests;
 mod poll_budget_result_tests;
 mod poll_resume_program_tests;
 mod poll_wait_outcome_tests;

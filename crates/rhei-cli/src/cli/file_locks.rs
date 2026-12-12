@@ -195,8 +195,16 @@ fn split_byte_order_mark(raw: &str) -> (&str, &str) {
 /// back, and the caller's sidecar stays held across all of them. A failure that
 /// is not a refusal, or a refusal that outlasts `rhei_core::open_handle::PATIENCE`,
 /// is returned as the last attempt met it, the destination untouched.
+///
+/// The staged file first takes the permissions of the file it replaces: to its
+/// author the replacement is the same file, not a temp file private to its
+/// owner. That is best effort, as for `rhei new`, so a filesystem that refuses
+/// it does not fail the write. §FS-rhei-transition-cmd.3.6
 // §AR-agent-orchestrator-workflow.3.3.1 §AR-agent-orchestrator-workflow.3.3.1.1
 fn persist_locked(tmp: tempfile::NamedTempFile, path: &Path) -> Result<(), tempfile::PersistError> {
+    if let Ok(existing) = fs::metadata(path) {
+        let _ = tmp.as_file().set_permissions(existing.permissions());
+    }
     let wait = rhei_core::open_handle::Wait::start();
     let mut staged = tmp;
     loop {

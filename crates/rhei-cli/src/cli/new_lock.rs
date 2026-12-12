@@ -102,10 +102,10 @@ fn new_create_lock_path(target: &Path) -> PathBuf {
 /// window or retry on mandatory-lock platforms.
 // §FS-rhei-new.4 §FS-rhei-new.5.1
 fn write_plan_file_atomically(path: &Path, contents: &str) -> MietteResult<()> {
-    let Ok(existing) = fs::metadata(path) else {
+    if fs::metadata(path).is_err() {
         return fs::write(path, contents)
             .map_err(|err| file_io_report(path, "failed to write", err));
-    };
+    }
     let parent = path.parent().unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|err| {
         miette!(help = temp_write_help(), "failed to create temp file next to {}: {err}",
@@ -113,9 +113,7 @@ fn write_plan_file_atomically(path: &Path, contents: &str) -> MietteResult<()> {
     })?;
     tmp.write_all(contents.as_bytes())
         .map_err(|err| miette!(help = temp_write_help(), "failed to write temp file: {err}"))?;
-    // The replacement is the same file to its author, so it keeps the file's
-    // own permissions rather than a temp file's private ones.
-    let _ = tmp.as_file().set_permissions(existing.permissions());
+    // Keeps the file's own permissions, as every plan rewrite does. §FS-rhei-transition-cmd.3.6
     persist_locked(tmp, path).map_err(|err| {
         miette!(help = temp_write_help(), "failed to persist {}: {err}", display_path(path))
     })?;

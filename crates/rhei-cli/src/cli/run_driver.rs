@@ -195,12 +195,13 @@ fn drive_run<M: RunMode>(
     input: &Path,
     live: &mut LiveRunContext,
     opts: &RunOptions,
-    max_parallel: usize,
+    layout: &LayoutParallel,
     initial_warnings: &[String],
     identity: &RunIdentity,
     mut mode: M,
 ) -> MietteResult<()> {
     use rhei_tui::RunEvent;
+    let max_parallel = layout.parallel;
 
     let workspace_root = run_execution_root(input);
     let runtime_dir = workspace_root.join("runtime");
@@ -223,6 +224,7 @@ fn drive_run<M: RunMode>(
         workspace_root: workspace_root.clone(),
         command: command.clone(),
         parallel: max_parallel,
+        parallel_lowered: layout.lowered.clone(),
         mode: M::NAME,
         initial_states: initial_states.clone(),
         dry_run: opts.dry_run(),
@@ -479,6 +481,7 @@ fn drive_run<M: RunMode>(
             workspace_root: scene.workspace_root.clone(),
             command,
             parallel: max_parallel,
+            parallel_lowered: layout.lowered.clone(),
             mode: M::NAME,
             initial_states,
             dry_run: opts.dry_run(),

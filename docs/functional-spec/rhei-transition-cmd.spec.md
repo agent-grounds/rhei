@@ -203,6 +203,7 @@ compare-and-swap and every mutable guard before computing any effect.
     `runtime/results/<task-id>.md` already has content or `--result` carried a
     message. Neither, and the transition is refused with the plan untouched.
 13. Rewrite the task's `**State:**` line to the new state value (with counted-visit suffix when applicable) and write the file atomically (temp file + rename).
+    The file keeps its own permissions ([§FS-rhei-transition-cmd.3.6](rhei-transition-cmd.spec.md#36-a-rewrite-keeps-the-files-permissions)).
     Someone reading the file does not fail the write. Windows refuses to
     replace a file another process has open - an editor, `rhei list`, the
     dashboard, a run reading its plan - where Linux and macOS never do. There
@@ -425,6 +426,27 @@ other verbs are unchanged too: `rhei next`, `rhei complete` and `rhei run` never
 leave a gating state, and a `rhei complete` refused at such a gate names the
 same two commands ([§FS-rhei-complete.4](rhei-complete.spec.md#4-behavior)). The live dashboard's gate release is a
 human transition, so it takes this refusal as well ([§FS-rhei-viz.5.1](rhei-viz.spec.md#51-human-gate-transitions)).
+
+### 3.6. A Rewrite Keeps the File's Permissions
+
+The file a transition writes is the same plan or task file that was there
+before it, so it keeps that file's own permissions. A fresh temp file is
+private to its owner; the replacement of step 13 takes the permissions of the
+file it replaces before the rename. A plan at `644` stays at `644`, a
+group-writable `664` stays group-writable, and an executable bit stays set.
+The terminal finalization of step 15 replaces the file the same way, and so
+does every other plan-writing verb that shares step 13's replacement:
+`rhei complete`, the `**Assignee:**` a `rhei next` claim writes, a gate
+answer, a release, and the rest.
+
+This matters because nothing else would show the loss. Git does not record a
+`644` that became `600`, so `git status` stays clean, and the next reader of a
+shared checkout, a service account or a dashboard just gets `Permission
+denied`.
+
+Keeping them is best effort, as it is when `rhei new` replaces a plan
+([§FS-rhei-new.5.1](rhei-new.spec.md#51-a-create-is-verified-not-assumed)). Where the filesystem refuses to set them, the rewrite still
+goes ahead and the file takes what the platform gives it.
 
 ## 4. Compare-and-Swap Conflicts
 

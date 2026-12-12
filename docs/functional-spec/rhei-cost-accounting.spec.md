@@ -272,8 +272,9 @@ they report about one.
 
 When structured agent output exposes a native session identity, the invocation
 record carries `cli_session.id`. Built-in extractors recognize Claude Code's
-result `session_id`, Codex's `thread.started.thread_id`, and Pi's
-`session.id`. `cli_session.store_path` is optional and is written only when
+`system`/`init` and `result` `session_id`, Codex's `thread.started.thread_id`,
+and Pi's `session.id`; [§FS-rhei-cost-accounting.3.4.2](rhei-cost-accounting.spec.md#342-which-event-names-the-session) says when each is read and which one a
+record keeps. `cli_session.store_path` is optional and is written only when
 Rhei can derive the native transcript path confidently. The whole
 `cli_session` field is absent when no id was exposed; neither it nor
 `store_path` is serialized as `null`. Session capture is independent of the
@@ -303,6 +304,38 @@ This is already what `rhei summary` does with these records
 nothing instead is not reporting an unknown: a consumer reading no elapsed time
 counts the invocation as instantaneous, so a surface that omits it hands back a
 zero that was never true.
+
+#### 3.4.2. Which Event Names the Session
+
+The session id is taken from the agent's output while it runs, not when the
+invocation ends. So a record carries it however the invocation ended: a clean
+exit, a crash or other non-zero exit, a provider limit, an interruption, or
+Rhei killing the agent on its `agent_timeout`. Each built-in extractor reads it
+only from these typed events, and never from another line that happens to
+carry a field of the same name:
+
+| Family | Events that name the session |
+| --- | --- |
+| `claude-code` | `{"type":"system","subtype":"init"}`, which opens a turn, and `{"type":"result"}`, which closes it, each by its `session_id` |
+| `codex` | `thread.started`, by its `thread_id` |
+| `pi` | `session`, by its `id` |
+
+Claude Code prints its `init` event before any work. A turn cut off before its
+`result` is therefore still recorded with the session it ran in, and a
+consumer that locates the transcript by that id finds the work the turn did.
+
+An event whose id is absent or empty names nothing. It leaves the id that an
+earlier event recorded in place.
+
+When one invocation prints more than one id, the **last** one wins. Each event
+replaces the id that an earlier one recorded, so the record names the session
+the agent last announced. For Claude Code, this means a turn's `result` id wins
+over its `init` id if the two ever differ, as they could for a resumed session.
+The result names the session the turn *ended* in. That session's transcript
+holds the end of the turn, and it is the session a resume of this invocation
+would continue. With stream-json input, each later turn's `init` and `result`
+replace the earlier id in the same way, whether or not that turn's usage
+replaces the earlier cumulative usage events ([§FS-rhei-cost-accounting.3.4](rhei-cost-accounting.spec.md#34-timing-and-agent-cli-session)).
 
 ### 3.5. Run Attribution
 

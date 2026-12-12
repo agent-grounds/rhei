@@ -103,12 +103,10 @@ node_policy:                         # required: maps nodes to profiles
     - match: { type: <kind>, level: <n> }
       profile: <profile-name>
 
-# Optional: platform-specific callback mappings
+# Optional: what a logical callback name runs (rhei runs only `cli`)
 # callbacks:
 #   cli:
-#     <callback-name>: <implementation-path>
-#   nodejs:
-#     <callback-name>: <implementation-path>
+#     <callback-name>: <shell command>
 ```
 
 When a machine declares `models`, each state may either:
@@ -193,7 +191,7 @@ The state machine writer follows this process:
 
 7. **Add safety paths.** For every profile, ensure every non-final state in `allowed` has a path to a final state in `allowed`, using only transitions whose `to` is also in `allowed`. Add cancellation transitions. Add recovery/retry paths for phases that can fail.
 
-8. **Add callbacks (optional).** If the project uses programmatic transitions, assign `on_leave` and `on_enter` callback names to transitions that integrate with external systems.
+8. **Add callbacks (optional).** If the project uses programmatic transitions, assign `on_leave` and `on_enter` callbacks to transitions that integrate with external systems: a `cli:<command>` value, or a logical name with a `callbacks.cli` entry. Rhei refuses any other callback when it loads the machine ([§FS-rhei-transitions.4.7.1](rhei-transitions.spec.md#471-what-rhei-runs)).
 
 9. **Validate the design.**
    - Every profile declares an `initial` and a non-empty `allowed` set.

@@ -5,6 +5,9 @@
 //! The fixture is the one agent-grounds/rhei#852 reported: three top-level
 //! tickets in one `tasks/01-fix.md`, one `concurrent: true` program state, run
 //! with `--parallel 3 --until-idle --json`. §FS-rhei-run.2.5
+//!
+//! Unix only, as `mod.rs` declares it: the program state runs `sh`, and every
+//! helper here serves those tests alone.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -106,7 +109,6 @@ fn names_file(text: &str, relative: &str) -> bool {
 /// `runtime/events.jsonl` each carry one warn-level `message` naming the
 /// fallback after `run_started`, and the report's `Mode:` line says what was
 /// asked for and why it was lowered. §FS-rhei-run.2.5 §FS-rhei-run-report.2
-#[cfg(unix)]
 #[test]
 fn run_parallel_fallback_is_recorded_in_json_events_and_report() {
     let all_in_one = format!("{}\n{}\n{}", ticket(1), ticket(2), ticket(3));
@@ -140,7 +142,6 @@ fn run_parallel_fallback_is_recorded_in_json_events_and_report() {
 /// Two of three tickets share `tasks/01-fix.md`: the run keeps `--parallel 3`
 /// and its shared-file warning is a warn-level `message` in both streams too.
 /// Nothing was lowered, so the `Mode:` line stays bare. §FS-rhei-run.2.5
-#[cfg(unix)]
 #[test]
 fn run_parallel_shared_file_warning_is_recorded_in_json_and_events() {
     let shared = format!("{}\n{}", ticket(1), ticket(2));
@@ -170,7 +171,6 @@ fn run_parallel_shared_file_warning_is_recorded_in_json_and_events() {
 
 /// The control: one file per ticket runs at `parallel 3` with no layout
 /// warning in either stream and a bare `Mode:` line. §FS-rhei-run-report.2
-#[cfg(unix)]
 #[test]
 fn run_parallel_split_plan_records_no_layout_warning() {
     let (_dir, ws, machine) = fix_plan(

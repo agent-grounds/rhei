@@ -116,6 +116,15 @@ error naming its line
    reported rather than made an error.
    [§FS-rhei-transitions.4.10](rhei-transitions.spec.md#410-callback-time-bound)
 
+   Machine validation refuses an `on_leave` or `on_enter` that rhei could not
+   run, naming the edge `<from> -> <to>`, the field and the value as authored:
+   a `js:`, `py:` or `java:` value, and a logical name that `callbacks.cli`
+   does not map. It refuses a `callbacks:` mapping of another shape, and a
+   `cli` entry that is empty or is a reference rather than a command, naming
+   the entry. Each would otherwise pass here and fail at the first transition
+   that runs it.
+   [§FS-rhei-transitions.4.7.1](rhei-transitions.spec.md#471-what-rhei-runs) [§FS-rhei-transitions.4.8](rhei-transitions.spec.md#48-callback-mappings)
+
    Validation reads the project's retirement record, `metadata.retiredTickets`
    ([§FS-rhei-remove.5.1](rhei-remove.spec.md#51-where-it-is-recorded)), and refuses three things about it, each naming the
    key: a value that is not a retirement map — the key is reserved, so a

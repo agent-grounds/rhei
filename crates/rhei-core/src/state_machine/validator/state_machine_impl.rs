@@ -47,6 +47,7 @@ impl StateMachine {
         self.validate_program_configuration()?;
         self.validate_exit_code_overlaps()?;
         self.validate_callback_bounds()?;
+        self.validate_callbacks()?;
         self.validate_snapshot_configuration()?;
         self.validate_tooling_configuration()?;
         self.validate_template_conditions()?;

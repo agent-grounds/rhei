@@ -147,6 +147,8 @@ fn no_callbacks_flag_skips_callback_execution() {
     assert_eq!(task.state.as_str(), "completed");
 }
 
+/// A platform rhei ships no host for is refused when the machine loads, naming the
+/// edge and the value, so the transition never starts. §FS-rhei-transitions.4.7.1
 #[test]
 fn callback_unknown_platform_produces_clear_error() {
     let machine_yaml = r#"name: bad-callback
@@ -180,15 +182,12 @@ transitions:
     assert!(!result.status.success(), "transition should fail for unknown callback platform");
     let normalized = normalize_for_assertions(&result.stderr);
     assert!(
-        normalized.contains("unknown callback platform"),
-        "should report unknown platform; got:\n{}",
+        normalized.contains("the edge 'pending -> in-progress' has on_leave 'js:someFunction'")
+            && normalized.contains("no host for 'js:'"),
+        "should refuse the machine naming the edge, the callback and its platform; got:\n{}",
         result.stderr
     );
-    assert!(
-        normalized.contains("js:someFunction"),
-        "should include the callback identifier; got:\n{}",
-        result.stderr
-    );
+    assert_eq!(fs::read_to_string(&plan_path).expect("read plan"), plan, "the ticket did not move");
 }
 
 #[test]

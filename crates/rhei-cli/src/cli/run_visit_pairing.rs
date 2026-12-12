@@ -131,25 +131,30 @@ fn pair_orphaned_record(
 }
 
 impl InvocationCompletion<'_> {
-    /// An invocation's own names, or `None` when the ledger that numbers them
-    /// cannot be read. §FS-rhei-agents.8.1
-    fn own_names(&self, resolved: &ResolvedAgent) -> Option<Vec<PathBuf>> {
-        let task_id = self.task.id.to_string();
-        let number = resolve_log_number(
+    /// The number this visit's logs and records are named with, or `None` when
+    /// the ledger that numbers them cannot be read. §FS-rhei-agents.8.1
+    fn log_number(&self) -> Option<LogNumber> {
+        resolve_log_number(
             self.machine,
             self.state_name,
             self.visit_count,
             self.artifact_root,
             self.runtime_dir,
-            &task_id,
+            &self.task.id.to_string(),
             // Read before the move out is written, with the **State:** it is read with. §FS-rhei-agents.8.1
             Stay::of(self.machine, self.state_name, self.current_state_raw),
         )
-        .ok()?;
+        .ok()
+    }
+
+    /// An invocation's own names, or `None` when the ledger that numbers them
+    /// cannot be read. §FS-rhei-agents.8.1
+    fn own_names(&self, resolved: &ResolvedAgent) -> Option<Vec<PathBuf>> {
+        let number = self.log_number()?;
         let identity = resolved_agent_log_identity(resolved);
         Some(own_spawn_record_names(
             self.runtime_dir,
-            &task_id,
+            &self.task.id.to_string(),
             self.state_name,
             identity.as_deref(),
             number,

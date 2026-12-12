@@ -162,6 +162,15 @@ fn classify_taken_log(
         .unwrap_or(TakenLog::Unaccounted)
 }
 
+/// Whether `plan`'s log is taken and a start record of a run killed outright
+/// names it: the candidates [`classify_taken_log`] sorts, before any verdict.
+/// The first-visit test asks this and, finding one, leaves the visit to its
+/// spawn site, which resumes or refuses it rather than reusing what the killed
+/// attempt wrote. §FS-rhei-agent-visit-pairing.6.1
+fn killed_run_names_log(plan: &SpawnPlan, task_root: &Path) -> bool {
+    plan.log.exists() && !killed_starts(&evidence_root_for(task_root), &plan.log).is_empty()
+}
+
 impl KilledStart {
     /// What this one start record says, once its group is known to be gone or
     /// unrecorded. §FS-rhei-evidence.11.1

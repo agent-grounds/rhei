@@ -287,3 +287,70 @@ fn a_summary_counts_no_time_for_a_killed_attempt() {
         "a killed attempt has no duration to print\n{summary}"
     );
 }
+
+/// Issue #854: a first visit killed after it wrote its declared output is not
+/// reused as finished work. The output is the killed attempt's partial work,
+/// so the rerun resumes the visit as its next attempt, which writes it anew.
+// §FS-rhei-agent-visit-pairing.6.1 §FS-rhei-agents.8.1.1
+#[test]
+fn a_first_visit_killed_after_writing_its_output_resumes_instead_of_reusing_it() {
+    let fx = Fixture::with_output("killed-run-output");
+    fx.hold("work");
+    let mut first = fx.spawn_run("first");
+    let pgid = fx.wait_for_hold("work", 1, &mut first, "first");
+    fx.kill_run_and_settle(first, pgid, "first");
+    assert_eq!(fx.declared_output(), "PARTIAL\n", "fixture: the killed attempt wrote it");
+
+    fx.release("work");
+    let (status, output) = fx.run_to_end("second");
+    assert!(status.success(), "the rerun should resume the visit\n{output}");
+    assert!(
+        !output.contains("reusing first-visit outputs"),
+        "the killed attempt's output is not first-visit work\n{output}"
+    );
+    assert!(
+        output.contains("the previous attempt was killed together with its run"),
+        "the re-spawn names the kill\n{output}"
+    );
+    assert_eq!(fx.starts("work"), 2, "the killed visit runs once more");
+    assert_eq!(
+        fx.logs_of("work"),
+        ["task-workspace.1-work-attempt2.log", "task-workspace.1-work.log"],
+        "the visit resumes as its next attempt, beside the kept log"
+    );
+    assert_eq!(fx.declared_output(), "FINISHED\n", "the resumed attempt wrote the output");
+    fx.assert_state("check");
+}
+
+/// Issue #854: while the killed worker's group still runs, a first visit that
+/// wrote its declared output is refused, not reused: the run lists what to stop
+/// and moves nothing on what that worker may still be writing.
+// §FS-rhei-agent-visit-pairing.6.1 §FS-rhei-evidence.11.3
+#[test]
+fn a_first_visit_killed_after_writing_its_output_is_refused_while_its_group_runs() {
+    let fx = Fixture::with_output("killed-run-output-straggler");
+    fx.hold("work");
+    std::fs::write(fx.path("straggler"), "").expect("write straggler flag");
+    let mut first = fx.spawn_run("first");
+    let pgid = fx.wait_for_hold("work", 1, &mut first, "first");
+    let _group = KillGroupOnDrop(pgid);
+    first.0.kill().expect("SIGKILL rhei run");
+    first.0.wait().expect("reap rhei run");
+    let straggler = std::fs::read_to_string(fx.path("pids/straggler")).expect("straggler pid");
+    assert!(group_alive(pgid), "fixture: the straggler keeps the group alive");
+
+    fx.release("work");
+    let (status, output) = fx.run_to_end("second");
+    assert!(!status.success(), "a live group refuses\n{output}");
+    assert!(
+        output.contains(
+            "belongs to a worker whose run was killed, and its process group still has processes"
+        ),
+        "the refusal names the live group\n{output}"
+    );
+    assert!(output.contains(straggler.trim()), "it lists the straggler's pid\n{output}");
+    assert!(!output.contains("reusing first-visit outputs"), "{output}");
+    assert_eq!(fx.starts("work"), 1, "no second worker beside the first");
+    assert_eq!(fx.declared_output(), "PARTIAL\n", "nothing moved on it");
+    fx.assert_state("work");
+}

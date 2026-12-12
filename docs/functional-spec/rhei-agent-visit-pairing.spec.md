@@ -156,6 +156,29 @@ skips, including in a run that spawns unrelated work, without rewriting the
 accepted files. Re-entry continues to require current-visit proof under
 [§FS-rhei-agents.3.2](rhei-agents.spec.md#32-completion-condition).
 
+### 6.1. A Visit Cut Off by a Killed Run
+
+A run killed outright writes no spawn record for the visit it cut off, but its
+evidence is that record's stand-in. When the log the invocation's next attempt
+is planned under is taken and a start record of a run killed outright names it
+(conditions 1 and 2 of [§FS-rhei-evidence.11.1](rhei-evidence.spec.md#111-the-conditions), and the `log_path` half of 4),
+the state already ran in this visit, and this branch does not apply, whatever
+the killed attempt left at the declared outputs. Those files are that attempt's
+partial work, not seeded work. The invocation goes to its spawn site, which
+resumes the killed attempt as its next one ([§FS-rhei-agents.8.1.1](rhei-agents.spec.md#811-an-agent-killed-with-its-run)) or refuses
+it in the case [§FS-rhei-evidence.11.3](rhei-evidence.spec.md#113-when-the-evidence-does-not-account-for-the-log) names: while anything in the killed
+worker's group still runs, the ticket stays and the refusal lists what to stop.
+No first-visit note is printed for it.
+
+The evidence is read only while the log is taken, as at the spawn site. When
+nothing is at that name, because the log was moved away, or when no such start
+record names the taken log, as in a workspace whose spawns predate spawn
+records, the branch is as it was. So it is for a killed run no run has finalized yet: until one has,
+a reading that writes nothing finds no such start record ([§FS-rhei-evidence.11.1](rhei-evidence.spec.md#111-the-conditions))
+and predicts the reuse, while `rhei run` finalizes before it decides
+([§FS-rhei-evidence.9.3](rhei-evidence.spec.md#93-a-run-killed-outright)), so the run itself never reuses the killed attempt's
+outputs.
+
 ## 7. Nothing Persisted
 
 The orphaned record keeps its name, `worker` and `log`, so it still says which

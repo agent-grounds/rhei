@@ -64,8 +64,9 @@ impl InvocationCompletion<'_> {
     /// when the pairing is unique. Only when the state has no record at all at the current move
     /// count, and no own record of any visit establishes an earlier one, does an
     /// upgraded workspace retain the legacy first-visit interpretation; moves
-    /// through other states do not establish re-entry.
-    // §FS-rhei-agents.3.2 §FS-rhei-transitions.4.3
+    /// through other states do not establish re-entry. A killed run's evidence
+    /// for this visit stands in for the record that run never wrote.
+    // §FS-rhei-agents.3.2 §FS-rhei-transitions.4.3 §FS-rhei-agent-visit-pairing.6.1
     // §FS-rhei-agent-visit-pairing.2 §FS-rhei-agent-visit-pairing.3 §FS-rhei-agent-visit-pairing.6
     fn work_eligibility(&self, resolved: &ResolvedAgent) -> Option<VisitWork> {
         let task_id = self.task.id.to_string();
@@ -86,8 +87,31 @@ impl InvocationCompletion<'_> {
         if self.paired_with(&own_names) {
             return Some(VisitWork::PairedRecord);
         }
-        (own.is_none() && !self.visit_pairing().ran_this_visit && !self.has_prior_state_visit())
+        (own.is_none()
+            && !self.visit_pairing().ran_this_visit
+            && !self.has_prior_state_visit()
+            && !self.cut_off_by_killed_run(resolved))
             .then_some(VisitWork::FirstVisit)
+    }
+
+    /// Whether a run killed outright cut this invocation's visit off: the log
+    /// its next attempt is planned under is taken, and that run's records name
+    /// it. Its spawn site resumes or refuses it; its outputs are not reused.
+    // §FS-rhei-agent-visit-pairing.6.1 §FS-rhei-agents.8.1.1
+    fn cut_off_by_killed_run(&self, resolved: &ResolvedAgent) -> bool {
+        let Some(number) = self.log_number() else { return false };
+        let identity = resolved_agent_log_identity(resolved);
+        let task_id = self.task.id.to_string();
+        let plan = plan_spawn_attempt(
+            self.runtime_dir,
+            self.artifact_root,
+            &task_id,
+            self.state_name,
+            identity.as_deref(),
+            number,
+        );
+        // A projected visit is one no run has reached, so none was cut off. §FS-rhei-schedule.2
+        plan.moves == self.moves && killed_run_names_log(&plan, self.artifact_root)
     }
 
     /// A departure proves a prior visit, including a visit that began before

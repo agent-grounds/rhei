@@ -453,6 +453,10 @@ pub struct StateMachine {
     /// every edge that declares none of its own. §FS-rhei-transitions.4.10
     #[serde(default)]
     pub callback_timeout: Option<String>,
+    /// Each logical callback name's implementation per platform, as authored;
+    /// a logical name resolves through the `cli` entries alone. §FS-rhei-transitions.4.8
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callbacks: Option<CallbackMappings>,
 }
 
 /// The built-in default states YAML shipped with rhei.

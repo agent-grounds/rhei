@@ -490,6 +490,8 @@ fn execute_transition_with_origin(
     // Execute on_leave callback before the state change.
     if !no_callbacks {
         if let Some(ref cb) = matching_rule.on_leave {
+            // A logical name runs its `callbacks.cli` command. §FS-rhei-transitions.4.7.1
+            let resolved = machine.resolve_callback(cb);
             // §FS-rhei-transitions.4.10: each run gets the edge's resolved bound.
             let executor = ShellCallbackExecutor::new(machine.callback_bound(matching_rule));
             for (model, agent) in callback_contexts {
@@ -532,11 +534,11 @@ fn execute_transition_with_origin(
                     from,
                     to,
                     phase: "on_leave",
-                    callback: cb,
+                    callback: &resolved,
                     bound: bound.as_ref(),
                     cwd: &callback_paths.working_dir,
                 })?;
-                let result = executor.execute(cb, &ctx);
+                let result = executor.execute(&resolved, &ctx);
                 finish_callback_evidence(evidence, result.as_ref().ok());
                 let result = result.map_err(|e| miette!(help = state_machine_help(), "{e}"))?;
                 if !result.success {
@@ -894,6 +896,7 @@ fn execute_transition_with_origin(
     });
     if !no_callbacks {
         if let Some(ref cb) = matching_rule.on_enter {
+            let resolved = machine.resolve_callback(cb); // §FS-rhei-transitions.4.7.1
             let on_enter_context_json = build_transition_context_json(
                 plan_for_context.as_ref(),
                 &callback_paths.plan_path,
@@ -933,11 +936,11 @@ fn execute_transition_with_origin(
                 from,
                 to,
                 phase: "on_enter",
-                callback: cb,
+                callback: &resolved,
                 bound: bound.as_ref(),
                 cwd: &callback_paths.working_dir,
             })?;
-            let result = executor.execute(cb, &callback_ctx);
+            let result = executor.execute(&resolved, &callback_ctx);
             finish_callback_evidence(evidence, result.as_ref().ok());
             let result = match result {
                 Ok(result) => result,

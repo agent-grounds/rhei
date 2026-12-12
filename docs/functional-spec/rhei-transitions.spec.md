@@ -709,7 +709,7 @@ This section defines the formal structure of YAML state machine configuration fi
 | `version` | string | Yes | Semantic version of the state machine definition |
 | `states` | object | Yes | Map of state names to state definitions |
 | `transitions` | array | Yes | List of allowed state transitions |
-| `callbacks` | object | No | Platform-specific callback mappings |
+| `callbacks` | object | No | Each logical callback name's implementation per platform; rhei resolves through `cli` alone. See [§FS-rhei-transitions.4.8](rhei-transitions.spec.md#48-callback-mappings). |
 | `error_handling` | object | No | Error handling and recovery configuration |
 | `callback_timeout` | string | No | The machine's time bound on each `cli:` callback run, for every edge that declares none of its own (e.g., `2m`). Absent, callbacks run unbounded. See [§FS-rhei-transitions.4.10](rhei-transitions.spec.md#410-callback-time-bound). |
 
@@ -1087,11 +1087,11 @@ There are two valid ways to declare callbacks on transitions:
 transitions:
   - from: pending
     to: running
-    on_leave: cli:validate_preconditions    # Bash function
-    on_enter: js:startWork                  # JavaScript function
+    on_leave: "cli:bash hooks/validate.sh"   # A command for the platform's shell
+    on_enter: "cli:./hooks/start.sh"
 ```
 
-**2. Logical names with a `callbacks:` mapping.** The `on_leave`/`on_enter` values use platform-agnostic logical names. A top-level `callbacks:` section maps each logical name to platform-specific implementations. Use this when the same machine must work across multiple platforms.
+**2. Logical names with a `callbacks:` mapping.** The `on_leave`/`on_enter` values use platform-agnostic logical names. A top-level `callbacks:` section maps each logical name to platform-specific implementations ([§FS-rhei-transitions.4.8](rhei-transitions.spec.md#48-callback-mappings)). Use this when the same machine must work across multiple platforms.
 
 ```yaml
 transitions:
@@ -1101,14 +1101,14 @@ transitions:
 
 callbacks:
   cli:
-    prepare_activation: ./handlers.sh:prepare_activation
+    prepare_activation: bash ./handlers.sh prepare_activation
   nodejs:
     prepare_activation: ./handlers.js:prepareActivation
   python:
     prepare_activation: handlers:prepare_activation
 ```
 
-Both models are valid. They must not be mixed within a single transition (a callback value is either prefixed or logical, not both). When both a prefix and a `callbacks:` mapping exist for the same name, the prefix takes precedence.
+Both models are valid, and one edge may name its `on_leave` one way and its `on_enter` the other. A value that starts with a platform prefix is prefixed and any other value is logical, so no value is both. A prefixed value is never looked up in `callbacks:`, even where the mapping has an entry of the same text.
 
 Every callback platform receives the firing identity and ledger status defined
 by [§FS-rhei-transitions.1.2](rhei-transitions.spec.md#12-firing-identity-and-callback-time-visibility).
@@ -1130,21 +1130,50 @@ point: the rhei's sealed inputs are compared with its seal before the callback
 runs, and a refused callback leaves the exit unrouted
 ([§FS-rhei-seal.8.5](rhei-seal.spec.md#85-an-exit-found-after-drift)). The callback command stays opaque.
 
+#### 4.7.1. What Rhei Runs
+
+Rhei runs callbacks on one platform, `cli`: a command run in the platform's
+shell ([§FS-rhei-programs.1.1](rhei-programs.spec.md#11-string-form)). It ships no host for `js:`, `py:` or `java:`.
+So every `on_leave` and `on_enter` is resolved when the machine loads, and one
+rhei could not run is refused there, naming the edge, the field and the value
+([§FS-rhei-validate.4](rhei-validate.spec.md#4-behavior)), rather than at the first transition that crosses the edge:
+
+- `cli:<command>` runs `<command>`.
+- A logical name runs the command its `callbacks.cli` entry gives, exactly as
+  `cli:<command>` would: the same environment, stdin payload, working
+  directory and time bound. A logical name with no `cli` entry is refused,
+  whatever the other platforms map it to.
+- A `js:`, `py:` or `java:` value is refused.
+
+Failure messages and `rhei states` name a callback as declared, a logical name
+included; the evidence record of a run carries the `cli:` value it resolved to
+([§FS-rhei-evidence.6](rhei-evidence.spec.md#6-the-configuration-actually-consumed)).
+
 ### 4.8. Callback Mappings
 
-Platform-specific callback mappings allow the same logical callback name to resolve to different implementations:
+The top-level `callbacks:` mapping gives each logical callback name its
+implementation on each platform:
 
 ```yaml
 callbacks:
   <platform>:
-    <callback-name>: <implementation-path>
+    <callback-name>: <implementation>
 ```
 
-Platform identifiers must match `Environment.platform` values:
-- `cli`: Command-line execution with bash functions
-- `nodejs`: JavaScript/TypeScript via NAPI
-- `python`: Python via PyO3 bindings
-- `java`: Java via JNI
+The platforms match `Environment.platform` values: `cli` (a command for the
+platform's shell), `nodejs` (JavaScript/TypeScript via NAPI), `python` (Python
+via PyO3) and `java` (Java via JNI). Another platform key, a `callbacks:` that
+is not a mapping of mappings, or an entry that is not a string is refused when
+the machine loads.
+
+Rhei resolves a logical name through `cli` alone ([§FS-rhei-transitions.4.7.1](rhei-transitions.spec.md#471-what-rhei-runs)).
+A `cli` entry is a command, the text that follows `cli:` in an inline value,
+and never a reference. An empty entry is refused, and so is one written as a
+prefixed value (`cli:bash sync.sh`) or as one word in the `<file>:<function>`
+or `<class>::<method>` shape the other platforms use
+(`./handlers.sh:prepare_activation`): the shell would look for a program of
+that name. The `nodejs`, `python` and `java` entries are read and shown by
+`rhei states` ([§FS-rhei-states-cmd.4](rhei-states-cmd.spec.md#4-text-output)), but nothing in rhei runs them.
 
 ### 4.9. Error Handling Configuration
 
@@ -1267,7 +1296,10 @@ its source state and the run's log carries the message.
 > see [§FS-rhei-states.1.1](rhei-states.spec.md#11-top-level-fields).
 > See the [States Specification](rhei-states.spec.md#8-profiles) for the full
 > profile and node-policy model and the
-> [reference machine](states.yaml) for a complete example.
+> [reference machine](states.yaml) for a complete example. Examples 1 and 7
+> name callbacks by logical names they leave unmapped, and Examples 3 to 5 show
+> `js:`, `py:` and `java:` callbacks for hosts rhei does not ship, so rhei
+> refuses those machines ([§FS-rhei-transitions.4.7.1](rhei-transitions.spec.md#471-what-rhei-runs)).
 
 ### 5.1 Example 1: YAML State Machine Definition with Transitions
 
@@ -2171,19 +2203,19 @@ transitions:
 # Platform-specific callback mappings
 #
 # Platform identifiers (must match Environment.platform values):
-# - cli: Command-line execution with bash functions
+# - cli: a command for the platform's shell, the one platform rhei runs
 # - nodejs: JavaScript/TypeScript via NAPI (use 'js:' prefix in inline callbacks)
 # - python: Python via PyO3 bindings (use 'py:' prefix in inline callbacks)
 # - java: Java via JNI (use 'java:' prefix in inline callbacks)
 #
 callbacks:
   cli:
-    prepare_activation: ./handlers.sh:prepare_activation
-    start_work: ./handlers.sh:start_work
-    package_for_review: ./handlers.sh:package_for_review
-    request_review: ./handlers.sh:request_review
-    validate_approval: ./handlers.sh:validate_approval
-    finalize: ./handlers.sh:finalize
+    prepare_activation: bash ./handlers.sh prepare_activation
+    start_work: bash ./handlers.sh start_work
+    package_for_review: bash ./handlers.sh package_for_review
+    request_review: bash ./handlers.sh request_review
+    validate_approval: bash ./handlers.sh validate_approval
+    finalize: bash ./handlers.sh finalize
 
   nodejs:
     prepare_activation: ./handlers.js:prepareActivation

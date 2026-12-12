@@ -126,7 +126,13 @@ Text output includes:
   An edge that declares a `callback_timeout` carries it as
   `callback_timeout=<bound>` beside its other annotations, and a machine-level
   `callback_timeout` is printed once in the header beside the name and version
-  ([§FS-rhei-transitions.4.10](rhei-transitions.spec.md#410-callback-time-bound)).
+  ([§FS-rhei-transitions.4.10](rhei-transitions.spec.md#410-callback-time-bound)). A callback is printed as declared, a logical
+  name included.
+- A machine that authors `callbacks:` prints a `Callbacks:` block after the
+  transitions: each platform the mapping fills, then its entries as
+  `<callback-name>: <implementation>`. A platform rhei does not run is marked
+  `(not run by rhei)` beside its name
+  ([§FS-rhei-transitions.4.8](rhei-transitions.spec.md#48-callback-mappings)). A machine without the key prints no block.
 
 ## 5. JSON Output
 
@@ -175,6 +181,11 @@ the machine authors it, each with the bound as authored
 ([§FS-rhei-transitions.4.10](rhei-transitions.spec.md#410-callback-time-bound)). Neither is emitted as
 `null`, so the JSON for a machine authored without the key is byte-for-byte what
 it was.
+
+The top-level object carries `"callbacks"` only when the machine authors the
+mapping: an object of the platforms it fills, each holding its entries as
+authored ([§FS-rhei-transitions.4.8](rhei-transitions.spec.md#48-callback-mappings)). A platform with no entries is
+omitted, and so is the member for a machine without the key.
 
 When JSON output is selected, command errors are rendered as a single JSON
 object on stderr.

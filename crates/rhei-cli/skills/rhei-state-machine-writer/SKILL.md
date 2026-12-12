@@ -44,7 +44,7 @@ When invoked from `rhei-template-writer`, emit template-ready YAML for `<templat
 
 Required: `name` (meaningful project-derived identifier), `version`, `states`, `transitions`, `profiles`, `node_policy`.
 
-Optional: `models`; `personality` (machine-level role-framing default); `callbacks` (platform-specific mappings — `cli`, `nodejs`, ...); `error_handling`.
+Optional: `models`; `personality` (machine-level role-framing default); `callbacks` (a logical callback name's implementation per platform; rhei runs only the `cli` entry, a shell command); `error_handling`.
 
 ### State fields
 
@@ -77,7 +77,7 @@ Required: `from` (source state name, or `"*"` wildcard — typically a global ca
 
 A wildcard edge whose `to` is `final: true` is an escape hatch, not a way forward. `rhei run` never takes one to advance a task, so a state whose only matching rule is that edge strands every task that reaches it, and the machine is refused when it loads. Out of a `gating: true` state the same edge does count, because a human takes it with `rhei transition`. An explicit `from: <state>` edge counts whatever its target, `cancelled` included.
 
-Optional: `on_leave` (callback on the source before state change); `on_enter` (callback on the target after); `condition` (expression `rhei run` uses to choose among outgoing edges); `exit_code` (routes by subprocess exit code under `rhei run`); `timeout`.
+Optional: `on_leave` (callback on the source before state change); `on_enter` (callback on the target after) — each `cli:<command>`, or a logical name with a `callbacks.cli` entry, since rhei refuses any other callback at load; `condition` (expression `rhei run` uses to choose among outgoing edges); `exit_code` (routes by subprocess exit code under `rhei run`); `timeout`.
 
 Condition operands are integer literals, `visitCount` and `visits`, `pollAttempts` and `pollMaxAttempts` on poll states, and `openDescendants` — the number of non-terminal descendants of the transitioning task, evaluated against the plan as re-read after the subprocess exits. `openDescendants` is how a parent's machine *selects* its terminal edge; the engine's descendants-first guard still decides whether that edge may be taken.
 

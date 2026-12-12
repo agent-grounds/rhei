@@ -158,6 +158,10 @@ Language changes must preserve a single discoverable entry point:
   what it bounds, and what expiry does on each platform are owned by
   [§FS-rhei-transitions.4.10](rhei-transitions.spec.md#410-callback-time-bound), and what `rhei validate` refuses about it by
   [§FS-rhei-validate.4](rhei-validate.spec.md#4-behavior).
+- A transition's `on_leave` and `on_enter`, and the machine's top-level
+  `callbacks:` mapping that resolves a logical callback name, are owned by
+  [§FS-rhei-transitions.4.7](rhei-transitions.spec.md#47-callback-declaration) and [§FS-rhei-transitions.4.8](rhei-transitions.spec.md#48-callback-mappings); which values rhei runs
+  and which it refuses when the machine loads by [§FS-rhei-transitions.4.7.1](rhei-transitions.spec.md#471-what-rhei-runs).
 - New execution references that appear in authored files must identify their
   owner spec from this page.
 - Which construct a unit of work becomes — a state, a task, a child task, a

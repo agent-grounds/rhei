@@ -235,6 +235,20 @@ fn render_state_machine_text(machine: &rhei_validator::StateMachine) -> String {
             out.push('\n');
         }
     }
+    // What a logical callback name resolves through, as authored. §FS-rhei-states-cmd.4
+    if let Some(callbacks) = machine.callbacks.as_ref() {
+        out.push_str("\nCallbacks:\n");
+        for (platform, entries, run) in callbacks.platforms() {
+            if entries.is_empty() {
+                continue;
+            }
+            let note = if run { "" } else { " (not run by rhei)" };
+            out.push_str(&format!("  {platform}{note}:\n"));
+            for (name, implementation) in entries {
+                out.push_str(&format!("    {name}: {implementation}\n"));
+            }
+        }
+    }
 
     out
 }
@@ -321,6 +335,13 @@ fn render_state_machine_json(machine: &rhei_validator::StateMachine) -> Result<S
             .as_object_mut()
             .expect("machine JSON is an object")
             .insert("callback_timeout".to_string(), serde_json::json!(bound));
+    }
+    // The mapping as authored, omitted rather than null. §FS-rhei-states-cmd.5
+    if let Some(callbacks) = machine.callbacks.as_ref() {
+        payload
+            .as_object_mut()
+            .expect("machine JSON is an object")
+            .insert("callbacks".to_string(), serde_json::json!(callbacks));
     }
 
     serde_json::to_string_pretty(&payload).context("render state machine as JSON")

@@ -343,10 +343,9 @@ pub struct TransitionKey {
     pub to: StateName,
 }
 
-/// Reference to a platform-prefixed callback identifier.
-///
-/// Examples: `cli:validate_preconditions`, `js:prepareProcessing`,
-/// `py:validate_dataset`, `java:com.example.Handler::method`.
+/// A callback value as declared: platform-prefixed (`cli:bash hooks/sync.sh`) or a
+/// logical name the machine's `callbacks:` mapping resolves. Rhei runs `cli:` alone.
+/// §FS-rhei-transitions.4.7
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CallbackRef(pub String);

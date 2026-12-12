@@ -318,6 +318,49 @@ mod killed_attempt {
         assert_eq!(fs::read_to_string(&killed.log).expect("log"), TRANSCRIPT);
     }
 
+    /// Issue #854: the outputs a killed first visit left are not reused, whether
+    /// its group is gone or still runs; the spawn site resumes or refuses it. A
+    /// log no finalized killed run names keeps the legacy first-visit reuse.
+    // §FS-rhei-agent-visit-pairing.6.1
+    #[test]
+    fn a_first_visit_a_killed_run_cut_off_is_not_reused_on_its_outputs() {
+        let machine = rhei_validator::StateMachine::from_yaml_str(
+            "name: killed\nversion: 1\nstates:\n  cover:\n    initial: true\n    agent: mock\n    \
+             outputs:\n      - { name: out, path: runtime/out.md }\n  check:\n    gating: true\n  \
+             done:\n    final: true\ntransitions:\n  - from: cover\n    to: check\n  - from: check\n    \
+             to: done\n",
+        )
+        .expect("machine");
+        let plan = "# Rhei: Plan\n\n## Tasks\n\n### Task 1: Cover\n**State:** cover\n";
+        let mut rhei = rhei_core::parse(plan).expect("plan");
+        rhei.tasks[0].id = parse_task_id(TASK);
+        let task = &rhei.tasks[0];
+        let settings: RheiSettings =
+            serde_json::from_str(r#"{"agents":{"mock":{"command":["unused"]}}}"#).expect("settings");
+        let opts = default_run_options();
+        let invocations =
+            resolve_agent_invocations_for_task(&machine, STATE, &settings, &opts, Some(task))
+                .expect("invocations");
+        let state = machine.states.get(STATE).expect("cover");
+        let to_spawn = |killed: KilledRun| {
+            let ws = Workspace::new();
+            ws.kill(&killed);
+            fs::write(ws.runtime().join("out.md"), "PARTIAL\n").expect("the attempt's output");
+            let (runtime, invocations) = (ws.runtime(), invocations.clone());
+            let observed = ArtifactObservation::DISK;
+            agent_invocations_to_spawn(
+                &rhei, &ws.root, &runtime, task, &machine, STATE, state, invocations, None, observed,
+            )
+            .len()
+        };
+        assert_eq!(to_spawn(KilledRun::default()), 1, "a killed attempt resumes");
+        let live = LiveGroup::start();
+        let running = KilledRun { group: Some(live.pgid()), ..KilledRun::default() };
+        assert_eq!(to_spawn(running), 1, "a live group goes to the spawn site's refusal");
+        let unfinalized = KilledRun { status: None, ..KilledRun::default() };
+        assert_eq!(to_spawn(unfinalized), 0, "nothing finalized names the log: legacy reuse");
+    }
+
     /// The spawn site writes the killed attempt's record before it plans the
     /// next one, and a second kill of the visit is charged.
     // §FS-rhei-agents.8.1.1 §FS-rhei-agents.3.2.3 §FS-rhei-agents.8.4

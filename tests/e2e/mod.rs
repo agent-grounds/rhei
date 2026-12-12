@@ -196,6 +196,9 @@ mod inherited_rhei_env_tests;
 mod install_skills_tests;
 mod installed_state_machine_guidance_tests;
 mod instantiate_existing_output_tests;
+// Symbolic links and Unix file modes are what a linked template file is laid by. §FS-rhei-templates.6.1.6
+#[cfg(unix)]
+mod instantiate_linked_files_tests;
 mod instantiate_output_default_tests;
 mod instantiate_output_spelling_tests;
 mod instantiate_project_preview_tests;

@@ -56,18 +56,29 @@
             target.io_report(output_dir, "failed to preserve output directory permissions", err)
         })?;
 
-        materialize_template_dir(template_dir, output_dir, template_dir, values, &target)?;
+        // The walk starts inside the template; no link may lead back in. §FS-rhei-templates.6.1.6
+        let root = rhei_core::platform::canonical_path(template_dir).map_err(|err| {
+            file_io_report(template_dir, "failed to resolve template directory", err)
+        })?;
+        let mut walking = vec![root];
+        let (src, dest) = (template_dir, output_dir);
+        materialize_template_dir(src, dest, template_dir, values, &target, &mut walking)?;
 
         Ok(MaterializedTemplate { layout, output_dir: output_dir.to_path_buf() })
     }
 
     /// Refuse unsafe input placements before their file is written. §FS-rhei-templates.5.3
+    ///
+    /// `walking` holds the resolved directories the walk is inside, the
+    /// template's own first, so a linked directory that leads back into one of
+    /// them is refused rather than laid without end. §FS-rhei-templates.6.1.6
     fn materialize_template_dir(
         src_dir: &Path,
         dest_dir: &Path,
         template_root: &Path,
         values: &TemplateInputValues,
         target: &MaterializeTarget<'_>,
+        walking: &mut Vec<PathBuf>,
     ) -> MietteResult<()> {
         let mut entries = fs::read_dir(src_dir)
             .map_err(|err| file_io_report(src_dir, "failed to read template directory", err))?
@@ -109,18 +120,21 @@
             } else {
                 dest_dir.join(&name)
             };
-            let metadata = entry.metadata().map_err(|err| {
-                file_io_report(&src_path, "failed to read template metadata", err)
-            })?;
+            // A link is laid as what it names, with its permissions. §FS-rhei-templates.6.1.6
+            let metadata = linked_template_metadata(&src_path)?;
 
             if metadata.is_dir() {
+                let resolved = refuse_link_into_walk(&src_path, walking)?;
                 fs::create_dir_all(&dest_path).map_err(|err| {
                     target.io_report(&dest_path, "failed to create output directory", err)
                 })?;
                 fs::set_permissions(&dest_path, metadata.permissions()).map_err(|err| {
                     target.io_report(&dest_path, "failed to preserve directory permissions", err)
                 })?;
-                materialize_template_dir(&src_path, &dest_path, template_root, values, target)?;
+                walking.push(resolved);
+                let (src, dest) = (&src_path, &dest_path);
+                materialize_template_dir(src, dest, template_root, values, target, walking)?;
+                walking.pop();
                 continue;
             }
 
@@ -158,6 +172,38 @@
         }
 
         Ok(())
+    }
+
+    /// The metadata of what a template entry names, following a link. A link
+    /// that names nothing is refused as the link it is. §FS-rhei-templates.6.1.6
+    fn linked_template_metadata(path: &Path) -> MietteResult<fs::Metadata> {
+        fs::metadata(path).map_err(|err| match fs::read_link(path) {
+            Ok(names) => miette!(
+                help = "point the link at a file that exists, or remove it from the template.",
+                "template entry '{}' is a symbolic link to '{}', which cannot be read: {err}",
+                path.display(),
+                names.display()
+            ),
+            Err(_) => file_io_report(path, "failed to read template metadata", err),
+        })
+    }
+
+    /// The resolved directory `dir` names, refused when it is one the walk is
+    /// already inside or one above such a directory. §FS-rhei-templates.6.1.6
+    fn refuse_link_into_walk(dir: &Path, walking: &[PathBuf]) -> MietteResult<PathBuf> {
+        let resolved = rhei_core::platform::canonical_path(dir)
+            .map_err(|err| file_io_report(dir, "failed to resolve template directory", err))?;
+        if walking.iter().any(|inside| inside.starts_with(&resolved)) {
+            return Err(miette!(
+                help = "point the link at a directory outside the template, or copy what it \
+                        should hold into the template.",
+                "template directory '{}' links to '{}', which holds the directory being laid, \
+                 so laying it would never end",
+                dir.display(),
+                resolved.display()
+            ));
+        }
+        Ok(resolved)
     }
 
     fn is_text_template_file(path: &Path) -> MietteResult<bool> {

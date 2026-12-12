@@ -18,14 +18,15 @@ const PLAN: &str = r#"# Rhei: Callback mapping
 **State:** pending
 "#;
 
-/// A callback that records which one it is and the move it saw beside itself.
+/// A callback that records which one it is and the move it saw beside itself, ending
+/// each line in `\n` on Windows too.
 const HOOK: &str = r#"import os
 import pathlib
 import sys
 
 sys.stdin.read()
 line = '%s %s->%s\n' % (sys.argv[1], os.environ['RHEI_FROM_STATE'], os.environ['RHEI_TO_STATE'])
-with open(pathlib.Path(__file__).with_name('hooks.log'), 'a') as log:
+with open(pathlib.Path(__file__).with_name('hooks.log'), 'a', newline='') as log:
     log.write(line)
 "#;
 

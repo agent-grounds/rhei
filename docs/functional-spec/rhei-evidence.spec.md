@@ -301,6 +301,11 @@ reading. Acknowledgement and exit cancellation have one ordered boundary: an
 acknowledged success still finishes its mirror and retention, while cancellation
 reports failure and excludes the attempt from delivered interventions. A later
 write completion cannot turn a cancelled attempt into a successful delivery.
+A queued write that the stdin writer will never perform fails at once, as a
+failed stdin write does, rather than waiting for invocation exit to cancel it.
+That happens when the writer stops while the write waits behind it, after an
+earlier failed write or in any other way. No delivery waits on an
+acknowledgement that nothing is left to give.
 `runtime/interventions.log` stays the operator's journal.
 
 ## 6. The Configuration Actually Consumed

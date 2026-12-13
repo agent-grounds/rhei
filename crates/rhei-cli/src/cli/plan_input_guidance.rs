@@ -12,7 +12,8 @@ fn refuse_workspace_task_file_target(path: &Path) -> MietteResult<()> {
     }
     let resolved = rhei_core::platform::canonical_path(path)
         .map_err(|err| file_io_report(path, "failed to resolve validation target", err))?;
-    for directory in resolved.ancestors().skip(1) {
+    // §FS-rhei-panta.6.8: no workspace at or above a ceiling claims the file.
+    for directory in rhei_core::ceiling::walk_up(&resolved).skip(1) {
         let tasks = directory.join("tasks");
         if !resolved.starts_with(&tasks) || !workspace::is_workspace(directory) {
             continue;

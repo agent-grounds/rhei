@@ -272,7 +272,7 @@ is ambiguous: the error names the candidates and both fixes — pass one
 explicitly, or run `rhei init` ([§FS-rhei-init](rhei-init.spec.md#fs-rhei-init-rhei-init)) to make the directory a
 project. A command that was given a ticket may settle that ambiguity by the
 ticket's rhei prefix instead ([§FS-rhei-panta.6.7](rhei-panta.spec.md#67-a-ticket-picks-its-rhei-among-loose-plans)). When the walk reaches the
-filesystem root without a match, the error says what was searched for and how
+filesystem root, or a ceiling ([§FS-rhei-panta.6.8](rhei-panta.spec.md#68-a-ceiling-stops-every-upward-walk)), without a match, the error says what was searched for and how
 to point the command at a plan, not merely that a required argument is missing.
 
 `rhei reset` is excluded from omitted-target resolution: it destroys runtime
@@ -675,6 +675,55 @@ in a subdirectory of a project win over that project's rheis of the same id
 exactly as a lone loose plan does today. A positional that names an existing
 path is still the plan ([§FS-rhei-complete.2.1](rhei-complete.spec.md#21-ticket-targets) rule 2). `rhei reset` never
 infers its target, and a ticket does not change that.
+
+### 6.8. A ceiling stops every upward walk
+
+`RHEI_CEILING_DIRECTORIES` names directories rhei never looks in, nor above,
+when it walks up from below one of them. It is a list of absolute paths, separated
+the way the platform separates `PATH` (`:` on Unix, `;` on Windows). An entry
+that is not absolute is ignored, and an unset or empty variable bounds nothing.
+The name and the meaning are git's `GIT_CEILING_DIRECTORIES`, so one habit
+covers both.
+
+Every walk rhei makes up a directory's ancestors stops below the nearest of
+those ancestors that is listed:
+
+- the walk that resolves an omitted target, by the directory rule and the
+  `panta/` child rule alike ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior));
+- the walk that finds the project a new rhei joins, which decides `rhei
+  instantiate`'s default output and the projects `--into` offers
+  ([§FS-rhei-templates.6.2](rhei-templates.spec.md#62-instantiating-inside-a-panta-project));
+- the ancestor rhei homes templates are discovered in ([§FS-rhei-templates.1.2](rhei-templates.spec.md#12-the-ancestor-walk-checks-both-names-at-each-level));
+- `rhei init`'s enclosing project ([§FS-rhei-init.2](rhei-init.spec.md#2-behavior)) and enclosing repository
+  ([§FS-rhei-init.4](rhei-init.spec.md#4-agent-discovery-note-agentsmd)), the project root `rhei install-skills --local` writes under, the skill source
+  it copies, the root a plan source belongs to, the workspace or project that
+  owns a task file, and the root that holds a budget account;
+- the repository rhei asks `git` about: every `git` rhei starts receives the
+  listed directories in `GIT_CEILING_DIRECTORIES`, after any that variable
+  already holds.
+
+The directory a walk starts from is always examined. When it is itself listed,
+the walk goes on up as though it were not, as git's does: a ceiling bounds the
+walks that start below it, never where a walk starts. A walk that reaches
+a ceiling without a match ends exactly as one that reached the filesystem root:
+an omitted target is not found, a new rhei is standalone with its default output
+in the working directory, and no ancestor rhei home contributes a template. A
+listed directory stops a walk whether the walk reached it by the spelling the
+variable gives or by its resolved path, so a ceiling spelled through a symbolic
+link — macOS's `/var` — still holds against a working directory read as
+`/private/var`.
+
+Membership is not a walk. A rhei directly inside a project belongs to it
+whatever the ceiling says, because the project's own discovery lists it
+([§AR-rhei-panta.1](../architecture/rhei-panta.spec.md#1-on-disk-layout)), and the two must agree.
+
+The variable exists because where a directory sits is not always its author's
+choice. A test suite's scratch directory lies wherever `TMPDIR` points, and a
+directory above it may hold a project whose owner never meant it to receive
+anything. Left unbounded, a `rhei instantiate` run there laid its output in that
+project and merged settings into its rhei home (agent-grounds/rhei#870). This
+repository's own tests set the variable on every `rhei` they start
+([§REQ-test-isolation.4](../requirements/test-isolation.spec.md#4-what-a-test-resolves-is-what-its-fixture-names-never-what-lies-above-it)).
 
 ## 7. Related Specifications
 

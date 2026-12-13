@@ -33,9 +33,13 @@ pub fn scrub_git_repository_env(cmd: &mut Command) {
 /// it starts, and an agent's commit hook runs this suite under them. What a
 /// caller sets *after* this is the test's deliberate value and is kept.
 ///
-/// §REQ-test-isolation.7
+/// The one `RHEI_*` it then puts back is the harness's own: the ceiling that
+/// keeps every walk the child makes inside the directories tests are made in,
+/// set here so that no spawn which keeps rhei's variables off can forget it.
+/// §REQ-test-isolation.7 §REQ-test-isolation.4
 pub fn scrub_rhei_env(cmd: &mut Command) {
     scrub_by_prefix(cmd, is_rhei_variable);
+    cmd.env(crate::scratch_base::CEILING_VARIABLE, crate::scratch_base::ceiling_value());
 }
 
 /// Remove from `cmd` every variable `matches` selects, staged or inherited.

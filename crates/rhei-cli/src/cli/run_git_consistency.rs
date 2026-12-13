@@ -63,7 +63,8 @@ impl RunGitConsistencyGuard {
 }
 
 fn git_head(repo_root: &Path) -> Result<String, String> {
-    let output = std::process::Command::new("git")
+    // §FS-rhei-panta.6.8: git finds no repository above a ceiling either.
+    let output = rhei_core::ceiling::bound_git(&mut std::process::Command::new("git"))
         .arg("-C")
         .arg(repo_root)
         .arg("rev-parse")
@@ -83,7 +84,7 @@ fn git_head(repo_root: &Path) -> Result<String, String> {
 
 fn git_dirty_tracked_paths(repo_root: &Path, paths: &[PathBuf]) -> MietteResult<Vec<String>> {
     let mut command = std::process::Command::new("git");
-    command
+    rhei_core::ceiling::bound_git(&mut command) // §FS-rhei-panta.6.8
         .arg("-C")
         .arg(repo_root)
         .arg("status")

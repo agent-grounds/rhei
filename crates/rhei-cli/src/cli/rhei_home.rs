@@ -88,14 +88,14 @@ fn resolve_rhei_home_file(base: &Path, leaf: &str) -> Option<RheiHomePath> {
 /// first. Each contributing level includes both names in current-then-deprecated
 /// order. The configured user roots are excluded without stopping the walk; a
 /// walk with no other level uses `fallback` for empty-search diagnostics.
-/// Filesystem, user-home, Git, and Panta boundaries do not stop the walk.
-/// §FS-rhei-templates.1.2
+/// Filesystem, user-home, Git, and Panta boundaries do not stop the walk; a
+/// ceiling does. §FS-rhei-templates.1.2 §FS-rhei-panta.6.8
 fn ancestor_template_roots(
     start: &Path,
     fallback: &Path,
     user_home: Option<&Path>,
 ) -> Vec<RheiHomePath> {
-    ancestor_template_roots_from_levels(start.ancestors(), fallback, user_home)
+    ancestor_template_roots_from_levels(rhei_core::ceiling::walk_up(start), fallback, user_home)
 }
 
 /// The production ancestor-root selection over caller-supplied levels. Keeping

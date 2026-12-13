@@ -47,10 +47,10 @@
 
     /// The project a *new* rhei created from the current directory belongs to,
     /// following the same walk `rhei` uses to resolve an omitted target:
-    /// the directory itself, then its `panta/` child. §FS-rhei-panta.6
+    /// the directory itself, then its `panta/` child, up to a ceiling.
+    /// §FS-rhei-panta.6 §FS-rhei-panta.6.8
     pub(super) fn enclosing_project_for_new_rhei(start: &Path) -> Option<PathBuf> {
-        let mut current = Some(start);
-        while let Some(dir) = current {
+        for dir in rhei_core::ceiling::walk_up(start) {
             if workspace::is_panta_project(dir) {
                 return Some(dir.to_path_buf());
             }
@@ -58,7 +58,6 @@
             if workspace::is_panta_project(&nested) {
                 return Some(nested);
             }
-            current = dir.parent();
         }
         None
     }

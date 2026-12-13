@@ -37,6 +37,11 @@ mod git_env;
 #[path = "../../support/inherited_rhei_env.rs"]
 mod inherited_rhei_env;
 
+// Where every test directory is made, and the ceiling every spawn carries; a
+// module root for its own inner attribute, like `git_env.rs`. §REQ-test-isolation.4
+#[path = "../../support/scratch_base.rs"]
+mod scratch_base;
+
 /// Every `rhei` this harness spawns, with **both** state locations pinned into
 /// a directory of its own.
 ///
@@ -57,7 +62,7 @@ fn rhei_command() -> Command {
         // decoration: `cargo test --workspace --all-targets` runs several test
         // binaries at once, and under a shared name the second one to start
         // deletes the first one's home out from under it.
-        let home = std::env::temp_dir().join(format!("rhei-harness-home-{}", std::process::id()));
+        let home = scratch_base::temp_base().join(format!("rhei-harness-home-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(home.join("state")).expect("isolated state directory");
         home
@@ -69,14 +74,17 @@ fn rhei_command() -> Command {
     // the four fixtures that want a ceiling set it on the command they get back.
     // §REQ-test-isolation.3
     git_env::scrub_git_repository_env(&mut cmd);
-    // So is which rhei run it belongs to. §REQ-test-isolation.7
+    // So is which rhei run it belongs to; the scrub leaves the harness's
+    // ceiling on. §REQ-test-isolation.7 §REQ-test-isolation.4
     git_env::scrub_rhei_env(&mut cmd);
     cmd
 }
 
+/// A test's own directory, in the base the harness bounds every walk at.
+/// §REQ-test-isolation.4
 fn unique_temp_dir(prefix: &str) -> TestDir {
     // §REQ-cross-platform.6
-    TestDir::create(std::env::temp_dir().join(unique_dir_name(&format!("rhei-{prefix}"))))
+    TestDir::create(scratch_base::temp_base().join(unique_dir_name(&format!("rhei-{prefix}"))))
 }
 
 fn write_fixture_file(dir: &Path, name: &str, contents: &str) -> PathBuf {

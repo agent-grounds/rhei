@@ -35,10 +35,10 @@ pub(super) fn pending_roots(root: &Path) -> Vec<PathBuf> {
     roots
 }
 
+/// The root a file belongs to, found no higher than a ceiling. §FS-rhei-panta.6.8
 fn file_root(path: &Path) -> PathBuf {
     let parent = crate::workspace::plan_parent_dir(path);
-    parent
-        .ancestors()
+    crate::ceiling::walk_up(parent)
         .find(|dir| {
             has_entry(&dir.join(MARKER))
                 || has_entry(&dir.join(RHEI_INDEX_FILE))

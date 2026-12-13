@@ -174,17 +174,15 @@ help = cwd_help(),
     Ok(())
 }
 
-/// Nearest ancestor (strictly above `dir`) that is a Panta project root.
+/// Nearest ancestor (strictly above `dir`, below any ceiling) that is a Panta
+/// project root. §FS-rhei-init.2 §FS-rhei-panta.6.8
 fn enclosing_panta_project(dir: &Path) -> Option<PathBuf> {
     let start = rhei_core::platform::canonical_path(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let mut current = start.parent();
-    while let Some(dir) = current {
-        if dir.join("index.panta.md").is_file() {
-            return Some(dir.to_path_buf());
-        }
-        current = dir.parent();
-    }
-    None
+    let found = rhei_core::ceiling::walk_up(&start)
+        .skip(1)
+        .find(|dir| dir.join("index.panta.md").is_file())
+        .map(Path::to_path_buf);
+    found
 }
 
 /// Default title from the host directory name: `-`/`_` become spaces and
@@ -301,17 +299,14 @@ fn carries_rhei_note(path: &Path) -> bool {
     fs::read_to_string(path).is_ok_and(|content| strip_rhei_note(&content) != content)
 }
 
-/// The enclosing git repository root, if `dir` is inside one.
+/// The enclosing git repository root, if `dir` is inside one below any
+/// ceiling. §FS-rhei-init.4 §FS-rhei-panta.6.8
 fn repository_root(dir: &Path) -> Option<PathBuf> {
     let start = rhei_core::platform::canonical_path(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let mut current: Option<&Path> = Some(start.as_path());
-    while let Some(candidate) = current {
-        if candidate.join(".git").exists() {
-            return Some(candidate.to_path_buf());
-        }
-        current = candidate.parent();
-    }
-    None
+    let found = rhei_core::ceiling::walk_up(&start)
+        .find(|candidate| candidate.join(".git").exists())
+        .map(Path::to_path_buf);
+    found
 }
 
 /// A host inside a repository it does not own gets a *hint*, never a write:

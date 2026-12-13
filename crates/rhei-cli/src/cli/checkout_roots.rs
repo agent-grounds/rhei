@@ -116,7 +116,8 @@ fn git_toplevel_required(path: &Path) -> MietteResult<PathBuf> {
 }
 
 fn git_toplevel_output(path: &Path) -> Result<PathBuf, String> {
-    let output = std::process::Command::new("git")
+    // §FS-rhei-panta.6.8: git finds no repository above a ceiling either.
+    let output = rhei_core::ceiling::bound_git(&mut std::process::Command::new("git"))
         .arg("-C")
         .arg(path)
         .arg("rev-parse")

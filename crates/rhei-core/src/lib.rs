@@ -14,6 +14,9 @@ pub mod ast;
 /// §AR-neural-admission
 pub mod budget;
 pub mod callback;
+/// The directories no upward walk of rhei's looks in, nor above them.
+/// §FS-rhei-panta.6.8
+pub mod ceiling;
 /// The language's one reading of a fenced code block.
 /// §FS-rhei-plan-language.2.1
 pub mod fence;

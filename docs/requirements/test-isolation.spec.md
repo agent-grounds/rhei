@@ -111,25 +111,45 @@ are settled by the fixture alone: nothing above the test's directory can stand
 in for the thing under test, and nothing above it can become the place a spawned
 process writes.
 
-Two discoveries walk upwards on purpose, and the suite meets both:
+Rhei walks upwards on purpose, from wherever a command stands, and the suite
+bounds every one of those walks rather than meeting them test by test. Every
+`rhei` it starts carries `RHEI_CEILING_DIRECTORIES` naming the directory every
+test's own directory is made in, so none of the walks
+[§FS-rhei-panta.6.8](../functional-spec/rhei-panta.spec.md#68-a-ceiling-stops-every-upward-walk) lists looks there or above: not the Panta project an omitted
+target or a new rhei's default output resolves to, not an ancestor rhei home a
+template is found in, and not the repository rhei asks `git` about. The value is
+set by the helpers every spawn goes through and survives the removal of
+[§REQ-test-isolation.7](test-isolation.spec.md#7-which-rhei-run-a-test-belongs-to-is-chosen-never-inherited) because they set it after it, never at a call site, for
+the reason [§REQ-test-isolation.3](test-isolation.spec.md#3-which-repository-a-spawned-command-acts-on-is-chosen-never-inherited) gives. The Panta walk is the one that made this
+a rule: its `<ancestor>/panta/` rule reaches a project that does not even
+enclose `TMPDIR`, and from a `TMPDIR` under a home that held `~/panta` the suite
+laid templates into that project and merged settings into its rhei home
+(agent-grounds/rhei#870). A test about the walk itself sets its own ceiling on
+its command, inside its own directory.
 
-- **A template asked for by bare name** resolves through every ancestor rhei
-  home and the user tier before the built-ins ([§FS-rhei-templates.1](../functional-spec/rhei-templates.spec.md#1-template-discovery)), and an
-  empty template home planted in the fixture does not stop that walk. A test
-  about a particular template - the shipped one, above all - names it by its
-  path, so a same-named template above `TMPDIR` is never the one it gates.
-- **A git work tree** is found from wherever a process stands. A spawned agent
-  that is told its root learns it from what the run hands it, never from its
-  working directory, because inside an enclosing work tree that directory is
-  the repository's root rather than the fixture
-  ([§REQ-test-isolation.2](test-isolation.spec.md#2-where-a-spawned-process-writes-is-chosen-never-derived-from-where-it-stands)). Bounding discovery with `GIT_CEILING_DIRECTORIES`
-  ([§REQ-test-isolation.3](test-isolation.spec.md#3-which-repository-a-spawned-command-acts-on-is-chosen-never-inherited)) hides that symptom but leaves the agent rootless.
+An escape fails rather than lands. The directory the test directories are made
+in is the harness's own, and it holds a decoy project, `panta/`, whose manifest
+no loader accepts. A walk that ignored the ceiling finds the decoy before
+anything above `TMPDIR` and fails on it. Should anything still be written into
+the decoy, the next test directory removed beside it fails, naming what it
+found.
+
+What the ceiling does not bound is the `git` an agent or a program runs on its
+own. **A git work tree** is found from wherever that process stands. A spawned agent that is
+told its root learns it from what the run hands it, never from its working
+directory, because inside an enclosing work tree that directory is the
+repository's root rather than the fixture
+([§REQ-test-isolation.2](test-isolation.spec.md#2-where-a-spawned-process-writes-is-chosen-never-derived-from-where-it-stands)). Bounding discovery with `GIT_CEILING_DIRECTORIES`
+([§REQ-test-isolation.3](test-isolation.spec.md#3-which-repository-a-spawned-command-acts-on-is-chosen-never-inherited)) hides that symptom but leaves the agent rootless. A
+template a test asks for by bare name is still found through the user tier and
+the built-ins ([§FS-rhei-templates.1](../functional-spec/rhei-templates.spec.md#1-template-discovery)), so a test about a particular template - the
+shipped one, above all - names it by its path.
 
 The measure is the outcome: a test passes or fails the same way whatever lies
-above its directory. A test exposed to one of these discoveries carries the
-proof itself, by planting inside its own directory - above where its commands
-run - the thing that would otherwise stand in: a same-named template in a rhei
-home, or a git work tree enclosing the project.
+above its directory, and nothing above it changes. A test exposed to a
+discovery the ceiling does not bound carries the proof itself, by planting
+inside its own directory - above where its commands run - the thing that would
+otherwise stand in: a git work tree enclosing the project.
 
 ## 5. A Test's Home Is Its Own, And Never Another's
 

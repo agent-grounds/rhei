@@ -91,7 +91,8 @@ impl RunInterveneSink {
                 }
             }
             // Sender dropped (task unregistered) or write failed: drop stdin,
-            // closing the pipe.
+            // closing the pipe. A write still queued behind is dropped with
+            // `rx`, and its dropped ack fails its delivery. §FS-rhei-evidence.5.4
         });
         if let Ok(mut targets) = self.targets.lock() {
             let key = InterveneKey { task_id: task_id.to_string(), slot };
@@ -250,12 +251,14 @@ impl rhei_tui::InterveneSink for RunInterveneSink {
                     false
                 } else {
                     guard.pending = Some(ack_tx);
-                    let ack = InterveneAck { writer: writer.clone() };
-                    if tx.send(InterveneWrite { bytes, ack }).is_err() {
-                        guard.pending.take();
-                        false
-                    } else {
-                        true
+                    let ack = InterveneAck::new(writer.clone());
+                    match tx.send(InterveneWrite { bytes, ack }) {
+                        Ok(()) => true,
+                        Err(std::sync::mpsc::SendError(unsent)) => {
+                            unsent.ack.unqueued();
+                            guard.pending.take();
+                            false
+                        }
                     }
                 }
             };
@@ -303,6 +306,7 @@ mod intervene_tests {
     use std::time::Duration;
 
     include!("tests_intervene_shutdown.rs");
+    include!("tests_intervene_delivery.rs");
 
     /// A sink for the writes a delivery makes, in a directory this harness
     /// empties on the way in.
@@ -361,36 +365,6 @@ mod intervene_tests {
     }
 
     #[test]
-    fn unregister_removes_only_the_finished_slot_for_a_task() {
-        let sink = RunInterveneSink::new(std::env::temp_dir());
-        let (first_target, first_rx) = fake_target("1", 0, "first");
-        let (second_target, second_rx) = fake_target("1", 1, "second");
-
-        {
-            let mut targets = sink.targets.lock().expect("targets lock");
-            targets.insert(InterveneKey { task_id: "1".to_string(), slot: 0 }, first_target);
-            targets.insert(InterveneKey { task_id: "1".to_string(), slot: 1 }, second_target);
-        }
-
-        sink.unregister("1", 0);
-        let writer = std::thread::spawn(move || {
-            let write = second_rx
-                .recv_timeout(Duration::from_millis(100))
-                .expect("message reaches sibling");
-            assert_eq!(write.bytes, b"still running\n".to_vec());
-            write.ack.send(Ok(())).expect("ack write");
-        });
-        rhei_tui::InterveneSink::deliver(&sink, Some("1"), None, "still running")
-            .expect("deliver to remaining slot");
-        writer.join().expect("writer thread");
-
-        assert!(matches!(
-            first_rx.try_recv(),
-            Err(std::sync::mpsc::TryRecvError::Empty | std::sync::mpsc::TryRecvError::Disconnected)
-        ));
-    }
-
-    #[test]
     fn task_only_delivery_rejects_ambiguous_fanout() {
         let sink = RunInterveneSink::new(std::env::temp_dir());
         let (first_target, first_rx) = fake_target("1", 0, "ambiguous-first");
@@ -425,53 +399,5 @@ mod intervene_tests {
 
         assert!(err.contains("not interactively reachable"));
         assert!(rx.try_recv().is_err());
-    }
-
-    #[test]
-    fn delivery_waits_for_writer_ack_before_reporting_success() {
-        let sink = RunInterveneSink::new(std::env::temp_dir());
-        let (target, rx) = fake_target("1", 0, "write-failure");
-
-        {
-            let mut targets = sink.targets.lock().expect("targets lock");
-            targets.insert(InterveneKey { task_id: "1".to_string(), slot: 0 }, target);
-        }
-
-        let writer = std::thread::spawn(move || {
-            let write = rx.recv_timeout(Duration::from_millis(100)).expect("message reaches writer");
-            assert_eq!(write.bytes, b"closed\n".to_vec());
-            write.ack.send(Err("broken pipe".to_string())).expect("ack write failure");
-        });
-        let err = rhei_tui::InterveneSink::deliver(&sink, Some("1"), Some(0), "closed")
-            .expect_err("write failure must be reported");
-        writer.join().expect("writer thread");
-
-        assert!(err.contains("stdin is closed"));
-    }
-
-    #[test]
-    fn claude_stream_json_targets_receive_json_intervention_messages() {
-        let sink = RunInterveneSink::new(std::env::temp_dir());
-        let (target, rx) =
-            fake_target_with_format("1", 0, "claude-json", AgentStdinFormat::ClaudeCodeStreamJson);
-
-        {
-            let mut targets = sink.targets.lock().expect("targets lock");
-            targets.insert(InterveneKey { task_id: "1".to_string(), slot: 0 }, target);
-        }
-
-        let writer = std::thread::spawn(move || {
-            let write = rx.recv_timeout(Duration::from_millis(100)).expect("message reaches writer");
-            let line = String::from_utf8(write.bytes).expect("utf8 json line");
-            let json: serde_json::Value =
-                serde_json::from_str(line.trim_end()).expect("valid stream-json message");
-            assert_eq!(json["type"], "user");
-            assert_eq!(json["message"]["role"], "user");
-            assert_eq!(json["message"]["content"][0]["text"], "hello claude");
-            write.ack.send(Ok(())).expect("ack write");
-        });
-        rhei_tui::InterveneSink::deliver(&sink, Some("1"), Some(0), "hello claude")
-            .expect("deliver stream-json message");
-        writer.join().expect("writer thread");
     }
 }

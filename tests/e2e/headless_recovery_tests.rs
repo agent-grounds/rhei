@@ -327,6 +327,12 @@ fn simultaneous_headless_launches_start_exactly_one_run() {
 fn a_child_that_loses_the_run_lock_fails_fast_with_the_lock_diagnostic() {
     let ws = Workspace::new("headless-childlock", 20);
     ws.launch_headless();
+    // After the launcher returns, the run reads its descriptor back and writes it with its first
+    // activity, undoing a rename made in between; after that nothing rewrites it until the last
+    // ticket ends. §FS-rhei-run-headless.2.1
+    wait_until("the live run to publish its activity", Duration::from_secs(30), || {
+        ws.descriptor().is_some_and(|descriptor| descriptor["phase"] == "active")
+    });
     // Hiding the descriptor is what makes the launcher's own pre-check blind,
     // leaving the refusal to the child — which is exactly the shape of two
     // launches on different member plans that share a root.

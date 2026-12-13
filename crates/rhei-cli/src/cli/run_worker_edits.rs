@@ -115,7 +115,22 @@ static WORKER_REGIONS: Mutex<WorkerRegions> = Mutex::new(WorkerRegions {
 static REGION_LEFT_FLIGHT: std::sync::Condvar = std::sync::Condvar::new();
 
 fn worker_regions() -> std::sync::MutexGuard<'static, WorkerRegions> {
+    #[cfg(test)]
+    REGISTRY_TAKEN_HERE.with(|taken| taken.set(taken.get() + 1));
     WORKER_REGIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often this thread has taken the registry. A wait on a culprit, a stop and a
+    /// restore each take it first, so a call that left this count alone made none of them.
+    static REGISTRY_TAKEN_HERE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// [`REGISTRY_TAKEN_HERE`]: per thread, so no other test's run can move it.
+#[cfg(test)]
+fn registry_taken_here() -> usize {
+    REGISTRY_TAKEN_HERE.with(std::cell::Cell::get)
 }
 
 fn worker_edit_help() -> &'static str {

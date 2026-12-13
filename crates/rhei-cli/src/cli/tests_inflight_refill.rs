@@ -77,7 +77,9 @@ mod inflight_refill {
 
     /// A slice reload that meets a broken plan fails at once rather than
     /// waiting for the culprit, and the slice keeps the stamp it failed on: the
-    /// next reload is due only once something moves again.
+    /// next reload is due only once something moves again. "At once" is read
+    /// off the worker-region registry, not a clock: a loaded machine can hold
+    /// any reload past a bound, and only one that takes the registry can wait.
     /// §FS-rhei-inflight-refill.4
     #[test]
     fn a_failed_slice_reload_waits_for_nobody_and_retries_only_on_a_further_move() {
@@ -88,9 +90,11 @@ mod inflight_refill {
         fs::write(&plan, PLAN.replace("### Task 2: Other", "### Task 1: Other")).unwrap();
         assert!(probe.moved(&holds, 10), "the half-written edit is a move");
 
-        let started = Instant::now();
+        let taken = registry_taken_here();
         assert!(load_slice_plan(&plan).is_err(), "the broken plan does not load");
-        assert!(started.elapsed() < INFLIGHT_SLICE, "a slice reload waits for nobody");
+        assert_eq!(registry_taken_here(), taken, "a slice reload waits for nobody, stops nothing");
+        drop(worker_regions());
+        assert_eq!(registry_taken_here(), taken + 1, "the count does see the registry taken");
         assert!(!probe.moved(&holds, 10), "the failed stamp stands until a further move");
         assert!(!probe.moved(&holds, 11));
 

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
-fn copy_example_workspace(prefix: &str, example_path: &str) -> (TestDir, PathBuf) {
+pub(super) fn copy_example_workspace(prefix: &str, example_path: &str) -> (TestDir, PathBuf) {
     let dir = unique_scratchpad_dir(prefix);
     let src = repo_root().join(example_path);
     let leaf = Path::new(example_path).file_name().expect("example path has leaf");
@@ -242,11 +242,23 @@ fn run_example_with_mock_agents(
     args: &[&str],
 ) -> (TestDir, PathBuf, PathBuf, CliRun) {
     let (dir, workspace) = copy_example_workspace(prefix, example_path);
-    let agent = write_mock_example_agent(&dir);
-    write_mock_agent_settings(&workspace, &agent);
-    let machine_path = workspace.join(state_machine_name);
-    let result = run_cli("run", &workspace, &machine_path, args);
+    let (machine_path, result) =
+        run_copied_example_with_mock_agents(&dir, &workspace, state_machine_name, args);
     (dir, workspace, machine_path, result)
+}
+
+/// [`run_example_with_mock_agents`] for a workspace already copied into `dir`.
+pub(super) fn run_copied_example_with_mock_agents(
+    dir: &Path,
+    workspace: &Path,
+    state_machine_name: &str,
+    args: &[&str],
+) -> (PathBuf, CliRun) {
+    let agent = write_mock_example_agent(dir);
+    write_mock_agent_settings(workspace, &agent);
+    let machine_path = workspace.join(state_machine_name);
+    let result = run_cli("run", workspace, &machine_path, args);
+    (machine_path, result)
 }
 
 /// The supervision example runs the whole §FS-rhei-supervision.7 chain with its own committed mock.
@@ -306,28 +318,6 @@ fn example_analyze_and_dispatch_runs_with_mock_agents() {
     assert_all_tasks_in_state(&workspace, &machine_path, "completed");
     assert!(workspace.join("tasks/02-mock-work.md").exists());
     assert!(workspace.join("runtime/report.md").exists());
-}
-
-#[test]
-fn example_parallel_worktrees_runs_with_mock_agents() {
-    let (_dir, workspace, machine_path, result) = run_example_with_mock_agents(
-        "example-parallel-worktrees",
-        "examples/parallel-worktrees-example",
-        "states.yaml",
-        &["--no-tui", "--parallel", "3"],
-    );
-    assert_success(&result);
-    assert_all_tasks_in_state(&workspace, &machine_path, "completed");
-    // The targets are subtasks of one `batch` ticket, so one tasks file keeps
-    // --parallel; the batch reports once they finish. §FS-rhei-run.2.5
-    assert!(workspace.join("runtime/report.md").exists(), "the batch ticket reports");
-    // The integrate state's artifact is `summary`, not `result`: a declared
-    // artifact called `result` would collide in the prompt and in stall reports
-    // with the ticket's own terminal result. §FS-rhei-states.3.3
-    for target in ["cli", "core", "validator"] {
-        let summary = format!("parallel-worktrees-example.batch.{target}-summary.md");
-        assert!(workspace.join("runtime/summaries").join(summary).exists(), "{target}");
-    }
 }
 
 #[test]

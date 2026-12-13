@@ -53,9 +53,20 @@ impl std::fmt::Debug for TestDir {
 
 impl Drop for TestDir {
     fn drop(&mut self) {
-        if std::env::var_os("RHEI_KEEP_TEST_DIRS").is_some() {
-            return;
+        if std::env::var_os("RHEI_KEEP_TEST_DIRS").is_none() {
+            self.remove();
         }
+        // An escape fails the test that notices it, rather than landing
+        // silently; a test already failing keeps its own message.
+        // §REQ-test-isolation.4
+        if !std::thread::panicking() {
+            crate::scratch_base::assert_nothing_escaped(&self.path);
+        }
+    }
+}
+
+impl TestDir {
+    fn remove(&self) {
         // A test that spawned `rhei` may still be losing the race with the
         // child's exit, and Windows refuses to unlink a file any process still
         // holds open. Retry briefly rather than leaking the tree; never panic,

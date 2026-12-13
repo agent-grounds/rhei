@@ -500,11 +500,11 @@ pub(crate) fn foreign_tail(root: &Path, journal: &[u8], witness: &[u8]) -> Optio
 }
 
 /// The project root a ticket source sits under: the nearest ancestor holding an
-/// account directory, else the directory the source is in.
+/// account directory, below any ceiling, else the directory the source is in.
+/// §FS-rhei-panta.6.8
 fn holding_root(source: &Path) -> PathBuf {
     let parent = source.parent().unwrap_or(source);
-    parent
-        .ancestors()
+    crate::ceiling::walk_up(parent)
         .find(|ancestor| ancestor.join(super::account::ACCOUNT_DIR).is_dir())
         .unwrap_or(parent)
         .to_path_buf()

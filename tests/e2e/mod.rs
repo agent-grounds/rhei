@@ -106,6 +106,7 @@ mod callback_mapping_tests;
 mod callback_timeout_support;
 mod callback_timeout_tests;
 mod cancelled_prior_tests;
+mod ceiling_tests;
 mod changeset_review_equivalence_tests;
 mod codex_config_fallback_support;
 mod codex_config_fallback_tests;
@@ -443,6 +444,7 @@ mod schedule_policy_tests;
 mod schedule_stops_tests;
 mod schedule_support;
 mod schedule_tests;
+mod scratch_base_tests;
 mod seal_command_tests;
 mod self_advancing_agent_tests;
 mod session_continuation_selection_tests;
@@ -631,6 +633,10 @@ mod python_fixture;
 // The helper's own test, in this binary alone so it runs once.
 #[path = "../support/python_fixture_append.rs"]
 mod python_fixture_append;
+// Where every test directory is made, and the ceiling every spawn carries.
+// §REQ-test-isolation.4
+#[path = "../support/scratch_base.rs"]
+mod scratch_base;
 #[path = "../support/test_dir.rs"]
 mod test_dir;
 #[path = "../support/unique_dir_name.rs"]

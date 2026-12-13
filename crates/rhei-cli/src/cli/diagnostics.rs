@@ -67,12 +67,11 @@ fn filesystem_skill_source(skill_name: &str) -> Option<PathBuf> {
     //    checkout, where the skills being edited are the ones to install).
     let starts = [exe.as_deref().and_then(Path::parent).map(Path::to_path_buf), std::env::current_dir().ok()];
     for start in starts.into_iter().flatten() {
-        let mut dir = Some(start);
-        while let Some(d) = dir {
+        // Up to a ceiling, never past it. §FS-rhei-panta.6.8
+        for d in rhei_core::ceiling::walk_up(&start) {
             if let Some(found) = usable(d.join("crates/rhei-cli/skills").join(skill_name)) {
                 return Some(found);
             }
-            dir = d.parent().map(Path::to_path_buf);
         }
     }
 
@@ -136,8 +135,8 @@ fn resolve_skill_sources(skills: &[String], link: bool) -> MietteResult<Resolved
 /// Find the project root by walking up from the current directory.
 ///
 /// Looks for common project markers (`.git`, `Cargo.toml`, `package.json`,
-/// `pyproject.toml`, `go.mod`). Falls back to the current working directory
-/// if no marker is found.
+/// `pyproject.toml`, `go.mod`), no higher than a ceiling. Falls back to the
+/// current working directory if no marker is found. §FS-rhei-panta.6.8
 fn find_project_root() -> MietteResult<PathBuf> {
     let cwd = std::env::current_dir()
         .map_err(|e| miette!(
@@ -146,14 +145,12 @@ fn find_project_root() -> MietteResult<PathBuf> {
         ))?;
 
     let markers = [".git", "Cargo.toml", "package.json", "pyproject.toml", "go.mod"];
-    let mut dir = Some(cwd.as_path());
-    while let Some(d) = dir {
+    for d in rhei_core::ceiling::walk_up(&cwd) {
         for marker in &markers {
             if d.join(marker).exists() {
                 return Ok(d.to_path_buf());
             }
         }
-        dir = d.parent();
     }
 
     // Fallback: current working directory.
@@ -553,12 +550,12 @@ enum BareTaskFileRole {
 
 /// Walk up from a bare task file to the document that owns it. The nearer
 /// document wins, so a `tasks/` file inside a project member is a workspace
-/// task file rather than a basin ticket.
+/// task file rather than a basin ticket. No higher than a ceiling.
+/// §FS-rhei-panta.6.8
 fn owning_role(path: &Path) -> Option<BareTaskFileRole> {
     let parent = path.parent()?;
     // `tasks/` files may nest, so walk up to the workspace root.
-    let mut dir = parent;
-    loop {
+    for dir in rhei_core::ceiling::walk_up(parent) {
         let index = dir.join("index.rhei.md");
         if index.is_file() {
             let raw = std::fs::read_to_string(&index).ok()?;
@@ -571,8 +568,8 @@ fn owning_role(path: &Path) -> Option<BareTaskFileRole> {
             let structure = rhei_core::parser::parse_panta_manifest(&raw).ok()?.structure;
             return Some(BareTaskFileRole::BasinTicket(structure));
         }
-        dir = dir.parent()?;
     }
+    None
 }
 
 /// Anything a filesystem operation may fail with.

@@ -4,7 +4,8 @@
 //! file stays the module tree alone.
 
 use super::{
-    git_env, python_command, rendered_stderr, rhei_binary, unique_dir_name, TestDir, STATE_MACHINE,
+    git_env, python_command, rendered_stderr, rhei_binary, scratch_base, unique_dir_name, TestDir,
+    STATE_MACHINE,
 };
 
 use std::fs;
@@ -50,19 +51,23 @@ impl From<&Output> for CliRun {
     }
 }
 
+/// A test's own directory under `TMPDIR`, in the base the harness bounds every
+/// walk at. §REQ-test-isolation.4
 pub fn unique_temp_dir(prefix: &str) -> TestDir {
     // §REQ-cross-platform.6
     TestDir::create(
-        std::env::temp_dir()
+        scratch_base::temp_base()
             .join(unique_dir_name::unique_dir_name(&format!("rhei-integ-{prefix}"))),
     )
 }
 
+/// A test's own directory inside the checkout, for a test that needs a git work
+/// tree around it, in the base the harness bounds every walk at.
+/// §REQ-test-isolation.4
 pub fn unique_scratchpad_dir(prefix: &str) -> TestDir {
     // §REQ-cross-platform.6
     TestDir::create(
-        repo_root()
-            .join("scratchpad")
+        scratch_base::scratchpad_base(&repo_root())
             .join(unique_dir_name::unique_dir_name(&format!("rhei-integ-{prefix}"))),
     )
 }
@@ -198,7 +203,8 @@ pub fn rhei_process_at(bin: impl AsRef<Path>) -> Command {
     // caller that wants one sets it after this. §REQ-test-isolation.3
     git_env::scrub_git_repository_env(&mut cmd);
     // So is which rhei run it belongs to; a test that wants a `RHEI_*` sets it
-    // on the command it gets back. §REQ-test-isolation.7
+    // on the command it gets back. The scrub leaves the harness's ceiling on.
+    // §REQ-test-isolation.7 §REQ-test-isolation.4
     git_env::scrub_rhei_env(&mut cmd);
     cmd
 }

@@ -39,7 +39,7 @@ Templates are resolved per name in order, first match wins:
 | 4 | compiled into the `rhei` binary | Built-in |
 
 `<ancestor>` ranges from the working directory through every filesystem parent
-to the filesystem root. Section 1.2 defines the project-local walk, including
+to the filesystem root, or to the nearest ceiling below it ([§FS-rhei-panta.6.8](rhei-panta.spec.md#68-a-ceiling-stops-every-upward-walk)). Section 1.2 defines the project-local walk, including
 how it keeps the configured user-global roots in their own tier. Every genuine
 project ancestor is searched before the user-global and built-in tiers.
 
@@ -99,7 +99,8 @@ The project-local roots are an ordered ancestor sequence, not one selected
 level. Discovery walks upward from the working directory through the filesystem
 root. At each level it checks `.agent-grounds/rhei/templates` and then
 `.agents/rhei/templates` **before ascending to the parent**. No Git repository,
-Panta project, rhei home, or other project marker ends this walk.
+Panta project, rhei home, or other project marker ends this walk; only a ceiling
+does ([§FS-rhei-panta.6.8](rhei-panta.spec.md#68-a-ceiling-stops-every-upward-walk)).
 
 When the configured user home is itself on that ancestor chain, its exact
 `.agent-grounds/rhei/templates` and `.agents/rhei/templates` roots are reserved
@@ -892,7 +893,8 @@ the existing output defaults and flags retain their meanings.
 Defaulting to the working directory instead dropped the workspace where
 discovery never looks, so the command reported success and `rhei list` still
 said the project had no tickets. Outside a project the default stays
-`./<template-name>/`.
+`./<template-name>/`, and a project at or above a ceiling is outside
+([§FS-rhei-panta.6.8](rhei-panta.spec.md#68-a-ceiling-stops-every-upward-walk)).
 
 **A taken output directory is a naming problem, and the error says so.** The
 default output is the template's own name, and a rhei's id *is* its directory

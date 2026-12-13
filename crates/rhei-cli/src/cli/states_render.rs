@@ -606,8 +606,8 @@ fn resolve_plan_path(input: Option<PathBuf>, ticket: Option<&TicketPick>) -> Mie
             help = cwd_help(),
             "failed to read the current directory: {err}"
         ))?;
-    let mut dir = Some(cwd.as_path());
-    while let Some(current) = dir {
+    // §FS-rhei-panta.6.8: no level at or above a ceiling directory is examined.
+    for current in rhei_core::ceiling::walk_up(&cwd) {
         if current.join(workspace::PANTA_INDEX_FILE).is_file() {
             return Ok(current.to_path_buf());
         }
@@ -643,7 +643,6 @@ fn resolve_plan_path(input: Option<PathBuf>, ticket: Option<&TicketPick>) -> Mie
                 _ => return pick_loose_rhei(current, plans, ticket),
             }
         }
-        dir = current.parent();
     }
     // Resolution only walks up, so a project adopted in a subdirectory is
     // invisible from the repo root — the one place bare commands get run.

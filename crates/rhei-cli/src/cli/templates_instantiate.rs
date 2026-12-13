@@ -163,7 +163,8 @@
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
         };
-        let toplevel = std::process::Command::new("git")
+        // §FS-rhei-panta.6.8: git finds no repository above a ceiling either.
+        let toplevel = rhei_core::ceiling::bound_git(&mut std::process::Command::new("git"))
             .args(["rev-parse", "--show-toplevel"])
             .current_dir(parent)
             .output();
@@ -173,7 +174,7 @@
         if !toplevel.status.success() {
             return; // not inside a git repository
         }
-        let ignored = std::process::Command::new("git")
+        let ignored = rhei_core::ceiling::bound_git(&mut std::process::Command::new("git"))
             .args(["check-ignore", "-q", "--"])
             .arg(output_dir.file_name().unwrap_or_default())
             .current_dir(parent)

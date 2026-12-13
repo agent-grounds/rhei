@@ -202,7 +202,11 @@ fn task_owning_line(
     line: usize,
 ) -> Option<String> {
     let local = region_owner_at(&read_region_text(file)?, role, line)?;
-    let entry = file.ancestors().skip(1).find(|dir| workspace::is_workspace(dir)).unwrap_or(file);
+    // §FS-rhei-panta.6.8: the owning workspace lies below any ceiling.
+    let entry = rhei_core::ceiling::walk_up(file)
+        .skip(1)
+        .find(|dir| workspace::is_workspace(dir))
+        .unwrap_or(file);
     match workspace::rhei_id_for_path(entry) {
         Ok(rhei) => Some(format!("{rhei}.{local}")),
         Err(_) => Some(local),

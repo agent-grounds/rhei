@@ -71,7 +71,8 @@ fn distinct_absolute_roots(candidates: impl IntoIterator<Item = PathBuf>) -> Vec
 /// so a commit in a linked worktree can write its metadata. Outside a
 /// repository there are none. §FS-rhei-agents.2.2
 fn checkout_git_dirs(checkout_root: &Path) -> Vec<PathBuf> {
-    let output = std::process::Command::new("git")
+    // §FS-rhei-panta.6.8: git finds no repository above a ceiling either.
+    let output = rhei_core::ceiling::bound_git(&mut std::process::Command::new("git"))
         .arg("-C")
         .arg(checkout_root)
         .args(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])

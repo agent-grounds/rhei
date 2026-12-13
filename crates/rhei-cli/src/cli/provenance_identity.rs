@@ -42,9 +42,10 @@ impl GitAnswer {
 
 /// `git --no-optional-locks -C <dir> <args>`, so asking never writes the index,
 /// in the C locale, so `unversioned` is told from `unknown` by git's English
-/// stderr whatever the caller's locale. §FS-rhei-templates.6.1.5
+/// stderr whatever the caller's locale. No repository above a ceiling is
+/// found. §FS-rhei-templates.6.1.5 §FS-rhei-panta.6.8
 fn git_answer(dir: &Path, args: &[&str]) -> GitAnswer {
-    let output = std::process::Command::new("git")
+    let output = rhei_core::ceiling::bound_git(&mut std::process::Command::new("git"))
         .env("LC_ALL", "C")
         .env("LANGUAGE", "C")
         .arg("--no-optional-locks")

@@ -125,7 +125,6 @@ fn assert_waits_on_its_sibling(dir: &Path) {
 /// being refused because `Review 1` was resolved against the host's `Task 1`.
 /// §FS-rhei-library.4.3
 #[test]
-#[ignore = "red until #889: placement is refused, `Review 1` resolved against the host's Task release.1; implement removes this"]
 fn into_a_task_rewrites_a_prior_spelled_with_the_templates_own_kind() {
     let (dir, root) = numbered_host("into-keyword-prior-own-kind");
     write_security_review(&dir, REVIEW_KIND_MACHINE, "review", "inspect");
@@ -155,7 +154,6 @@ fn into_a_task_rewrites_a_prior_spelled_with_the_templates_own_kind() {
 /// the placed ticket waits on the host's step 1 instead of its sibling.
 /// §FS-rhei-library.4.3
 #[test]
-#[ignore = "red until #889: placed release.2.2 depends on the host's release.1, not release.2.1; implement removes this"]
 fn into_a_task_never_wires_a_keyworded_prior_to_the_hosts_ticket() {
     let (dir, root) = numbered_host("into-keyword-prior-host-kind");
     let machine = HOST_MACHINE.replacen("name: host", "name: security-review", 1);

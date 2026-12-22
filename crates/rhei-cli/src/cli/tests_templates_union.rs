@@ -363,7 +363,7 @@ node_policy:
     // ---- 6. re-parenting, applied twice ------------------------------------
 
     /// One rendered task file, as `read_part_tickets` produces it.
-    fn ticket_file(slug: &str, body: &str) -> PartTickets {
+    pub(super) fn ticket_file(slug: &str, body: &str) -> PartTickets {
         PartTickets {
             source: PathBuf::new(),
             slug: slug.to_owned(),

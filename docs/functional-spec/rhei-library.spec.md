@@ -449,7 +449,8 @@ ticket.
 **Re-parent the ids.** Placed under `<rhei>.<task>`, every template id gains
 that prefix, headings deepen by the parent's level, and every `**Prior:**` and
 `**Consumes:**` inside the template that names a template task is rewritten to
-the placed id. At a rhei's top level the ids stay as written. Files are named as
+the placed id, however the reference is spelled ([§FS-rhei-library.4.3](rhei-library.spec.md#43-a-prior-is-re-parented-however-it-is-spelled)). At a
+rhei's top level the ids stay as written. Files are named as
 `rhei new` names them ([§FS-rhei-new.3.1](rhei-new.spec.md#31-where-it-is-written)): a new three-digit-padded file in
 `tasks/` for a top-level ticket, appended to the parent's file for a subtask
 because a task file owns its subtree, and inside `## Tasks` in a single-file
@@ -513,6 +514,32 @@ right standalone and wrong the moment the template is placed or included.
 Nothing checks this. The union does not read prose, and a literal `tasks/` path
 is legitimate where a template writes new task files of its own rather than
 naming the ones it shipped.
+
+### 4.3. A Prior is re-parented however it is spelled
+
+A `**Prior:**` reference names its ticket with or without the ticket's kind
+keyword: `Review 1` and `1` are the same reference, and rhei's own writers emit
+the first ([§FS-rhei-plan-language.2](rhei-plan-language.spec.md#2-grammar-ebnf)'s `task_ref`). Re-parenting reads each
+reference the way the parser does — an optional kind keyword, whitespace, then
+the id — and decides on the id alone:
+
+- **The id names a template task.** Only the id moves. The keyword is the
+  author's and stays in front of the placed id: placed under `release.2`,
+  `**Prior:** Review 1` becomes `**Prior:** Review 2.1`, exactly as
+  `**Prior:** 1` becomes `**Prior:** 2.1`. A second re-parenting moves the id
+  again and keeps the keyword again.
+- **The id names no template task** — a host ticket, another rhei's, an id no
+  template ticket declares. The reference is left exactly as written, keyword
+  and all.
+
+The keyword is never checked or changed here; whether it matches the node it
+names is the placed plan's validation. `**Consumes:**` takes no kind keyword
+(`export_ref`), so it has only the bare form.
+
+The rule is not cosmetic. A keyworded reference that kept its template-local id
+would be resolved against the host's ticket of that number: refused when that
+ticket's kind differs from the keyword, and — when it matches — placed and
+validated with the template's own order silently wired to a host ticket.
 
 ## 5. Placement and ticket identity
 

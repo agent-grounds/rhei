@@ -231,6 +231,7 @@ mod instantiate_value_placement_support;
 mod instantiate_value_placement_tests;
 mod into_flow_style_tests;
 mod into_identity_tests;
+mod into_keyword_prior_tests;
 mod into_placement_tests;
 mod into_project_bundle_tests;
 mod into_project_hand_bound_tests;

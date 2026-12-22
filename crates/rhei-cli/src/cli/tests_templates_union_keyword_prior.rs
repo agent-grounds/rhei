@@ -15,7 +15,6 @@ mod templates_union_keyword_prior_tests {
     /// The keyword stays and only the id moves, exactly as the bare form does.
     /// §FS-rhei-library.4.3
     #[test]
-    #[ignore = "red until #889: a keyworded Prior keeps its template-local id; implement removes this"]
     fn a_keyworded_prior_naming_a_template_task_moves_and_keeps_its_keyword() {
         let body = "### Review 1: Review checkout authentication\n**State:** inspect\n\n\
                     ### Review 2: Review checkout storage\n**State:** inspect\n**Prior:** Review 1\n";
@@ -34,7 +33,6 @@ mod templates_union_keyword_prior_tests {
     /// cross-rhei reference, keyworded or bare, and a keyworded id no template
     /// ticket declares are left exactly as written. §FS-rhei-library.4.3
     #[test]
-    #[ignore = "red until #889: a keyworded Prior in a list keeps its template-local id; implement removes this"]
     fn a_mixed_prior_list_moves_only_the_template_ids() {
         let body = "### Step coordinate: Coordinate\n**State:** review\n\n\
                     ### Step record: Record\n**State:** review\n\n\
@@ -57,7 +55,6 @@ mod templates_union_keyword_prior_tests {
     /// re-parenting applied twice, so a keyworded reference composes as the bare
     /// one does: the id moves twice and the keyword stays. §FS-rhei-library.4.3
     #[test]
-    #[ignore = "red until #889: a keyworded Prior survives two re-parentings unmoved; implement removes this"]
     fn two_reparentings_compose_on_a_keyworded_prior() {
         let body = "### Step coordinate: Coordinate\n**State:** review\n\n\
                     ### Step record: Record\n**State:** review\n**Prior:** Step coordinate\n";
@@ -76,7 +73,6 @@ mod templates_union_keyword_prior_tests {
     /// and stays as written while the live one beside it moves.
     /// §FS-rhei-library.4.3 §FS-rhei-plan-language.2.1
     #[test]
-    #[ignore = "red until #889: the live keyworded Prior beside a fence keeps its template-local id; implement removes this"]
     fn a_fenced_keyworded_prior_stays_while_the_live_one_moves() {
         let body = "### Step coordinate: Coordinate\n**State:** review\n\n\
                     ### Step record: Record\n**State:** review\n**Prior:** Step coordinate\n\n\

@@ -234,6 +234,11 @@
     /// `**Prior:**` and `**Consumes:**` naming a template task are rewritten to
     /// the placed id; anything else — a cross-rhei id, an id no template task
     /// declares — is left exactly as written. §FS-rhei-library.4
+    ///
+    /// A `**Prior:**` reference may carry its node's kind keyword (`Review 1`).
+    /// It is decided on the id alone: only the id moves and the keyword stays in
+    /// front of it (`Review 2.1`), however the reference is spelled.
+    /// §FS-rhei-library.4.3
     fn reparent_reference_line(
         text: &str,
         parent: &str,
@@ -252,12 +257,19 @@
                 .split(',')
                 .map(|value| {
                     let trimmed = value.trim();
-                    let (id, suffix) = match trimmed.split_once(':') {
+                    // §FS-rhei-library.4.3: a Prior's kind keyword is decoration; look up
+                    // the id alone and keep the keyword as written. `**Consumes:**` has none.
+                    let (keyword, reference) = if label == "**Prior:**" {
+                        split_kind_keyword(trimmed)
+                    } else {
+                        ("", trimmed)
+                    };
+                    let (id, suffix) = match reference.split_once(':') {
                         Some((id, export)) => (id, format!(":{export}")),
-                        None => (trimmed, String::new()),
+                        None => (reference, String::new()),
                     };
                     if known.contains(id) {
-                        format!("{parent}.{id}{suffix}")
+                        format!("{keyword}{parent}.{id}{suffix}")
                     } else {
                         trimmed.to_owned()
                     }
@@ -266,4 +278,23 @@
             return format!("{indent}{label} {}", rewritten.join(", "));
         }
         text.to_owned()
+    }
+
+    /// Split a `**Prior:**` reference the way the parser's `re_prior_ref` reads
+    /// it: an optional kind keyword `[A-Za-z][A-Za-z0-9_-]*`, whitespace, then
+    /// the id. Returns the keyword with its separator exactly as written (empty
+    /// when there is none) and the id. A single token is a bare id, never a
+    /// keyword: `Review` alone is the id `Review`. §FS-rhei-plan-language.2
+    fn split_kind_keyword(reference: &str) -> (&str, &str) {
+        let Some(end) = reference.find(char::is_whitespace) else {
+            return ("", reference);
+        };
+        let mut keyword = reference[..end].chars();
+        let is_keyword = keyword.next().is_some_and(|first| first.is_ascii_alphabetic())
+            && keyword.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if !is_keyword {
+            return ("", reference);
+        }
+        let id = reference[end..].trim_start();
+        (&reference[..reference.len() - id.len()], id)
     }

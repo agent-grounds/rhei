@@ -75,6 +75,14 @@ states:
     personality: <optional state-specific role framing override>
     final: true|false    # at least one state must be final
     gating: true|false   # optional: if true, no autonomous exit allowed
+    gate:                # optional, gating states only: what the gate shows, asks and routes (3.5)
+      title: <prose template>          # optional
+      summary: <prose template>        # optional
+      display: <path template>         # optional: the one file the person reads
+      request: <path template>         # optional: a request file the state before writes; never with questions
+      questions: [<question>, ...]     # optional: static questions; never with request
+      routes:                          # optional: tried in order, the first match wins
+        - { to: <state>, when: { <question-id>: <value> } }
     visits: <integer>    # optional: max counted visits for loop states
     all_models: [<model-id>, ...] # optional: run once for each listed declared model profile
     model: <model-id>      # optional: exactly one declared model profile may work this state
@@ -131,7 +139,7 @@ The state machine writer follows these rules when designing a state machine:
 
 4. **Mark at least one state as `final: true`.** Terminal states are absorbing — no outgoing transitions. Every workflow needs at least a success terminal (`completed`, `deployed`, `published`) and typically a cancellation terminal (`cancelled`, `abandoned`).
 
-5. **Make human approval gates explicit.** Any state where an agent must stop and wait for human judgment should have instructions that say "do not transition out of this state autonomously." These are gating states. Name them to reflect the approver: `legal-review`, `manager-approval`, `security-sign-off`.
+5. **Make human approval gates explicit.** Any state where an agent must stop and wait for human judgment is a gating state (`gating: true`), and its instructions say "do not transition out of this state autonomously." Name them to reflect the approver: `legal-review`, `manager-approval`, `security-sign-off`. When the gate shows the person a file, asks them something in particular, or sends the ticket where the answer leads, state that ask in the state's `gate:` block ([§FS-rhei-gate-brief.1](rhei-gate-brief.spec.md#1-declaring-a-gate)) — the file to show, the questions (static, or from a request file the state before the gate writes) and the routes — rather than in the instructions' prose, so that `rhei gate` shows the ask and routes the answer ([§FS-rhei-gate-cmd](rhei-gate-cmd.spec.md#fs-rhei-gate-cmd-rhei-gate)). How the block is written is [§FS-rhei-state-machine-writer.3.5](rhei-state-machine-writer.spec.md#35-gate-design).
 
 6. **Keep state count proportional to workflow complexity.** A simple project needs 4-6 states. A complex multi-team pipeline might need 8-12. More than 15 states suggests the workflow should be split into separate state machines for different plan types.
 
@@ -172,6 +180,103 @@ The state machine writer follows these rules when designing a state machine:
 3. **Reference concrete artifacts.** Don't write "review the work." Write "review the implementation against the task description and its child task nodes. Check that tests pass and lint is clean."
 
 4. **Use template variables instead of placeholders.** When instructions reference task-specific data, use resolved template variables (`{task_id}`, `{task_title}`, `{visit_count}`, `{visits}`, `{model}`) instead of prose placeholders like `<id>`. When a state declares artifact contracts (`inputs:` / `outputs:` — see [States Specification — Artifact Contracts](rhei-states.spec.md#3-artifact-contracts) for the YAML schema), reference them by name (`{input.<name>.path}`, `{output.<name>.path}`) instead of repeating raw paths. See the [States Specification](rhei-states.spec.md#4-template-variables-in-instructions-and-personality) for the full variable namespace.
+
+### 3.5. Gate Design
+
+A gate that asks something in particular states it in a `gate:` block
+([§FS-rhei-gate-brief.1](rhei-gate-brief.spec.md#1-declaring-a-gate)): the file the person reads, what they are asked, and
+where each answer sends the ticket. The writer learns how from the shipped
+skill alone. An installed rhei carries no `docs/`, so the rules of this point
+cannot live only in [§FS-rhei-gate-brief](rhei-gate-brief.spec.md#fs-rhei-gate-brief-gate-briefs) and be reached by a link.
+
+The `rhei-state-machine-writer` skill therefore carries them in
+`references/gate.md`. A target that takes the skill as a directory, with its
+`references/` — Claude Code and Codex ([§FS-rhei-install-skills.3.1](rhei-install-skills.spec.md#31-claude-code-claude-code)
+[§FS-rhei-install-skills.3.7](rhei-install-skills.spec.md#37-openai-codex-codex) [§FS-rhei-install-skills.4.8](rhei-install-skills.spec.md#48-bundled-reference-files)) — installs that file
+beside `SKILL.md`, and the file states every rule of
+[§FS-rhei-state-machine-writer.3.5.1](rhei-state-machine-writer.spec.md#351-fields) to [§FS-rhei-state-machine-writer.3.5.4](rhei-state-machine-writer.spec.md#354-routes)
+in its own prose, outside any code block, and carries the example of
+[§FS-rhei-state-machine-writer.3.5.5](rhei-state-machine-writer.spec.md#355-the-example). A link into the repository's
+specifications may sit beside a rule; it never stands in its place.
+
+`SKILL.md` names `gate:` in the same paragraph or list as `gating: true` and
+links `references/gate.md` there. Every target installs `SKILL.md`, a
+single-file one included, so wherever the skill is installed a reader who
+finds `gating: true` finds that a gate can say what it asks.
+
+#### 3.5.1. Fields
+
+`references/gate.md` gives the block's six fields — `title`, `summary`,
+`display`, `request`, `questions` and `routes`, every one optional — in a table
+with one row per field: the field's name in backticks is the row's first cell,
+and the row gives its type and meaning ([§FS-rhei-gate-brief.1](rhei-gate-brief.spec.md#1-declaring-a-gate)). The six rows
+are the six fields the binary names when it refuses an unknown one, so the
+table and the parser cannot part unseen.
+
+The file also states that `gate:` is legal only on a `gating: true` state; that
+`request` and `questions` exclude each other, and the row of each names the
+other; and that a gating state without the block is still a gate, whose brief
+asks where the ticket goes and why ([§FS-rhei-gate-brief.4.1](rhei-gate-brief.spec.md#41-synthesized-questions)).
+
+#### 3.5.2. Placeholders
+
+The row of each of the four template fields names, each in braces, exactly the
+placeholders that field takes ([§FS-rhei-gate-brief.1.1](rhei-gate-brief.spec.md#11-template-variables)):
+
+- `display` and `request` are path templates, and take `{task_id}`,
+  `{task_id_local}`, `{rhei_id}` and `{state}`.
+- `title` and `summary` are prose, and take those four and `{task_title}`,
+  `{plan_title}`, `{plan_path}` and `{meta.<key>}`.
+
+These are the lists the binary's refusal of an unknown placeholder names for
+the field. Outside the table the file states that any other identifier-shaped
+variable — `{visit_count}` and `{model}` among them, which a state's
+`instructions` take — is refused when the machine loads, and that `display` and
+`request` are relative to the execution root and may be neither absolute nor
+climb out of it with `..` ([§FS-rhei-gate-brief.1.2](rhei-gate-brief.spec.md#12-validation)).
+
+#### 3.5.3. Questions
+
+`references/gate.md` gives the format of a static question
+([§FS-rhei-gate-brief.3.1](rhei-gate-brief.spec.md#31-question)) — `id`, `kind`, `prompt`, `required` (default
+`true`), `options` and `help` — and of an option ([§FS-rhei-gate-brief.3.2](rhei-gate-brief.spec.md#32-option)) —
+`value`, `label` and `description`. It names the four kinds, `boolean`,
+`choice`, `multi` and `text`, with `choice` needing at least two options and
+`multi` at least one; states that `destination` and `reason` are reserved ids;
+and says that `request` names a JSON file the state before the gate writes,
+holding questions in the same format, whose schema `rhei gate schema request`
+prints ([§FS-rhei-gate-brief.3](rhei-gate-brief.spec.md#3-the-request-file)). Each field, kind and option field it gives is
+one the binary names when it refuses an unknown one.
+
+#### 3.5.4. Routes
+
+`references/gate.md` states how routes decide ([§FS-rhei-gate-brief.5](rhei-gate-brief.spec.md#5-routes)
+[§FS-rhei-gate-brief.5.1](rhei-gate-brief.spec.md#51-matching)):
+
+1. A route is `{ to, when }`, and its `to` is the target of an edge the gate
+   state declares, an exact `from: <state>` edge or a `from: "*"` edge.
+2. Routes are tried in the order they are written, and the first match wins.
+3. A route with no `when` matches every answer. It is the fallback, and it goes
+   last: the machine loads with a fallback written first, and every route after
+   it is then unreachable, so the reader learns this order from the skill or
+   not at all.
+4. A `text` question may not appear in a `when`. `boolean` and `choice` match
+   by equality; `multi` matches an expected string the answer contains, or an
+   expected array that is exactly the answer's set. An optional question left
+   unanswered matches nothing.
+5. A gate without `routes` asks the person for the destination itself, among
+   the targets of the state's edges.
+
+#### 3.5.5. The Example
+
+`references/gate.md` carries one example a reader can copy: a single state with
+`gating: true` and a `gate:` block that uses `display`, `questions` and
+`routes`, whose last route is the fallback. It is the one fenced `yaml` block
+between the marker lines `<!-- rhei:gate-example -->` and
+`<!-- /rhei:gate-example -->`, and its one top-level key is the state's name, so
+it pastes under a machine's `states:` as it is. Under `states:` of a machine
+that declares an edge from that state to each route's `to`, the binary accepts
+it unchanged.
 
 ## 4. Workflow
 

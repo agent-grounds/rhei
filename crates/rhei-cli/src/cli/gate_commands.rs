@@ -126,7 +126,8 @@ fn render_gate_brief(view: &GateView) -> String {
 
 /// The answer document the closing command reads: the version, the brief's
 /// whole digest, and one placeholder per question naming its kind, with
-/// ` or null` when the question is optional. §FS-rhei-gate-cmd.2.2
+/// `: array` for a `multi` question and ` or null` when the question is
+/// optional. §FS-rhei-gate-cmd.2.2
 fn render_answer_document(out: &mut String, brief: &rhei_core::gate::Brief) {
     use std::fmt::Write as _;
     // JSON-quoted, so an id or digest that needs escaping still reads as JSON.
@@ -137,9 +138,11 @@ fn render_answer_document(out: &mut String, brief: &rhei_core::gate::Brief) {
     let _ = writeln!(out, "    \"answers\": {{");
     let last = brief.questions.len().saturating_sub(1);
     for (index, question) in brief.questions.iter().enumerate() {
+        let array = if question.kind == rhei_core::gate::QuestionKind::Multi { ": array" } else { "" };
         let or_null = if question.required { "" } else { " or null" };
         let comma = if index < last { "," } else { "" };
-        let _ = writeln!(out, "      {}: <{}{or_null}>{comma}", quoted(&question.id), question.kind.as_str());
+        let kind = question.kind.as_str();
+        let _ = writeln!(out, "      {}: <{kind}{array}{or_null}>{comma}", quoted(&question.id));
     }
     let _ = writeln!(out, "    }}\n  }}");
 }

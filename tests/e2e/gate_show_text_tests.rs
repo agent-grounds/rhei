@@ -162,4 +162,49 @@ fn every_kind_of_brief_shows_the_answer_document_in_its_text() {
     for line in ["      \"destination\": <choice>,\n", "      \"reason\": <text>\n"] {
         assert!(degraded.contains(line), "missing {line:?}:\n{degraded}");
     }
+    // The problems come first, then the document, then the closing command.
+    let problems =
+        degraded.find("\nThe brief degraded").expect("the degraded text lists its problems");
+    let document = degraded.find(HEADER).expect("the degraded text shows the answer document");
+    let closing = degraded.rfind("\nrhei gate answer verdict.1 ").expect("the closing command");
+    assert!(problems < document && document < closing, "out of order:\n{degraded}");
+}
+
+/// A request asking a required and an optional `multi` question, beside the
+/// `approve` that `review`'s routes read.
+const MULTI_REQUEST: &str = r#"{
+  "version": 1,
+  "title": "Rule on the areas",
+  "questions": [
+    { "id": "approve", "kind": "boolean", "prompt": "Ship it?" },
+    { "id": "areas", "kind": "multi", "prompt": "Which areas?",
+      "options": [{ "value": "docs" }, { "value": "code" }] },
+    { "id": "tags", "kind": "multi", "prompt": "Any tags?", "required": false,
+      "options": [{ "value": "urgent" }] }
+  ]
+}"#;
+
+/// A `multi` placeholder says its value is an array, so the document filled
+/// with arrays of option values is accepted, and copied unfilled is refused.
+/// §FS-rhei-gate-cmd.2.2 §FS-rhei-gate-brief.6.1
+#[test]
+fn a_multi_placeholder_says_its_value_is_an_array() {
+    let fx = gate_fixture("gate-text-multi");
+    fx.prepare_review("verdict.1", MULTI_REQUEST);
+    fx.enter("verdict.1", "review");
+
+    let text = show_text(&fx, "verdict.1");
+    let document = document_in_text(&text);
+    for line in ["\"areas\": <multi: array>,", "\"tags\": <multi: array or null>"] {
+        assert!(document.contains(line), "missing {line:?}:\n{document}");
+    }
+    let unfilled = dry_run(&fx, "verdict.1", "review", &document);
+    assert_eq!(unfilled.status.code(), Some(1), "an unfilled document is refused:\n{document}");
+    assert_stderr_contains(&unfilled, "invalid: the answer is not JSON");
+
+    let filled = document
+        .replace("<boolean>", "true")
+        .replace("<multi: array>", r#"["docs", "code"]"#)
+        .replace("<multi: array or null>", r#"["urgent"]"#);
+    assert_success(&dry_run(&fx, "verdict.1", "review", &filled));
 }

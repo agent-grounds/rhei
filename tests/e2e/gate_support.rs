@@ -78,6 +78,14 @@ pub const GATE_PLAN: &str = r#"# Rhei: Verdict
 **Prior:** 1
 "#;
 
+/// Ticket 1 sits at `parked`, a gate with no block, and blocks three tickets:
+/// its open child 1.1, ticket 2 behind 1.1, and ticket 3 behind 2. Its finished
+/// child 1.2 and the unrelated ticket 4 are not blocked. §FS-rhei-gate-cmd.4
+pub const BLOCKING_PLAN: &str = "# Rhei: Verdict\n\n## Tasks\n\n### Task 1: Park me\n**State:** parked\n\n\
+     #### Task 1.1: Open child\n**State:** todo\n\n#### Task 1.2: Done child\n**State:** completed\n\n\
+     ### Task 2: After the child\n**State:** todo\n**Prior:** 1.1\n\n\
+     ### Task 3: After that\n**State:** todo\n**Prior:** 2\n\n### Task 4: Unrelated\n**State:** todo\n";
+
 /// A request `review` accepts for ticket 1: one required question the routes
 /// read, one optional, and an attachment that is not there.
 pub const GOOD_REQUEST: &str = r#"{

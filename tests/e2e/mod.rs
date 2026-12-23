@@ -171,6 +171,7 @@ mod gate_answer_flow_tests;
 mod gate_answer_tests;
 mod gate_command_tests;
 mod gate_entry_tests;
+mod gate_list_counts_tests;
 mod gate_show_text_tests;
 mod gate_skill_example_tests;
 mod gate_skill_reference_tests;

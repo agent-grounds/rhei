@@ -37,7 +37,8 @@ reads or writes ([§FS-rhei-gate-brief.9](rhei-gate-brief.spec.md#9-schemas)), a
 the brief's `show` document has a `display`, `questions` and `routes` of its
 own, rendered rather than declared. `rhei gate schema --help` names the skill
 and the block too, since it is where a reader looking for the block's format
-goes next.
+goes next. `rhei gate list --help` says what the counts on each of its lines
+are ([§FS-rhei-gate-cmd.4.2](rhei-gate-cmd.spec.md#42-help)).
 
 ## 2. `rhei gate show`
 
@@ -242,13 +243,53 @@ add:
 - `required`: how many questions of the brief are required.
 - `holds`: how many non-terminal tickets cannot become ready until this one
   leaves the gate — its open descendants, and the tickets whose `**Prior:**`
-  chain reaches it.
+  chain reaches it. These are the tickets the gate blocks.
 
 Entries are ordered by `since`, oldest first, then `null`; ties keep plan order.
-A root with no gate prints `"gates": []` and exits 0. Without `--json`, one line
-per gate names the ticket, the state, the title, `required` and `holds`, or a
-line saying no ticket waits at a gate. A rhei that would not load is a warning
-on stderr, as on `rhei list` ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior)).
+A root with no gate prints `"gates": []` and exits 0. A rhei that would not
+load is a warning on stderr, as on `rhei list` ([§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior)).
+
+A caller of an installed rhei has no copy of this spec, so the binary itself
+says what the two counts mean: the text line in words (4.1), the help (4.2)
+and the schema (4.3).
+
+### 4.1. Output (text)
+
+Without `--json`, one line per gate names the ticket, the state, the title,
+`required <N>`, and then the count `holds` carries, written as what it counts:
+`blocks 1 ticket` when it is 1, and `blocks <N> tickets` for every other count,
+0 included. Two spaces separate the fields. A root with no gate prints a line
+saying no ticket waits at a gate. The entry of 4, beside two more gates, prints
+as:
+
+```text
+agora.1  human-judgment  Rule on 3 disputed entries  required 3  blocks 6 tickets
+agora.4  human-judgment  Rule on the appeal  required 1  blocks 1 ticket
+agora.7  review  Ship the summary?  required 1  blocks 0 tickets
+```
+
+The line never labels the count `holds`: a bare `holds 1` reads as one hold
+on this ticket, nearly the opposite of what it counts. Only the label differs
+from `--json`; the number is the same, and the JSON key stays `holds`.
+
+### 4.2. Help
+
+`rhei gate list --help` says what each line's two counts are, under the labels
+the line prints them with: `required` is how many questions the brief
+requires, and `blocks` is how many non-terminal tickets cannot become ready
+until the ticket leaves the gate — its open descendants, and the tickets whose
+`**Prior:**` chain reaches it.
+
+### 4.3. Schema
+
+The list schema ([§FS-rhei-gate-cmd.5](rhei-gate-cmd.spec.md#5-rhei-gate-schema)), which `rhei gate schema list` and
+`rhei schema rhei.gate.list.v1` print alike, gives a gate entry's `required`
+and `holds` properties each a `description` that says what 4 says of it:
+`required` is how many questions of the brief are required, and `holds` is how
+many non-terminal tickets cannot become ready until this ticket leaves the
+gate — its open descendants, and the tickets whose `**Prior:**` chain reaches
+it. A description validates nothing: neither property's type or minimum
+changes, nor which fields an entry requires.
 
 ## 5. `rhei gate schema`
 

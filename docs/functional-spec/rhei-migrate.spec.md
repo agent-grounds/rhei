@@ -110,7 +110,7 @@ order. Counts are deduplicated by consumer-producer edge and by owning file.
 
 ### 3.1. The real migration closes with what it added
 
-A real migration that wrote edges ends with:
+A successful real migration that wrote edges ends with:
 
 ```text
 Added N direct Prior edge(s) in M file(s)

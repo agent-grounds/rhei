@@ -26,6 +26,19 @@ resolves only when one rhei holds that ticket. Output always names the
 project-qualified id. `--state-machine` overrides the automatic `states.yaml`
 lookup, as it does on every command.
 
+### 1.2. Help
+
+`rhei gate` reads and answers gates; it does not declare one. So
+`rhei gate --help` says where a gate's ask is declared: in the state's `gate:`
+block in `states.yaml`, which the `rhei-state-machine-writer` skill that
+`rhei install-skills` installs describes ([§FS-rhei-state-machine-writer.3.5](rhei-state-machine-writer.spec.md#35-gate-design)). It
+also says that the documents `rhei gate schema` prints are the ones a caller
+reads or writes ([§FS-rhei-gate-brief.9](rhei-gate-brief.spec.md#9-schemas)), and that none of them is that block —
+the brief's `show` document has a `display`, `questions` and `routes` of its
+own, rendered rather than declared. `rhei gate schema --help` names the skill
+and the block too, since it is where a reader looking for the block's format
+goes next.
+
 ## 2. `rhei gate show`
 
 Print the ticket's current brief ([§FS-rhei-gate-brief.4](rhei-gate-brief.spec.md#4-the-brief)). It reads and writes

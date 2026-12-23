@@ -104,6 +104,35 @@ fn gate_text_brief_shows_the_answer_document_before_the_command() {
     assert!(text.ends_with(&expected), "the text should end with:\n{expected}\ngot:\n{text}");
 }
 
+/// A `multi` question's placeholder says its value is an array, and adds
+/// `or null` when the question is optional. §FS-rhei-gate-cmd.2.2
+#[test]
+fn gate_text_brief_says_a_multi_answer_is_an_array() {
+    let multi = |id: &str, required: bool| rhei_core::gate::Question {
+        id: id.into(),
+        kind: rhei_core::gate::QuestionKind::Multi,
+        prompt: "Which areas?".into(),
+        required,
+        options: Some(vec![rhei_core::gate::QuestionOption {
+            value: "docs".into(),
+            label: None,
+            description: None,
+        }]),
+        help: None,
+    };
+    let mut view = synthesized_gate_view(1);
+    view.brief.questions = vec![multi("areas", true), multi("tags", false)];
+    let text = render_gate_brief(&view);
+    let expected = [
+        "    \"answers\": {",
+        "      \"areas\": <multi: array>,",
+        "      \"tags\": <multi: array or null>",
+        "    }",
+    ]
+    .join("\n");
+    assert!(text.contains(&expected), "the text should hold:\n{expected}\ngot:\n{text}");
+}
+
 /// A file a brief shows is reported, never refused: missing, a directory, or a
 /// path that leaves the root each say why. §FS-rhei-gate-cmd.2.1
 #[test]

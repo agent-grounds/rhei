@@ -115,8 +115,10 @@ answer that is accepted:
   it unchanged;
 - `answers`, with one member per question in the brief's order, each set to a
   placeholder that names the question's kind: `<boolean>`, `<choice>`,
-  `<multi>` or `<text>`. An optional question's placeholder adds `or null`, as
-  in `<text or null>`, because `null` counts as absent
+  `<multi: array>` or `<text>`. A `multi` placeholder says its value is an
+  array of option values, as [§FS-rhei-gate-brief.6.1](rhei-gate-brief.spec.md#61-values) asks. An optional
+  question's placeholder adds `or null`, as in `<text or null>` and
+  `<multi: array or null>`, because `null` counts as absent
   ([§FS-rhei-gate-brief.6.1](rhei-gate-brief.spec.md#61-values)). A placeholder is not JSON, so a document sent
   with one left in is refused as `invalid` and is never read as an answer.
 

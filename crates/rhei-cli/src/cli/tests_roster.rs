@@ -158,7 +158,7 @@ mod roster_unit_tests {
         let _home = TempHome::new();
         let (root, roster) = layered_roster();
         let payload = roster_json_value(&root.path().join("project"), &roster).expect("payload");
-        let text = render_roster_text(&payload);
+        let text = render_roster_text(&payload, roster.settings.defaults.spend_per_day);
         let positions = ["Sources", "Defaults", "Agents", "Models"]
             .map(|heading| text.find(heading).expect("section"));
         assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
@@ -236,7 +236,7 @@ mod roster_unit_tests {
         );
         let payload = roster_json_value(&plan_root, &roster).expect("payload");
         assert_eq!(payload["defaults"]["prices"], serde_json::json!("~/books/machine.json"));
-        let text = render_roster_text(&payload);
+        let text = render_roster_text(&payload, roster.settings.defaults.spend_per_day);
         assert!(
             text.contains("prices: \"~/books/machine.json\" [global]"),
             "roster text was:\n{text}"
@@ -323,7 +323,24 @@ mod roster_unit_tests {
             assert!(!value.is_null(), "defaults.{field} was set but reports null: {payload:#}");
         }
         assert_eq!(payload["defaults"]["spend_per_day"], serde_json::json!(12.345678));
-        let text = render_roster_text(&payload);
+        let text = render_roster_text(&payload, roster.settings.defaults.spend_per_day);
         assert!(text.contains("  spend_per_day: 12.345678 [global]\n"), "{text}");
+    }
+
+    /// The text spend line prints the micro-units the merge holds, as `rhei
+    /// validate` does: taken back to micro-units through the JSON's `f64`, an
+    /// amount this large lands one micro-unit off. §FS-rhei-budgets.9.1
+    #[test]
+    fn a_spend_too_large_for_an_exact_f64_prints_the_micro_units_held() {
+        let _home = TempHome::new();
+        let (_root, plan_root, roster) =
+            roster_with_defaults(r#"{ "spend_per_day": 4313811956.590551 }"#, None);
+        let held = roster.settings.defaults.spend_per_day.expect("the machine spend merged");
+
+        let payload = roster_json_value(&plan_root, &roster).expect("payload");
+        assert_eq!(payload["defaults"]["spend_per_day"], spend_units_value(held));
+        let text = render_roster_text(&payload, roster.settings.defaults.spend_per_day);
+        let line = format!("  spend_per_day: {} [global]\n", rhei_core::money::format_bare(held));
+        assert!(text.contains(&line), "expected {line:?} in:\n{text}");
     }
 }

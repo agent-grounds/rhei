@@ -170,18 +170,12 @@ fn model_values_and_provenance(
 }
 
 /// `spend_per_day` in the unit its settings key takes, never the micro-units it
-/// is held in. Dividing an exact integer by an exact `MICRO` is correctly
-/// rounded, so an amount of up to six decimal places reads back as the number
-/// that was written. §FS-rhei-budgets.9.1
+/// is held in. The quotient is correctly rounded, so below 2^33 units (about
+/// 8.59e9), where an `f64` still tells two micro-units apart, an amount of up
+/// to six decimal places reads back as the number that was written.
+/// §FS-rhei-budgets.9.1
 fn spend_units_value(micro: u64) -> serde_json::Value {
     serde_json::json!(micro as f64 / rhei_core::money::MICRO as f64)
-}
-
-/// The text form of a settings-unit spend: the bare decimal `rhei validate`
-/// prints. Rounding back to micro-units undoes `spend_units_value` exactly.
-/// §FS-rhei-budgets.9.1
-fn spend_units_text(units: f64) -> String {
-    rhei_core::money::format_bare((units * rhei_core::money::MICRO as f64).round() as u64)
 }
 
 fn default_field_value(defaults: &SettingsDefaults, field: &str) -> serde_json::Value {
@@ -267,7 +261,10 @@ fn roster_json_value(root: &Path, roster: &MergedRoster) -> MietteResult<serde_j
     }))
 }
 
-fn render_roster_text(payload: &serde_json::Value) -> String {
+/// Render the roster for a reader. `spend_per_day` is the micro-units the merge
+/// holds, so the spend line comes from them and never from the payload's `f64`.
+/// §FS-rhei-budgets.9.1
+fn render_roster_text(payload: &serde_json::Value, spend_per_day: Option<u64>) -> String {
     // Human output follows sources/defaults, agents, then models. §FS-rhei-agents.1.1.7
     let mut out = String::new();
     out.push_str("Sources\n");
@@ -297,9 +294,12 @@ fn render_roster_text(payload: &serde_json::Value) -> String {
     }
     for (field, value) in defaults {
         let origin = payload["provenance"]["defaults"][field].as_str().unwrap_or("");
-        // Spend reads `25.00`, not the JSON's `25.0`; a clear stays `null`. §FS-rhei-budgets.9.1
-        let shown = match (field.as_str(), value.as_f64()) {
-            ("spend_per_day", Some(units)) => spend_units_text(units),
+        // Spend reads `25.00` as `rhei validate` does, not the JSON's `25.0`; a clear stays `null`.
+        // §FS-rhei-budgets.9.1
+        let shown = match (field.as_str(), spend_per_day) {
+            ("spend_per_day", Some(micro)) if value.is_number() => {
+                rhei_core::money::format_bare(micro)
+            }
             _ => value.to_string(),
         };
         out.push_str(&format!("  {field}: {shown} [{origin}]\n"));
@@ -424,7 +424,7 @@ fn roster_command(input: Option<PathBuf>, json: bool) -> MietteResult<()> {
             miette!(help = internal_error_help(), "failed to serialize roster JSON: {err}")
         })?
     } else {
-        render_roster_text(&payload)
+        render_roster_text(&payload, roster.settings.defaults.spend_per_day)
     };
     write_roster_stdout(&rendered)?;
     warn_deprecated_roster_source(&root, &roster.sources);

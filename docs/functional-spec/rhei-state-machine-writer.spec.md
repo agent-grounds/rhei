@@ -278,6 +278,11 @@ it pastes under a machine's `states:` as it is. Under `states:` of a machine
 that declares an edge from that state to each route's `to`, the binary accepts
 it unchanged.
 
+The text beside the example names the file its `display` shows, as the state
+before the gate writes it, and says to declare that path among that state's
+`outputs:` ([§FS-rhei-states.3](rhei-states.spec.md#3-artifact-contracts)). A ticket in such a state that writes the file
+enters the gate with `rhei transition`, and `rhei gate show` reads that file.
+
 ## 4. Workflow
 
 The state machine writer follows this process:

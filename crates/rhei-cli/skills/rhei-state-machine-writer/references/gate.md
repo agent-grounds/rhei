@@ -126,7 +126,7 @@ human-review:
   gate:
     title: "Rule on {task_title}"
     summary: "{task_id} finished drafting; rule on it."
-    display: runtime/summaries/{task_id_local}.md
+    display: runtime/summaries/{task_id}.md
     questions:
       - { id: approve, kind: boolean, prompt: "Ship it?" }
       - id: scope
@@ -143,9 +143,10 @@ human-review:
 ```
 <!-- /rhei:gate-example -->
 
-The state before the gate writes `runtime/summaries/{task_id_local}.md`; declare
-that path among its `outputs:`, since a ticket cannot enter a gate whose
-`display` is missing.
+The state before the gate, here `drafting`, writes the file the gate shows,
+`runtime/summaries/{task_id}.md`. Declare that same path among that state's
+`outputs:`, so the ticket leaves it only once the file is written: a ticket
+cannot enter a gate whose `display` is missing.
 
 ## After the answer
 

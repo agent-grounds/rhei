@@ -299,7 +299,10 @@ fn uninstall_agent(
         Agent::All => {} // handled by expand_agent_list
     }
 
-    println!("  ✓ uninstalled");
+    // A preview removed nothing, so it claims no removal. §FS-rhei-install-skills.4.6.1
+    if !dry_run {
+        println!("  ✓ uninstalled");
+    }
     Ok(())
 }
 

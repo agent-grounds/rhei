@@ -185,7 +185,9 @@ fn migrate_locked(
                 print_migration_addition("Would add", addition);
             }
         }
-        print_migration_summary(&grouped);
+        // A preview closes in its own words, never the real run's. §FS-rhei-migrate.3.2
+        print_migration_summary("Would add", &grouped);
+        println!("\nDry run — nothing was changed.");
         return Ok(());
     }
 
@@ -229,7 +231,8 @@ fn migrate_locked(
         }
         completed.push(file.path);
     }
-    print_migration_summary(&grouped);
+    // §FS-rhei-migrate.3.1
+    print_migration_summary("Added", &grouped);
     Ok(())
 }
 
@@ -413,9 +416,11 @@ fn print_migration_addition(verb: &str, addition: &ExportPriorAddition) {
     );
 }
 
-fn print_migration_summary(grouped: &BTreeMap<PathBuf, Vec<ExportPriorAddition>>) {
+/// Prints the closing count of edges and files; `verb` is the per-edge lines' verb,
+/// so both modes count from the same `grouped` map. §FS-rhei-migrate.3
+fn print_migration_summary(verb: &str, grouped: &BTreeMap<PathBuf, Vec<ExportPriorAddition>>) {
     let edges: usize = grouped.values().map(Vec::len).sum();
-    println!("Added {edges} direct Prior edge(s) in {} file(s)", grouped.len());
+    println!("{verb} {edges} direct Prior edge(s) in {} file(s)", grouped.len());
 }
 
 fn display_migration_paths(paths: &[PathBuf]) -> String {

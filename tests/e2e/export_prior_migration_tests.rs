@@ -163,7 +163,6 @@ fn dry_run_then_migration_releases_the_open_consumer_without_manual_edits() {
 /// migration's `Added 1 direct Prior edge(s) in 1 file(s)`. Its closing now
 /// says what would be added and that nothing was changed. §FS-rhei-migrate.3.2
 #[test]
-#[ignore = "red until #882: the dry run closes `Added 1 direct Prior edge(s) in 1 file(s)`; implement removes this"]
 fn dry_run_closes_with_would_add_and_says_nothing_was_changed() {
     let (_dir, plan) = recovery_case("export-prior-dry-closing");
     let before = fs::read(&plan).expect("plan before preview");
@@ -260,7 +259,6 @@ fn three_edge_lines(verb: &str, [alpha, beta]: &[PathBuf; 2]) -> String {
 /// copy of its own, so that today's failure is the dry run's alone.
 /// §FS-rhei-migrate.3.1 §FS-rhei-migrate.3.2
 #[test]
-#[ignore = "red until #882: the dry run closes `Added 3 direct Prior edge(s) in 2 file(s)`, the real run's line; implement removes this"]
 fn dry_run_counts_the_edges_and_files_the_real_migration_adds() {
     let (_real_dir, real_project, real_members) =
         three_edges_in_two_files("export-prior-real-counts");

@@ -293,4 +293,30 @@ mod roster_unit_tests {
         let payload = roster_json_value(&plan_root, &roster).expect("payload");
         assert_eq!(payload["defaults"]["prices"], serde_json::json!("books/never-written.json"));
     }
+
+    /// Every `defaults` key the merge records a source for reports the value a
+    /// layer set, so a key the merge learns cannot print as a clear: the four
+    /// budget bounds once did. §FS-rhei-agents.1.1.7 §FS-rhei-budgets.9.1
+    #[test]
+    fn every_default_a_layer_sets_reports_its_value_beside_its_source() {
+        let _home = TempHome::new();
+        let (_root, plan_root, roster) = roster_with_defaults(
+            r#"{ "model": "review", "agent": "shared", "agent_mode": "safe",
+                 "agent_timeout": "20m", "program_timeout": "5m", "attempts": 3,
+                 "transition_limit": 50, "invocations_per_day": 120,
+                 "invocation_lifetime_max": 3000, "spend_per_day": 12.345678,
+                 "prices": "books/prices.json", "mcp_servers": ["tools"],
+                 "skills": ["reviewing"] }"#,
+            None,
+        );
+        assert_eq!(roster.provenance.defaults.len(), 13, "{:?}", roster.provenance.defaults);
+
+        let payload = roster_json_value(&plan_root, &roster).expect("payload");
+        for (field, value) in payload["defaults"].as_object().expect("defaults object") {
+            assert!(!value.is_null(), "defaults.{field} was set but reports null: {payload:#}");
+        }
+        assert_eq!(payload["defaults"]["spend_per_day"], serde_json::json!(12.345678));
+        let text = render_roster_text(&payload);
+        assert!(text.contains("  spend_per_day: 12.345678 [global]\n"), "{text}");
+    }
 }

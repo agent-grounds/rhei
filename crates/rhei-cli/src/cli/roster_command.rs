@@ -169,6 +169,21 @@ fn model_values_and_provenance(
     )
 }
 
+/// `spend_per_day` in the unit its settings key takes, never the micro-units it
+/// is held in. Dividing an exact integer by an exact `MICRO` is correctly
+/// rounded, so an amount of up to six decimal places reads back as the number
+/// that was written. §FS-rhei-budgets.9.1
+fn spend_units_value(micro: u64) -> serde_json::Value {
+    serde_json::json!(micro as f64 / rhei_core::money::MICRO as f64)
+}
+
+/// The text form of a settings-unit spend: the bare decimal `rhei validate`
+/// prints. Rounding back to micro-units undoes `spend_units_value` exactly.
+/// §FS-rhei-budgets.9.1
+fn spend_units_text(units: f64) -> String {
+    rhei_core::money::format_bare((units * rhei_core::money::MICRO as f64).round() as u64)
+}
+
 fn default_field_value(defaults: &SettingsDefaults, field: &str) -> serde_json::Value {
     // Canonical defaults include only fields with a recorded source. §FS-rhei-agents.1.1.7
     match field {
@@ -178,6 +193,11 @@ fn default_field_value(defaults: &SettingsDefaults, field: &str) -> serde_json::
         "agent_timeout" => optional_value(&defaults.agent_timeout),
         "program_timeout" => optional_value(&defaults.program_timeout),
         "attempts" => optional_value(&defaults.attempts),
+        // The bound a layer wrote, before any machine clamp. §FS-rhei-budgets.9.1
+        "transition_limit" => optional_value(&defaults.transition_limit),
+        "invocations_per_day" => optional_value(&defaults.invocations_per_day),
+        "invocation_lifetime_max" => optional_value(&defaults.invocation_lifetime_max),
+        "spend_per_day" => defaults.spend_per_day.map_or(serde_json::Value::Null, spend_units_value),
         // The string as authored: inspection shows the reader the path they
         // wrote, not the one the merge resolved it to, and never opens it.
         // §FS-rhei-agents.1.3 §FS-rhei-cost-accounting.5.1
@@ -277,7 +297,12 @@ fn render_roster_text(payload: &serde_json::Value) -> String {
     }
     for (field, value) in defaults {
         let origin = payload["provenance"]["defaults"][field].as_str().unwrap_or("");
-        out.push_str(&format!("  {field}: {value} [{origin}]\n"));
+        // Spend reads `25.00`, not the JSON's `25.0`; a clear stays `null`. §FS-rhei-budgets.9.1
+        let shown = match (field.as_str(), value.as_f64()) {
+            ("spend_per_day", Some(units)) => spend_units_text(units),
+            _ => value.to_string(),
+        };
+        out.push_str(&format!("  {field}: {shown} [{origin}]\n"));
     }
 
     out.push_str("Agents\n");

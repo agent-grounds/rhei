@@ -97,20 +97,42 @@ Would add <producer-reference> to <consumer-kind> <consumer-id> **Prior:** in <p
 ```
 
 A real migration prints each completed addition with `Added` in place of
-`Would add`. Both modes end a nonempty successful operation with:
+`Would add`. Each mode then closes a nonempty successful operation with a
+summary of its own: the real migration's says what it wrote, and the dry run's
+what it would write. For the same input both count the same edges and files,
+and both modes exit 0. When no relationship needs repair, either mode prints
+`No export Prior migration needed` and leaves every authored file byte-for-byte
+unchanged.
+
+Paths and additions are deterministic: files use canonical path order, then
+consumers use source order, then missing producers use their first `Consumes`
+order. Counts are deduplicated by consumer-producer edge and by owning file.
+
+### 3.1. The real migration closes with what it added
+
+A real migration that wrote edges ends with:
 
 ```text
 Added N direct Prior edge(s) in M file(s)
 ```
 
-For dry-run the summary describes what an immediate real invocation would add;
-`Added` is the stable summary verb, not a claim that preview mutated a file.
-When no relationship needs repair, the command prints `No export Prior
-migration needed` and leaves every authored file byte-for-byte unchanged.
+### 3.2. A dry run closes saying nothing was changed
 
-Paths and additions are deterministic: files use canonical path order, then
-consumers use source order, then missing producers use their first `Consumes`
-order. Counts are deduplicated by consumer-producer edge and by owning file.
+A dry run's lines are previews, never the real migration's report. A caller
+reads a dry run to decide whether to run the real migration, often from its
+last line alone, and the exit status is 0 in both modes, so the closing is all
+that tells the two apart. A nonempty successful dry run ends with its summary
+in the words of its per-edge lines, a blank line, and the closing that
+`rhei remove`, `rhei reset`, and `rhei release` print after a dry run:
+
+```text
+Would add N direct Prior edge(s) in M file(s)
+
+Dry run — nothing was changed.
+```
+
+`N` and `M` are the counts an immediate real migration would print in its
+`Added` summary. No line of a dry run's stdout begins with `Added`.
 
 ## 4. Exclusion and commitment
 

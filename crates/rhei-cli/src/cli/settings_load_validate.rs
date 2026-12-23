@@ -105,6 +105,27 @@ fn built_in_agent_fields(profile: &CustomAgentProfile) -> BTreeSet<String> {
     fields
 }
 
+/// The `defaults` keys whose source the merge records, and so the keys the
+/// roster reports a value for. A unit test sets every one and requires a value
+/// for each, so a key added here without a value arm in `default_field_value`
+/// fails it: the four budget bounds once printed `null` that way.
+/// §FS-rhei-agents.1.1.7 §FS-rhei-budgets.9.1
+const ROSTER_DEFAULT_FIELDS: [&str; 13] = [
+    "model",
+    "agent",
+    "agent_mode",
+    "agent_timeout",
+    "program_timeout",
+    "attempts",
+    "transition_limit",
+    "invocations_per_day",
+    "invocation_lifetime_max",
+    "spend_per_day",
+    "prices",
+    "mcp_servers",
+    "skills",
+];
+
 fn field_origins(raw: &serde_json::Value, fields: &[&str], origin: RosterOrigin) -> BTreeMap<String, RosterOrigin> {
     // Raw presence distinguishes omission from a supplied clear. §FS-rhei-agents.1.1.7
     fields
@@ -408,38 +429,10 @@ fn load_merged_roster(
     // wholesale when present (including an explicit empty list).
     provenance.defaults = field_origins(
         json_child(global_raw, "defaults"),
-        &[
-            "model",
-            "agent",
-            "agent_mode",
-            "agent_timeout",
-            "program_timeout",
-            "attempts",
-            "transition_limit",
-            "invocations_per_day",
-            "invocation_lifetime_max",
-            "spend_per_day",
-            "prices",
-            "mcp_servers",
-            "skills",
-        ],
+        &ROSTER_DEFAULT_FIELDS,
         RosterOrigin::Global,
     );
-    for field in [
-        "model",
-        "agent",
-        "agent_mode",
-        "agent_timeout",
-        "program_timeout",
-        "attempts",
-        "transition_limit",
-        "invocations_per_day",
-        "invocation_lifetime_max",
-        "spend_per_day",
-        "prices",
-        "mcp_servers",
-        "skills",
-    ] {
+    for field in ROSTER_DEFAULT_FIELDS {
         if json_nested_field_present(project_raw, "defaults", field) {
             provenance.defaults.insert(field.to_string(), RosterOrigin::Project);
         }

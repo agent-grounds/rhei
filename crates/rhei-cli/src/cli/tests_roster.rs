@@ -309,7 +309,14 @@ mod roster_unit_tests {
                  "skills": ["reviewing"] }"#,
             None,
         );
-        assert_eq!(roster.provenance.defaults.len(), 13, "{:?}", roster.provenance.defaults);
+        // A field added to the loader's list fails here until the fixture sets it. §FS-rhei-agents.1.1.7
+        let mut every_field = ROSTER_DEFAULT_FIELDS.to_vec();
+        every_field.sort_unstable();
+        assert_eq!(
+            roster.provenance.defaults.keys().map(String::as_str).collect::<Vec<_>>(),
+            every_field,
+            "the fixture must set every field the loader records"
+        );
 
         let payload = roster_json_value(&plan_root, &roster).expect("payload");
         for (field, value) in payload["defaults"].as_object().expect("defaults object") {

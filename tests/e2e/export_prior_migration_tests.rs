@@ -256,7 +256,8 @@ fn three_edge_lines(verb: &str, [alpha, beta]: &[PathBuf; 2]) -> String {
 /// With several edges in more than one file the dry run's closing carries the
 /// same counts the real migration's `Added` summary does, and the real
 /// migration's own closing is unchanged. The real migration runs first, on a
-/// copy of its own, so that today's failure is the dry run's alone.
+/// copy of its own, so that a regression in the dry run's closing fails on its
+/// own.
 /// §FS-rhei-migrate.3.1 §FS-rhei-migrate.3.2
 #[test]
 fn dry_run_counts_the_edges_and_files_the_real_migration_adds() {

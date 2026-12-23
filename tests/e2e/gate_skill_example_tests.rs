@@ -109,7 +109,6 @@ fn write_machine(dir: &Path, name: &str, machine: &Value) -> PathBuf {
 /// with an unknown field planted in its `gate:` does not — so it is the gate
 /// block's validation that accepted it. §FS-rhei-state-machine-writer.3.5.5
 #[test]
-#[ignore = "red until #891: the installed skill carries no gate example to load; implement removes this"]
 fn the_installed_example_is_a_gate_the_binary_accepts() {
     let home = install_for_every_target();
     for (agent, dir) in skill_dirs(&home) {
@@ -184,7 +183,6 @@ fn allowed_placeholders(stderr: &str) -> BTreeSet<String> {
 /// §FS-rhei-state-machine-writer.3.5.1 §FS-rhei-state-machine-writer.3.5.2
 /// §FS-rhei-state-machine-writer.3.5.3
 #[test]
-#[ignore = "red until #891: the installed skill has no gate reference to hold to the parser; implement removes this"]
 fn the_reference_names_what_the_binary_refuses_with() {
     let fields = expected_names(&refusal("bogus: 1"));
     let question =

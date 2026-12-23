@@ -103,9 +103,38 @@ none; every other field is always present.
 Without `--json`, the brief is printed for a person: the ticket and title, the
 state and visit, the summary, the display file and attachments with any that
 cannot be read marked, each question with its options, the destinations, and
-the problems. It ends with the command that answers it:
+the problems. Then it shows the answer document the closing command reads
+([§FS-rhei-gate-brief.6](rhei-gate-brief.spec.md#6-the-answer)), so a caller who reads only the text can write an
+answer that is accepted:
+
+- a header that names `rhei gate schema answer` ([§FS-rhei-gate-cmd.5](rhei-gate-cmd.spec.md#5-rhei-gate-schema)) for
+  the full shape;
+- `version`, with its value;
+- `request_digest`, with the brief's digest written in full: the same string
+  `--json` prints as `digest`. It is never shortened, because the answer copies
+  it unchanged;
+- `answers`, with one member per question in the brief's order, each set to a
+  placeholder that names the question's kind: `<boolean>`, `<choice>`,
+  `<multi>` or `<text>`. An optional question's placeholder adds `or null`, as
+  in `<text or null>`, because `null` counts as absent
+  ([§FS-rhei-gate-brief.6.1](rhei-gate-brief.spec.md#61-values)). A placeholder is not JSON, so a document sent
+  with one left in is refused as `invalid` and is never read as an answer.
+
+A synthesized or degraded brief shows the document too, with its
+`destination` and `reason`. The brief ends with the command that answers it,
+always on the last line. The brief of 2.1 ends like this, with the digest's 64
+hex digits printed in full:
 
 ```text
+Answer document (rhei gate schema answer):
+  {
+    "version": 1,
+    "request_digest": "sha256:<64 hex>",
+    "answers": {
+      "approve": <boolean>
+    }
+  }
+
 rhei gate answer agora.1 --from human-judgment --answers <file|->
 ```
 

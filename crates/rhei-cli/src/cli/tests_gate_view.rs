@@ -37,15 +37,14 @@ fn gate_since_reads_the_journalled_entry_the_ledger_confirms() {
     assert_eq!(gate_since(root, &runtime, "plan.1", "review"), None);
 }
 
-/// The answer path is per ticket and per visit, under the execution root's
-/// runtime. §FS-rhei-gate-brief.7.1
-#[test]
-fn gate_answer_path_names_the_ticket_and_the_visit() {
-    let view = GateView {
+/// A gate with no `gate:` block at `human-judgment`, visit `visit`: the brief
+/// synthesizes `destination` and `reason`. §FS-rhei-gate-brief.4.1
+fn synthesized_gate_view(visit: u64) -> GateView {
+    GateView {
         ticket: "agora.1".into(),
         ticket_title: String::new(),
         state: "human-judgment".into(),
-        visit: 3,
+        visit,
         since: None,
         plan: PathBuf::new(),
         root: PathBuf::new(),
@@ -53,7 +52,7 @@ fn gate_answer_path_names_the_ticket_and_the_visit() {
             ticket: "agora.1",
             ticket_title: "Discuss",
             state: "human-judgment",
-            visit: 3,
+            visit,
             block: None,
             block_title: None,
             block_summary: None,
@@ -64,10 +63,46 @@ fn gate_answer_path_names_the_ticket_and_the_visit() {
         display: None,
         attachments: Vec::new(),
         destinations: Vec::new(),
-    };
+    }
+}
+
+/// The answer path is per ticket and per visit, under the execution root's
+/// runtime. §FS-rhei-gate-brief.7.1
+#[test]
+fn gate_answer_path_names_the_ticket_and_the_visit() {
+    let view = synthesized_gate_view(3);
     assert_eq!(view.answer_path(), "runtime/gates/agora.1/human-judgment.3.answer.json");
     let text = render_gate_brief(&view);
     assert!(text.ends_with("rhei gate answer agora.1 --from human-judgment --answers <file|->\n"), "{text}");
+}
+
+/// The text shows the answer document the closing command reads, with the
+/// version and the whole digest, before that command. §FS-rhei-gate-cmd.2.2
+#[test]
+#[ignore = "red until #892: the text brief names neither `version` nor the digest; implement removes this"]
+fn gate_text_brief_shows_the_answer_document_before_the_command() {
+    let view = synthesized_gate_view(1);
+    let digest = &view.brief.digest;
+    assert!(digest.starts_with("sha256:") && digest.len() == 71, "{digest}");
+    let text = render_gate_brief(&view);
+    let version = rhei_core::gate::GATE_DOCUMENT_VERSION;
+    let expected = [
+        "",
+        "Answer document (rhei gate schema answer):",
+        "  {",
+        format!("    \"version\": {version},").as_str(),
+        format!("    \"request_digest\": \"{digest}\",").as_str(),
+        "    \"answers\": {",
+        "      \"destination\": <choice>,",
+        "      \"reason\": <text>",
+        "    }",
+        "  }",
+        "",
+        "rhei gate answer agora.1 --from human-judgment --answers <file|->",
+        "",
+    ]
+    .join("\n");
+    assert!(text.ends_with(&expected), "the text should end with:\n{expected}\ngot:\n{text}");
 }
 
 /// A file a brief shows is reported, never refused: missing, a directory, or a

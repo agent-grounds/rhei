@@ -197,6 +197,7 @@ mod help_target_tests;
 mod held_lock_release_tests;
 mod includes_under_tests;
 mod inherited_rhei_env_tests;
+mod install_skills_dry_run_tests;
 mod install_skills_tests;
 mod installed_state_machine_guidance_tests;
 mod instantiate_existing_output_tests;

@@ -192,7 +192,58 @@ Ending the block at the next heading instead would make rhei delete whatever sit
 
 ### 4.6. Dry run
 
-With `--dry-run`, print each action (symlink, copy, append) without executing.
+With `--dry-run`, print each action (symlink, copy, write, update, remove)
+without executing it, and print nothing that reads as done. A caller reads a
+dry run to decide whether to run the real command, often from its last lines
+alone, so a dry run's result and closing lines are its own and never the real
+run's. Without `--dry-run` the output is as in [§FS-rhei-install-skills.5](rhei-install-skills.spec.md#5-example-output): the
+`✓` lines, the closing line, and the `--agent all` hint are unchanged.
+
+#### 4.6.1. Every agent line is a preview
+
+Under `--dry-run`, every line in an agent's block begins `[dry-run] would `
+and names the change the real run would make: `would copy`, `would symlink`,
+`would write`, `would update`, `would register`, `would remove`. No line
+carries `✓`, the mark of a change made, for any agent, installing or
+uninstalling: the per-agent `✓ uninstalled` belongs to a real `--uninstall`
+alone.
+
+#### 4.6.2. The registration is previewed with its count
+
+Claude Code's registration ([§FS-rhei-install-skills.4.5](rhei-install-skills.spec.md#45-registration)) is previewed, not
+reported. After `[dry-run] would update <CLAUDE.md>`, a dry run prints
+`[dry-run] would register N skills in <CLAUDE.md>` where the real install
+prints `✓ <CLAUDE.md> — registered N skills`, with the same `N` and path.
+
+#### 4.6.3. The closing line says nothing was changed
+
+A dry run closes with
+
+```text
+Dry run: would install rhei skills for N agents; nothing was changed.
+```
+
+in place of the real run's `Installed rhei skills for N agents.`, and is
+spelled the way that line is: `install` is `uninstall` under `--uninstall`,
+`locally` follows `skills` under `--local`, `agents` is `agent` when `N` is 1,
+and `N` counts the agents that finished without an error. So
+`rhei install-skills --uninstall --dry-run --local --agent claude-code` closes
+`Dry run: would uninstall rhei skills locally for 1 agent; nothing was changed.`
+A dry run prints no line beginning `Installed rhei skills` or `Uninstalled rhei
+skills`.
+
+#### 4.6.4. The fan-out hint names a preview
+
+With the `--agent all` default, a dry install of more than one agent follows
+its closing line with
+
+```text
+That was a preview for every supported agent (the `--agent` default). Use `--agent <name>` to write only the one you use.
+```
+
+in place of the real install's hint, whose ``or `--uninstall` to remove these
+again`` points at files the dry run never wrote. `--uninstall --dry-run`
+prints no hint, as `--uninstall` prints none.
 
 ### 4.7. Uninstall
 
@@ -266,6 +317,32 @@ claude-code (local):
   ✓ .claude/CLAUDE.md — registered 3 skills
 
 Installed rhei skills locally for 1 agent.
+```
+
+### 5.3 Dry run
+
+The same install as a preview, then the uninstall of an installed copy as one
+([§FS-rhei-install-skills.4.6](rhei-install-skills.spec.md#46-dry-run)):
+
+```text
+$ rhei install-skills --dry-run --local --agent claude-code
+
+claude-code (local):
+  [dry-run] would copy ~/src/rhei/crates/rhei-cli/skills/rhei-plan-writer → .claude/skills/rhei-plan-writer
+  [dry-run] would copy ~/src/rhei/crates/rhei-cli/skills/rhei-plan-worker → .claude/skills/rhei-plan-worker
+  [dry-run] would update .claude/CLAUDE.md
+  [dry-run] would register 2 skills in .claude/CLAUDE.md
+
+Dry run: would install rhei skills locally for 1 agent; nothing was changed.
+
+$ rhei install-skills --uninstall --dry-run --local --agent claude-code
+
+claude-code (local):
+  [dry-run] would remove .claude/skills/rhei-plan-writer
+  [dry-run] would remove .claude/skills/rhei-plan-worker
+  [dry-run] would update .claude/CLAUDE.md
+
+Dry run: would uninstall rhei skills locally for 1 agent; nothing was changed.
 ```
 
 ## 6. Implementation Notes

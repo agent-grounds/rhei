@@ -102,9 +102,9 @@ none; every other field is always present.
 
 Without `--json`, the brief is printed for a person: the ticket and title, the
 state and visit, the summary, the display file and attachments with any that
-cannot be read marked, each question with its options, the destinations, and
-the problems. Then it shows the answer document the closing command reads
-([§FS-rhei-gate-brief.6](rhei-gate-brief.spec.md#6-the-answer)), so a caller who reads only the text can write an
+cannot be read marked, each question with its options, the destinations, the
+routes, and the problems. Then it shows the answer document the closing command
+reads ([§FS-rhei-gate-brief.6](rhei-gate-brief.spec.md#6-the-answer)), so a caller who reads only the text can write an
 answer that is accepted:
 
 - a header that names `rhei gate schema answer` ([§FS-rhei-gate-cmd.5](rhei-gate-cmd.spec.md#5-rhei-gate-schema)) for

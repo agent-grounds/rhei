@@ -144,8 +144,9 @@ human-review:
 <!-- /rhei:gate-example -->
 
 The state before the gate, here `drafting`, writes the file the gate shows,
-`runtime/summaries/{task_id}.md`. Declare that same path among that state's
-`outputs:`, so the ticket leaves it only once the file is written: a ticket
+`runtime/summaries/{task_id}.md`. Declare that same path, with `{task_id}` as
+here, among that state's `outputs:` (there `{state}` would name that state, not
+the gate), so the ticket leaves it only once the file is written: a ticket
 cannot enter a gate whose `display` is missing.
 
 ## After the answer

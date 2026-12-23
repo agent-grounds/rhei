@@ -179,10 +179,23 @@ fn resolved_for_ticket(path: &str, gate: &str) -> String {
         .replace("{state}", gate)
 }
 
+/// The sentence after the example that says to declare its `display` among the
+/// earlier state's `outputs:`. §FS-rhei-state-machine-writer.3.5.5
+fn outputs_advice(agent: &str, reference: &str) -> String {
+    let after = reference.split_once(EXAMPLE_CLOSE).expect("the example closes").1;
+    items(&prose(after))
+        .iter()
+        .flat_map(|item| item.split(". "))
+        .find(|sentence| sentence.contains("`outputs:`"))
+        .unwrap_or_else(|| panic!("{agent}: no sentence after the example names `outputs:`"))
+        .to_string()
+}
+
 /// Followed as written, the text beside the example makes a machine that
 /// works: the state before the gate declares the example's `display` among its
-/// `outputs:`, a ticket there writes that file, `rhei transition` takes it into
-/// the gate, and `rhei gate show` reads the file. agent-grounds/rhei#891's
+/// `outputs:`, keeping `{task_id}` because `{state}` there names that state and
+/// not the gate, a ticket there writes that file, `rhei transition` takes it
+/// into the gate, and `rhei gate show` reads the file. agent-grounds/rhei#891's
 /// first example used a `display` that an `outputs:` path does not resolve, so
 /// the ticket could never leave the state before the gate.
 /// §FS-rhei-state-machine-writer.3.5.5
@@ -190,7 +203,15 @@ fn resolved_for_ticket(path: &str, gate: &str) -> String {
 fn a_ticket_that_writes_the_example_display_as_an_output_enters_the_gate() {
     let home = install_for_every_target();
     for (agent, dir) in skill_dirs(&home) {
-        let example = example_block(agent, &gate_reference(agent, &dir));
+        let reference = gate_reference(agent, &dir);
+        let advice = outputs_advice(agent, &reference);
+        for spelling in ["`{task_id}`", "`{state}`"] {
+            assert!(
+                advice.contains(spelling),
+                "{agent}: the `outputs:` advice names {spelling}:\n{advice}"
+            );
+        }
+        let example = example_block(agent, &reference);
         let (machine, gate, display) = machine_with_prior(agent, &example);
         let dir = unique_temp_dir("gate-skill-prior");
         let fx = GateFixture { home: dir.join(".home"), dir };

@@ -280,8 +280,10 @@ it unchanged.
 
 The text beside the example names the file its `display` shows, as the state
 before the gate writes it, and says to declare that path among that state's
-`outputs:` ([§FS-rhei-states.3](rhei-states.spec.md#3-artifact-contracts)). A ticket in such a state that writes the file
-enters the gate with `rhei transition`, and `rhei gate show` reads that file.
+`outputs:` ([§FS-rhei-states.3](rhei-states.spec.md#3-artifact-contracts)), with `{task_id}` as the example writes it.
+It also says that `{state}` in that state's `outputs:` names that state, not the
+gate. A ticket in such a state that writes the file enters the gate with
+`rhei transition`, and `rhei gate show` reads that file.
 
 ## 4. Workflow
 

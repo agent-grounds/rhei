@@ -92,7 +92,6 @@ fn assert_only_previews(run: &CliRun) {
 /// then reported `✓ …/CLAUDE.md — registered 4 skills` as if it had.
 /// §FS-rhei-install-skills.4.6.1
 #[test]
-#[ignore = "red until #895: a dry run prints `✓ …/CLAUDE.md — registered 4 skills`; implement removes this"]
 fn a_dry_install_prints_only_previews_and_writes_nothing() {
     let fixture = Fixture::new("previews");
     let before = fixture.snapshot();
@@ -109,7 +108,6 @@ fn a_dry_install_prints_only_previews_and_writes_nothing() {
 /// The registration the real install reports as done is previewed, with the
 /// same count and file. §FS-rhei-install-skills.4.6.2
 #[test]
-#[ignore = "red until #895: a dry run reports the registration as done, not as `would register`; implement removes this"]
 fn a_dry_install_previews_the_registration_with_its_count() {
     let fixture = Fixture::new("register");
 
@@ -138,7 +136,6 @@ fn a_dry_install_previews_the_registration_with_its_count() {
 /// tail, or grepping for `Installed rhei skills`, took the preview for an
 /// install. Local and global differ only in `locally`. §FS-rhei-install-skills.4.6.3
 #[test]
-#[ignore = "red until #895: a dry run closes `Installed rhei skills locally for 1 agent.`; implement removes this"]
 fn a_dry_install_closes_saying_nothing_was_changed() {
     for (scope, local) in [("locally ", true), ("", false)] {
         let fixture = Fixture::new(if local { "close-local" } else { "close-global" });
@@ -165,7 +162,6 @@ fn a_dry_install_closes_saying_nothing_was_changed() {
 /// locally for 1 agent.` with every skill still in place.
 /// §FS-rhei-install-skills.4.6.1 §FS-rhei-install-skills.4.6.3
 #[test]
-#[ignore = "red until #895: an uninstall dry run prints `✓ uninstalled` and `Uninstalled rhei skills …`; implement removes this"]
 fn a_dry_uninstall_removes_nothing_and_says_so() {
     let fixture = Fixture::new("uninstall");
     let install = fixture.run(&["--local", "--agent", "claude-code"]);
@@ -199,7 +195,6 @@ fn a_dry_uninstall_removes_nothing_and_says_so() {
 /// closing line nor the hint after it points at files that were never written.
 /// §FS-rhei-install-skills.4.6.3 §FS-rhei-install-skills.4.6.4
 #[test]
-#[ignore = "red until #895: the default fan-out's dry run closes `Installed rhei skills locally for 8 agents.` and offers `--uninstall`; implement removes this"]
 fn a_dry_fan_out_install_claims_no_write_for_any_agent() {
     let fixture = Fixture::new("fan-out");
     let before = fixture.snapshot();
@@ -225,7 +220,6 @@ fn a_dry_fan_out_install_claims_no_write_for_any_agent() {
 /// The fan-out uninstall preview printed `✓ uninstalled` for all eight agents.
 /// §FS-rhei-install-skills.4.6.1 §FS-rhei-install-skills.4.6.4
 #[test]
-#[ignore = "red until #895: the default fan-out's uninstall dry run prints `✓ uninstalled` per agent; implement removes this"]
 fn a_dry_fan_out_uninstall_claims_no_removal_for_any_agent() {
     let fixture = Fixture::new("fan-out-uninstall");
     let install = fixture.run(&["--local"]);

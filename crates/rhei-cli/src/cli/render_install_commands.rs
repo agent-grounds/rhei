@@ -249,22 +249,34 @@ fn install_skills_command(
         }
     }
 
-    let action = if uninstall { "Uninstalled" } else { "Installed" };
     let scope = if local { " locally" } else { "" };
-    println!(
-        "\n{} rhei skills{} for {} agent{}.",
-        action,
-        scope,
-        installed_count,
-        if installed_count == 1 { "" } else { "s" }
-    );
+    let plural = if installed_count == 1 { "" } else { "s" };
+    // A preview closes on a line of its own, never the real run's. §FS-rhei-install-skills.4.6.3
+    if dry_run {
+        let verb = if uninstall { "uninstall" } else { "install" };
+        println!(
+            "\nDry run: would {verb} rhei skills{scope} for {installed_count} agent{plural}; \
+             nothing was changed."
+        );
+    } else {
+        let action = if uninstall { "Uninstalled" } else { "Installed" };
+        println!("\n{action} rhei skills{scope} for {installed_count} agent{plural}.");
+    }
     // The default fans out across every supported agent, which writes config
     // for tools the user may not have. Name the narrower form once. §FS-rhei-install-skills.1
     if agent == Agent::All && installed_count > 1 && !uninstall {
-        println!(
-            "That was every supported agent (the `--agent` default). Use `--agent <name>` \
-             to write only the one you use, or `--uninstall` to remove these again."
-        );
+        if dry_run {
+            // Nothing was written, so nothing to `--uninstall`. §FS-rhei-install-skills.4.6.4
+            println!(
+                "That was a preview for every supported agent (the `--agent` default). \
+                 Use `--agent <name>` to write only the one you use."
+            );
+        } else {
+            println!(
+                "That was every supported agent (the `--agent` default). Use `--agent <name>` \
+                 to write only the one you use, or `--uninstall` to remove these again."
+            );
+        }
     }
 
     Ok(())
@@ -442,7 +454,13 @@ fn install_claude_code(
     // Use heading-based injection for Claude Code (not HTML markers).
     inject_claude_md_section(&claude_md, &block, dry_run)?;
 
-    println!("  ✓ {} — registered {} skills", claude_md.display(), skill_sources.len());
+    // A preview reports the registration it would make. §FS-rhei-install-skills.4.6.2
+    if dry_run {
+        let count = skill_sources.len();
+        println!("  [dry-run] would register {count} skills in {}", claude_md.display());
+    } else {
+        println!("  ✓ {} — registered {} skills", claude_md.display(), skill_sources.len());
+    }
 
     Ok(())
 }

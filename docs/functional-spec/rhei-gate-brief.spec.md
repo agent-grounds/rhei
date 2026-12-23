@@ -276,8 +276,10 @@ What a caller passes to `rhei gate answer` ([§FS-rhei-gate-cmd.3](rhei-gate-cmd
 }
 ```
 
-`request_digest` is required, and is the brief's digest copied unchanged.
-Unknown fields are refused. The recording fields of
+`request_digest` is required, and is the brief's digest copied unchanged. Both
+views of `rhei gate show` print it: `--json` as `digest`, and the text in the
+answer document it shows ([§FS-rhei-gate-cmd.2.2](rhei-gate-cmd.spec.md#22-output-text)). Unknown fields are
+refused. The recording fields of
 [§FS-rhei-gate-brief.7.1](rhei-gate-brief.spec.md#71-the-answer-file) are optional here, so the recorded file is an answer
 document too.
 

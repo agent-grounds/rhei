@@ -79,7 +79,6 @@ fn gate_answer_path_names_the_ticket_and_the_visit() {
 /// The text shows the answer document the closing command reads, with the
 /// version and the whole digest, before that command. §FS-rhei-gate-cmd.2.2
 #[test]
-#[ignore = "red until #892: the text brief names neither `version` nor the digest; implement removes this"]
 fn gate_text_brief_shows_the_answer_document_before_the_command() {
     let view = synthesized_gate_view(1);
     let digest = &view.brief.digest;

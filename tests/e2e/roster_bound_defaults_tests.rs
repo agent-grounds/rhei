@@ -88,8 +88,6 @@ fn assert_text_line(lines: &[String], expected: &str) {
 /// `project` origin the roster already names. `attempts` is the control.
 /// §FS-rhei-budgets.9.1
 #[test]
-#[ignore = "red until #890: the roster prints null for all four bounds the project sets; \
-            implement removes this"]
 fn roster_reports_the_value_of_every_bound_a_project_sets() {
     let case = Bounds::new(
         "roster-bounds-project",
@@ -118,8 +116,6 @@ fn roster_reports_the_value_of_every_bound_a_project_sets() {
 /// Bounds only the machine's settings set report the machine's values under
 /// `global`, and the bounds it leaves unset stay absent. §FS-rhei-budgets.9.1
 #[test]
-#[ignore = "red until #890: the roster prints null for the bounds machine settings set; \
-            implement removes this"]
 fn roster_reports_the_value_of_bounds_machine_settings_set() {
     let case = Bounds::new(
         "roster-bounds-global",
@@ -150,8 +146,6 @@ fn roster_reports_the_value_of_bounds_machine_settings_set() {
 /// decimal places it is held to, and never the micro-units it is held in; the
 /// text prints the bare decimal `rhei validate` prints. §FS-rhei-budgets.9.1
 #[test]
-#[ignore = "red until #890: the roster prints null for a fractional spend_per_day; \
-            implement removes this"]
 fn roster_reports_a_fractional_spend_in_settings_units() {
     for (written, value, text) in
         [("9.5", 9.5, "9.50"), ("12.345678", 12.345678, "12.345678"), ("0.0005", 0.0005, "0.0005")]
@@ -209,8 +203,6 @@ const CLAMP_PROJECT: &str = r#"{"defaults":{"invocations_per_day":150}}"#;
 /// A project count above the machine's reports the project's value, not the
 /// clamp: the roster performs no second merge. §FS-rhei-budgets.9.1
 #[test]
-#[ignore = "red until #890: the roster prints null for a project count the machine clamps; \
-            implement removes this"]
 fn roster_reports_the_merged_project_count_not_the_machine_clamp() {
     let case = Bounds::new("roster-bounds-clamp", Some(CLAMP_MACHINE), Some(CLAMP_PROJECT));
 

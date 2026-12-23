@@ -4,6 +4,8 @@
 //! kinds, a route's, and each template field's placeholders — is a name the
 //! reference gives. agent-grounds/rhei#891 had a reader learn these from the
 //! refusals alone; now a refusal and the reference say the same.
+//! The example's `display` is also a path a state's `outputs:` can declare, so
+//! a ticket that writes it enters the gate.
 //! §FS-rhei-state-machine-writer.3.5.5 §FS-rhei-state-machine-writer.3.5.1
 //! §FS-rhei-state-machine-writer.3.5.2 §FS-rhei-state-machine-writer.3.5.3
 
@@ -14,6 +16,7 @@ use std::path::{Path, PathBuf};
 use serde_yaml::{Mapping, Value};
 
 use super::gate_skill_support::*;
+use super::gate_support::GateFixture;
 use super::*;
 
 const EXAMPLE_OPEN: &str = "<!-- rhei:gate-example -->";
@@ -131,6 +134,87 @@ fn the_installed_example_is_a_gate_the_binary_accepts() {
         let planted = load_machine(&write_machine(&scratch, "planted.yaml", &machine));
         assert!(!planted.status.success(), "{agent}: a planted field is refused");
         assert!(planted.stderr.contains("unknown field `bogus`"), "{}", planted.stderr);
+    }
+}
+
+/// The state put before the example's gate: a name no route of the example takes.
+const PRIOR: &str = "before-gate";
+
+/// The rhei, and the one ticket, of the plan the prior state's ticket sits in.
+const RHEI: &str = "example";
+const TICKET_LOCAL: &str = "1";
+
+/// [`machine_around`] the example, plus [`PRIOR`]: the state before the gate,
+/// which declares the example's `display` verbatim among its `outputs:`, as the
+/// text beside the example says to, and has the one edge into the gate.
+fn machine_with_prior(agent: &str, example: &str) -> (Value, String, String) {
+    let mut machine = machine_around(agent, example);
+    let (gate, display) = machine["states"]
+        .as_mapping()
+        .and_then(|states| states.iter().find(|(_, state)| state["gating"] == true))
+        .map(|(name, state)| (name.as_str().expect("a name"), state["gate"]["display"].as_str()))
+        .map(|(name, display)| (name.to_string(), display.expect("a `display` path").to_string()))
+        .expect("the gate state");
+    let prior: Value = serde_yaml::from_str(&format!(
+        "{{ description: Writes what the gate shows, outputs: [{{ name: shown, path: '{display}' }}] }}"
+    ))
+    .expect("the prior state");
+    let states = machine["states"].as_mapping_mut().expect("states");
+    assert!(states.insert(PRIOR.into(), prior).is_none(), "{agent}: {PRIOR} is a new state");
+    let edge = format!("{{ from: {PRIOR}, to: {gate}, description: Into the gate }}");
+    let transitions = machine["transitions"].as_sequence_mut().expect("transitions");
+    transitions.push(serde_yaml::from_str(&edge).expect("an edge"));
+    let profile = &mut machine["profiles"]["default"];
+    profile["initial"] = PRIOR.into();
+    profile["allowed"].as_sequence_mut().expect("allowed").push(PRIOR.into());
+    (machine, gate, display)
+}
+
+/// `path` with each placeholder a path field takes set to its value for the
+/// plan's one ticket at `gate`. §FS-rhei-gate-brief.1.1
+fn resolved_for_ticket(path: &str, gate: &str) -> String {
+    path.replace("{task_id}", &format!("{RHEI}.{TICKET_LOCAL}"))
+        .replace("{task_id_local}", TICKET_LOCAL)
+        .replace("{rhei_id}", RHEI)
+        .replace("{state}", gate)
+}
+
+/// Followed as written, the text beside the example makes a machine that
+/// works: the state before the gate declares the example's `display` among its
+/// `outputs:`, a ticket there writes that file, `rhei transition` takes it into
+/// the gate, and `rhei gate show` reads the file. agent-grounds/rhei#891's
+/// first example used a `display` that an `outputs:` path does not resolve, so
+/// the ticket could never leave the state before the gate.
+/// §FS-rhei-state-machine-writer.3.5.5
+#[test]
+fn a_ticket_that_writes_the_example_display_as_an_output_enters_the_gate() {
+    let home = install_for_every_target();
+    for (agent, dir) in skill_dirs(&home) {
+        let example = example_block(agent, &gate_reference(agent, &dir));
+        let (machine, gate, display) = machine_with_prior(agent, &example);
+        let dir = unique_temp_dir("gate-skill-prior");
+        let fx = GateFixture { home: dir.join(".home"), dir };
+        fx.write("states.yaml", &serde_yaml::to_string(&machine).expect("serialize"));
+        fx.write(
+            &format!("{RHEI}.rhei.md"),
+            &format!("# Rhei: Example\n\n## Tasks\n\n### Task {TICKET_LOCAL}: Draft it\n**State:** {PRIOR}\n"),
+        );
+        let shown = resolved_for_ticket(&display, &gate);
+        fx.write(&shown, "# What the person reads\n");
+
+        let ticket = format!("{RHEI}.{TICKET_LOCAL}");
+        let entered = fx.transition(&ticket, PRIOR, &gate);
+        assert!(
+            entered.status.success(),
+            "{agent}: a ticket that wrote {shown} cannot enter `{gate}` when {PRIOR} declares \
+             the example's display `{display}` as an output:\n{}",
+            entered.stderr
+        );
+        let brief = fx.gate_json(&["show", &ticket]);
+        assert_eq!(brief["display"]["path"], shown.as_str(), "{agent}: {brief:#}");
+        assert_eq!(brief["display"]["readable"], true, "{agent}: {brief:#}");
+        assert!(brief["display"]["problem"].is_null(), "{agent}: {brief:#}");
+        assert!(!brief["problems"].to_string().contains(&shown), "{agent}: {brief:#}");
     }
 }
 

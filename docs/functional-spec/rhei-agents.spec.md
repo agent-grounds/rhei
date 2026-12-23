@@ -588,7 +588,7 @@ exactly these stable top-level fields:
 | `sources` | The built-in, global, and project source metadata below |
 | `agents` | Effective agent profiles keyed by agent id, using the fields in [§FS-rhei-agents.1.1.2](rhei-agents.spec.md#112-agents) |
 | `models` | Effective model profiles and bindings keyed by id, using the fields in [§FS-rhei-agents.1.1.3](rhei-agents.spec.md#113-models) |
-| `defaults` | Effective canonical nested defaults, using the fields in [§FS-rhei-agents.1.1.1](rhei-agents.spec.md#111-defaults) |
+| `defaults` | Effective canonical nested defaults, using the fields in [§FS-rhei-agents.1.1.1](rhei-agents.spec.md#111-defaults); budget bounds per [§FS-rhei-budgets.9.1](rhei-budgets.spec.md#91-in-the-roster) |
 | `provenance` | Origins for the independently merged values below |
 
 `sources` always contains all three keys. `sources.built_in` is an object with

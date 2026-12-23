@@ -266,19 +266,27 @@ every platform [§REQ-cross-platform.2](../requirements/cross-platform.md#2-pari
 
 ## 5. Example Output
 
+The binary prints every path in full. These examples shorten them: `~` stands
+for the home directory, and under `--local` a path inside the project is
+written relative to the project root.
+
 ### 5.1 Global (default)
 
 ```
 $ rhei install-skills --agent all
 
 claude-code:
-  ✓ ~/.claude/skills/rhei-plan-writer → /usr/share/rhei/skills/rhei-plan-writer
-  ✓ ~/.claude/skills/rhei-plan-worker → /usr/share/rhei/skills/rhei-plan-worker
-  ✓ ~/.claude/CLAUDE.md — registered 2 skills
+  ✓ ~/.claude/skills/rhei-plan-writer — written
+  ✓ ~/.claude/skills/rhei-plan-worker — written
+  ✓ ~/.claude/skills/rhei-state-machine-writer — written
+  ✓ ~/.claude/skills/rhei-template-writer — written
+  ✓ ~/.claude/CLAUDE.md — registered 4 skills
 
 cursor:
   ✓ ~/.cursor/rules/rhei-plan-writer.mdc — written
   ✓ ~/.cursor/rules/rhei-plan-worker.mdc — written
+  ✓ ~/.cursor/rules/rhei-state-machine-writer.mdc — written
+  ✓ ~/.cursor/rules/rhei-template-writer.mdc — written
 
 windsurf:
   ✓ ~/.windsurfrules — appended rhei section
@@ -289,20 +297,29 @@ copilot:
 kilocode:
   ✓ ~/.kilocode/rules/rhei-plan-writer.md — written
   ✓ ~/.kilocode/rules/rhei-plan-worker.md — written
+  ✓ ~/.kilocode/rules/rhei-state-machine-writer.md — written
+  ✓ ~/.kilocode/rules/rhei-template-writer.md — written
 
 pi:
   ✓ ~/.pi/rules/rhei-plan-writer.md — written
   ✓ ~/.pi/rules/rhei-plan-worker.md — written
+  ✓ ~/.pi/rules/rhei-state-machine-writer.md — written
+  ✓ ~/.pi/rules/rhei-template-writer.md — written
 
 codex:
-  ✓ ~/.agents/skills/rhei-plan-writer — copied
-  ✓ ~/.agents/skills/rhei-plan-worker — copied
+  ✓ ~/.agents/skills/rhei-plan-writer — written
+  ✓ ~/.agents/skills/rhei-plan-worker — written
+  ✓ ~/.agents/skills/rhei-state-machine-writer — written
+  ✓ ~/.agents/skills/rhei-template-writer — written
 
 antigravity:
   ✓ ~/.antigravity/rules/rhei-plan-writer.md — written
   ✓ ~/.antigravity/rules/rhei-plan-worker.md — written
+  ✓ ~/.antigravity/rules/rhei-state-machine-writer.md — written
+  ✓ ~/.antigravity/rules/rhei-template-writer.md — written
 
 Installed rhei skills for 8 agents.
+That was every supported agent (the `--agent` default). Use `--agent <name>` to write only the one you use, or `--uninstall` to remove these again.
 ```
 
 ### 5.2 Project-local
@@ -311,10 +328,11 @@ Installed rhei skills for 8 agents.
 $ rhei install-skills --local --agent claude-code
 
 claude-code (local):
-  ✓ .claude/skills/rhei-plan-writer → ../../target/rhei/skills/rhei-plan-writer
-  ✓ .claude/skills/rhei-plan-worker → ../../target/rhei/skills/rhei-plan-worker
-  ✓ .claude/skills/rhei-state-machine-writer → ../../target/rhei/skills/rhei-state-machine-writer
-  ✓ .claude/CLAUDE.md — registered 3 skills
+  ✓ .claude/skills/rhei-plan-writer — written
+  ✓ .claude/skills/rhei-plan-worker — written
+  ✓ .claude/skills/rhei-state-machine-writer — written
+  ✓ .claude/skills/rhei-template-writer — written
+  ✓ .claude/CLAUDE.md — registered 4 skills
 
 Installed rhei skills locally for 1 agent.
 ```
@@ -330,8 +348,10 @@ $ rhei install-skills --dry-run --local --agent claude-code
 claude-code (local):
   [dry-run] would copy ~/src/rhei/crates/rhei-cli/skills/rhei-plan-writer → .claude/skills/rhei-plan-writer
   [dry-run] would copy ~/src/rhei/crates/rhei-cli/skills/rhei-plan-worker → .claude/skills/rhei-plan-worker
+  [dry-run] would copy ~/src/rhei/crates/rhei-cli/skills/rhei-state-machine-writer → .claude/skills/rhei-state-machine-writer
+  [dry-run] would copy ~/src/rhei/crates/rhei-cli/skills/rhei-template-writer → .claude/skills/rhei-template-writer
   [dry-run] would update .claude/CLAUDE.md
-  [dry-run] would register 2 skills in .claude/CLAUDE.md
+  [dry-run] would register 4 skills in .claude/CLAUDE.md
 
 Dry run: would install rhei skills locally for 1 agent; nothing was changed.
 
@@ -340,6 +360,8 @@ $ rhei install-skills --uninstall --dry-run --local --agent claude-code
 claude-code (local):
   [dry-run] would remove .claude/skills/rhei-plan-writer
   [dry-run] would remove .claude/skills/rhei-plan-worker
+  [dry-run] would remove .claude/skills/rhei-state-machine-writer
+  [dry-run] would remove .claude/skills/rhei-template-writer
   [dry-run] would update .claude/CLAUDE.md
 
 Dry run: would uninstall rhei skills locally for 1 agent; nothing was changed.

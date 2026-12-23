@@ -1592,6 +1592,23 @@ extraction fails, that dimension is charged the worst case rather than nothing
 [§FS-rhei-budgets.6.2](rhei-budgets.spec.md#62-reserve-then-settle) — which is a fact about the bound, not a change to what
 accounting measured.
 
+### 9.1. In the roster
+
+`rhei roster` ([§FS-rhei-agents.1.1.7](rhei-agents.spec.md#117-inspecting-the-effective-roster)) shows each of the four keys of
+[§FS-rhei-budgets.2.1](rhei-budgets.spec.md#21-the-settings-keys) that a layer supplies with the value that layer wrote: the
+layer its `provenance.defaults.<key>` names, global or project alike, under
+`defaults` in `--json` and beside the same `[origin]` in the text Defaults.
+
+- The three counts are JSON integers. `spend_per_day` is a JSON number in the
+  key's own unit, equal to 25 for settings `25` and to 9.5 for `9.5`, never the
+  micro-units it is held in; the text prints it as `rhei validate` does, `25.00`.
+- An explicit `null` stays `null` with the layer that wrote it, and a key no
+  layer supplies stays absent from both objects.
+- It reports the merge, not the clamp of [§FS-rhei-budgets.2](rhei-budgets.spec.md#2-where-a-bound-comes-from): a project
+  `invocations_per_day: 150` under a machine `100` reports `150` from `project`,
+  since the roster performs no second merge. The bound in force is what
+  `rhei validate` and `rhei budget show` report.
+
 ## 10. `rhei budget`
 
 ```text

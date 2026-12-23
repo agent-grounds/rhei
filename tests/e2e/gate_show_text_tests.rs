@@ -81,7 +81,6 @@ fn assert_text_shows_the_answer_document(fx: &GateFixture, ticket: &str, gate: &
 /// leads to and runs the dry run is accepted, not refused for a missing
 /// `version` and `request_digest`. §FS-rhei-gate-cmd.2.2
 #[test]
-#[ignore = "red until #892: the text brief names neither `version` nor the digest; implement removes this"]
 fn an_answer_built_from_the_text_brief_alone_is_accepted() {
     let fx = gate_fixture("gate-text-answer");
     fx.prepare_review("verdict.1", GOOD_REQUEST);
@@ -120,7 +119,6 @@ fn an_answer_built_from_the_text_brief_alone_is_accepted() {
 /// is refused, and the same document with each placeholder replaced by a
 /// value is accepted. §FS-rhei-gate-cmd.2.2
 #[test]
-#[ignore = "red until #892: the text brief shows no answer document; implement removes this"]
 fn the_answer_document_in_the_text_is_refused_unfilled_and_accepted_filled() {
     let fx = gate_fixture("gate-text-skeleton");
     fx.enter("verdict.2", "vetting");
@@ -140,7 +138,6 @@ fn the_answer_document_in_the_text_is_refused_unfilled_and_accepted_filled() {
 /// own; each text shows the document, and each answer built from it is
 /// accepted. §FS-rhei-gate-cmd.2.2 §FS-rhei-gate-brief.4.1 §FS-rhei-gate-brief.4.2
 #[test]
-#[ignore = "red until #892: the text brief names neither `version` nor the digest; implement removes this"]
 fn every_kind_of_brief_shows_the_answer_document_in_its_text() {
     let fx = gate_fixture("gate-text-sources");
     fx.prepare_review("verdict.1", GOOD_REQUEST);

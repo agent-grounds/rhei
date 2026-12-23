@@ -119,8 +119,29 @@ fn render_gate_brief(view: &GateView) -> String {
             let _ = writeln!(out, "  - {problem}");
         }
     }
+    render_answer_document(&mut out, brief);
     let _ = writeln!(out, "\nrhei gate answer {} --from {} --answers <file|->", view.ticket, view.state);
     out
+}
+
+/// The answer document the closing command reads: the version, the brief's
+/// whole digest, and one placeholder per question naming its kind, with
+/// ` or null` when the question is optional. §FS-rhei-gate-cmd.2.2
+fn render_answer_document(out: &mut String, brief: &rhei_core::gate::Brief) {
+    use std::fmt::Write as _;
+    // JSON-quoted, so an id or digest that needs escaping still reads as JSON.
+    let quoted = |text: &str| serde_json::Value::from(text).to_string();
+    let _ = writeln!(out, "\nAnswer document (rhei gate schema answer):\n  {{");
+    let _ = writeln!(out, "    \"version\": {},", rhei_core::gate::GATE_DOCUMENT_VERSION);
+    let _ = writeln!(out, "    \"request_digest\": {},", quoted(&brief.digest));
+    let _ = writeln!(out, "    \"answers\": {{");
+    let last = brief.questions.len().saturating_sub(1);
+    for (index, question) in brief.questions.iter().enumerate() {
+        let or_null = if question.required { "" } else { " or null" };
+        let comma = if index < last { "," } else { "" };
+        let _ = writeln!(out, "      {}: <{}{or_null}>{comma}", quoted(&question.id), question.kind.as_str());
+    }
+    let _ = writeln!(out, "    }}\n  }}");
 }
 
 /// List every ticket under the root that waits at a gate. §FS-rhei-gate-cmd.4

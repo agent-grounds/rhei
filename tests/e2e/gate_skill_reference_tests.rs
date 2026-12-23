@@ -18,7 +18,6 @@ use super::*;
 /// target that takes `references/` installs the reference it links.
 /// §FS-rhei-state-machine-writer.3.5 §FS-rhei-state-machine-writer.3.1
 #[test]
-#[ignore = "red until #891: no installed skill file names `gate:` beside `gating: true`; implement removes this"]
 fn every_target_names_the_gate_block_beside_gating() {
     let home = install_for_every_target();
     for (agent, path, takes_references) in TARGETS {
@@ -49,7 +48,6 @@ fn every_target_names_the_gate_block_beside_gating() {
 /// The six fields in one table, a row each; `request` and `questions` name each
 /// other; the block only on a gating state. §FS-rhei-state-machine-writer.3.5.1
 #[test]
-#[ignore = "red until #891: the installed skill has no references/gate.md with the six fields; implement removes this"]
 fn the_reference_gives_the_six_fields_one_row_each() {
     let home = install_for_every_target();
     for (agent, dir) in skill_dirs(&home) {
@@ -78,7 +76,6 @@ fn the_reference_gives_the_six_fields_one_row_each() {
 /// prose says what else is refused and how a path is bounded.
 /// §FS-rhei-state-machine-writer.3.5.2
 #[test]
-#[ignore = "red until #891: the installed skill gives no placeholder list for any gate field; implement removes this"]
 fn the_reference_gives_each_template_field_its_placeholders() {
     let home = install_for_every_target();
     let paths: BTreeSet<String> = PATH_PLACEHOLDERS.iter().map(|p| p.to_string()).collect();
@@ -122,7 +119,6 @@ fn the_reference_gives_each_template_field_its_placeholders() {
 /// The question and option formats, the four kinds, the reserved ids and the
 /// request file. §FS-rhei-state-machine-writer.3.5.3
 #[test]
-#[ignore = "red until #891: the installed skill gives no gate question format; implement removes this"]
 fn the_reference_gives_the_question_format() {
     let home = install_for_every_target();
     for (agent, dir) in skill_dirs(&home) {
@@ -165,7 +161,6 @@ fn the_reference_gives_the_question_format() {
 /// edge, and no routes means the person names the destination.
 /// §FS-rhei-state-machine-writer.3.5.4
 #[test]
-#[ignore = "red until #891: the installed skill says nothing about route order; implement removes this"]
 fn the_reference_states_how_routes_decide() {
     let home = install_for_every_target();
     for (agent, dir) in skill_dirs(&home) {
@@ -195,7 +190,6 @@ fn the_reference_states_how_routes_decide() {
 /// `rhei gate --help` and `rhei gate schema --help` say where the block a gate
 /// is declared with is described. §FS-rhei-gate-cmd.1.2
 #[test]
-#[ignore = "red until #891: `rhei gate --help` covers only reading and answering a gate; implement removes this"]
 fn gate_help_names_the_skill_that_describes_the_block() {
     let home = unique_temp_dir("gate-help-home");
     for args in [&["gate", "--help"][..], &["gate", "schema", "--help"]] {

@@ -60,7 +60,11 @@ enum GateCommand {
         json: bool,
     },
     /// Print the JSON Schema of a gate document
-    // §FS-rhei-gate-cmd.5
+    ///
+    /// These are the documents a caller reads or writes, not a state's `gate:` block in
+    /// states.yaml; the `show` brief's display, questions and routes are rendered, not declared.
+    /// The rhei-state-machine-writer skill that `rhei install-skills` installs describes the block.
+    // §FS-rhei-gate-cmd.5 §FS-rhei-gate-cmd.1.2
     Schema {
         /// `request`, `answer`, `show`, `result` or `list`; omitted, all five
         #[arg(value_name = "NAME")]

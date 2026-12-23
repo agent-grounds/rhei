@@ -311,6 +311,11 @@ enum Commands {
         json: bool,
     },
     /// Read and answer what a ticket waiting at a gate is asked
+    ///
+    /// What a gate asks is declared in its state's `gate:` block in states.yaml, described by the
+    /// rhei-state-machine-writer skill that `rhei install-skills` installs. The documents
+    /// `rhei gate schema` prints are what a caller reads or writes; none of them is that block.
+    // §FS-rhei-gate-cmd.1.2: `rhei gate` declares no gate, so its help names where one is declared.
     Gate {
         #[command(subcommand)]
         command: GateCommand,

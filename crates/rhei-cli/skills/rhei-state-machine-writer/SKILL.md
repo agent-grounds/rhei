@@ -54,7 +54,9 @@ Common: `description`; `instructions` (strongly recommended for every non-termin
 
 Optional workflow controls:
 
-- `gating: true` — state requires explicit human action to exit
+- `gating: true` — state requires explicit human action to exit; its `gate:`
+  block says what the person reads, is asked, and where each answer leads (see
+  [references/gate.md](references/gate.md))
 - `personality` — state-specific role framing (overrides the machine-level default)
 - `visits: <integer>` — counted loop re-entry limit (minimum `1`)
 - `execute_on: <scope>-<event>` — make a non-leaf task in this state a
@@ -135,6 +137,7 @@ states:
       {output.<name>.path}, {meta.<key>} are resolved by `rhei next`>
     final: true                        # terminal states only
     gating: true                       # human-exit states only
+    gate: { display: <path>, questions: [...], routes: [...] }  # optional, gating states only: references/gate.md
     visits: 2                          # counted-loop states only
     execute_on: descendant-terminal    # supervising states only: {child,descendant}-{terminal,transition}
     all_models: [<model-name>, ...]    # OR model: <name> — never both
@@ -181,7 +184,7 @@ Paths resolve relative to the plan's execution root (the directory containing th
 2. Name states after the phase, not the team (`security-review`, not `security-team`).
 3. Never set `initial: true` on a state — initial lives on profiles.
 4. Mark at least one state `final: true`. Include both a success terminal and a cancellation terminal unless the workflow clearly needs only one. Every terminal state carries one artifact contract you do not declare: a task does not enter it without a non-empty `runtime/results/<task-id>.md`. Under `rhei run` the worker in the state before it writes that file — agents are told the path in their prompt, programs get `RHEI_RESULT_PATH` — so a `program:` state whose exit routes straight into a terminal state must write it, or the run stalls with the result reported as a missing output.
-5. Mark human gates `gating: true` and say in `instructions` that the state must not transition out autonomously. `rhei next` refuses to claim gating tasks; `rhei complete` refuses to exit them.
+5. Mark human gates `gating: true` and say in `instructions` that the state must not transition out autonomously. `rhei next` refuses to claim gating tasks; `rhei complete` refuses to exit them. When the gate shows the person a file, asks them something in particular, or sends the ticket where the answer leads, state that ask in a `gate:` block rather than in prose, so `rhei gate` shows it and routes the answer; [references/gate.md](references/gate.md) gives its fields, placeholders, questions, route order and an example that validates.
 6. Keep the machine proportional. Past roughly 15 states, consider splitting workflows.
 7. Use `execute_on` when a parent should steer its subtree *while* it runs rather than only integrate it at the end. A parent that must run *before* its children — one that discovers them, as a category lists its CVEs and appends one child per CVE — is a supervising state, because an ordinary parent runs only once its subtree is closed; [`examples/shape/cve-category`](../../../../examples/shape/cve-category/README.md) shows it. A supervising state needs three outgoing edges, in this order: the exhaustion edge (`condition: visitCount >= visits`), the finishing edge (`condition: openDescendants < 1`), and the unconditional self-loop that releases the subtree. The finishing edge does not have to point at a `final: true` state — it may point at any state that reaches one, so a supervisor that ends with a human ruling sends it to the `gating: true` state and lets the human take the last hop. Only `cancelled` does not count as reaching one: abandoning the subtree is not finishing it. Pick the value by what the parent is meant to judge: `child-terminal` wakes it once per finished child subtree (supervision at one level of decomposition, with each child free to supervise its own), while a `*-transition` value serializes the subtree at every hop and spends one supervisor invocation per hop — choose that deliberately. **Do not declare `outputs:` on a supervising state:** a satisfied completion condition makes `rhei run` advance a ticket without spawning it, so a file the supervisor wrote on visit 1 makes every later visit a silent no-op. Declare it as an `optional: true` **input** instead — the supervisor still gets the path, and `{if input.<name>.exists}` is how a supervisor with no session tells its first visit from the rest.
 8. Use `visits` only when the workflow intentionally loops through the same state and should eventually escalate or take another exit. Visit 1 renders as the unsuffixed name; later visits render as `<name>-<n>`. (Never combine `visits` with `all_models`/`all_targets` — see the Worked Pattern gotcha.)
@@ -247,6 +250,7 @@ Before returning the machine, verify:
 - No state carries `initial: true`; at least one state is `final: true`; no final state has outgoing transitions.
 - Every transition has `from`, `to`, `description`.
 - Gating states are marked `gating: true` and their instructions forbid autonomous exit.
+- A `gate:` block sits only on a `gating: true` state; its routes are tried in order and the first match wins, so the one fallback with no `when` goes last.
 - Machine-critical decisions live in gating states / artifacts / conditions / exit-code routes / callback results, not prose.
 - If `models` is present, every `model` / `all_models` entry is declared there; no state sets both `all_models` and `model`.
 - `visits`, when present, is ≥ `1`, and never appears alongside `all_models` / `all_targets`.

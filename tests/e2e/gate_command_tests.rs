@@ -226,7 +226,8 @@ fn show_refuses_a_ticket_not_at_a_gate() {
 }
 
 /// Every waiting ticket, with what it asks and what it holds; plan order when
-/// no entry time is known. §FS-rhei-gate-cmd.4
+/// no entry time is known. The text line is pinned beside its help and schema,
+/// in `gate_list_counts_tests`. §FS-rhei-gate-cmd.4
 #[test]
 fn list_names_every_gate_with_required_and_holds() {
     let fx = gate_fixture("gate-list");
@@ -248,15 +249,6 @@ fn list_names_every_gate_with_required_and_holds() {
     assert_eq!(gates[1]["required"], 2, "destination and reason");
     assert_eq!(gates[1]["holds"], 0);
     assert_matches_schema(&schema(&fx, "list"), &listed, "the gate list");
-
-    let text = fx.rhei(&["gate", "list"]);
-    assert_success(&text);
-    assert_eq!(text.stdout.lines().count(), 2, "{}", text.stdout);
-    assert!(
-        text.stdout.starts_with("verdict.1  review  Rule on the draft  required 1  holds 1\n"),
-        "{}",
-        text.stdout
-    );
 }
 
 /// A gate holds its open descendants and whatever waits on them through
@@ -265,13 +257,7 @@ fn list_names_every_gate_with_required_and_holds() {
 #[test]
 fn holds_counts_open_descendants_and_the_tickets_their_priors_reach() {
     let fx = gate_fixture("gate-list-holds");
-    fx.write(
-        "verdict.rhei.md",
-        "# Rhei: Verdict\n\n## Tasks\n\n### Task 1: Park me\n**State:** parked\n\n\
-         #### Task 1.1: Open child\n**State:** todo\n\n#### Task 1.2: Done child\n**State:** completed\n\n\
-         ### Task 2: After the child\n**State:** todo\n**Prior:** 1.1\n\n\
-         ### Task 3: After that\n**State:** todo\n**Prior:** 2\n\n### Task 4: Unrelated\n**State:** todo\n",
-    );
+    fx.write("verdict.rhei.md", BLOCKING_PLAN);
     let listed = fx.gate_json(&["list"]);
     let gates = listed["gates"].as_array().expect("gates");
     assert_eq!(gates.len(), 1, "{listed:#}");

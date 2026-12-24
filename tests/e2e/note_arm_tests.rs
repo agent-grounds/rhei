@@ -44,8 +44,6 @@ fn next_ticket_notes(root: &Path) -> String {
 /// A strike or a restate of `auth.2@<arm>` acts on that arm's entry alone, and a
 /// bare `auth.2` names the task's own entry and no arm's (§FS-rhei-memory.4.2).
 #[test]
-#[ignore = "red until #897: `rhei note` rejects `--arm` as an unexpected argument (exit 2); \
-            implement removes this"]
 fn an_arms_entry_is_its_own_and_is_named_by_its_writer_token() {
     let (_dir, root) = note_fixture("note-arm-token", None);
 
@@ -104,8 +102,6 @@ fn an_arms_entry_is_its_own_and_is_named_by_its_writer_token() {
 /// way a bare task id is, and the identity is kept as written — the same token
 /// the block prints, whichever spelling of the task the caller used.
 #[test]
-#[ignore = "red until #897: `--strike 1@mock-alpha` is carried through unqualified, so it names no \
-            entry; implement removes this"]
 fn the_task_part_of_an_arms_token_is_qualified_like_a_task_id() {
     let dir = unique_temp_dir("note-arm-qualified");
     let root = dir.to_path_buf();
@@ -134,8 +130,6 @@ fn the_task_part_of_an_arms_token_is_qualified_like_a_task_id() {
 /// one lands; an empty one, or one with whitespace, `@` or `]` in it, is usage
 /// — exit 2, naming the flag, with nothing written.
 #[test]
-#[ignore = "red until #897: `rhei note` rejects every `--arm`, the well-formed one included; \
-            implement removes this"]
 fn an_arm_is_one_id_shaped_token() {
     let (_dir, root) = note_fixture("note-arm-shape", None);
 
@@ -156,7 +150,6 @@ fn an_arm_is_one_id_shaped_token() {
 /// §FS-rhei-note.1: `rhei note --help` lists `--arm`, so a caller can see that
 /// an arm's slot is its own.
 #[test]
-#[ignore = "red until #897: `rhei note --help` lists no `--arm`; implement removes this"]
 fn note_help_lists_the_arm_flag() {
     let (_dir, root) = note_fixture("note-arm-help", None);
     let help = isolated_command(&root).current_dir(&root).args(["note", "--help"]).output();

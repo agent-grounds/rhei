@@ -75,6 +75,14 @@ fn note_qualified_id(loaded: &LoadedPlan, raw: &str, scope: &RheiScope) -> Strin
     resolve_cli_task_id(loaded, raw, scope).unwrap_or_else(|_| raw.to_string())
 }
 
+/// A `--restate` or `--strike` target as the block prints the entry: a bare
+/// task id qualified as above, or `<task-id>@<identity>` with only its task
+/// part qualified that way and the identity kept as written. §FS-rhei-note.1
+fn note_qualified_writer(loaded: &LoadedPlan, raw: &str, scope: &RheiScope) -> String {
+    let (task, arm) = note_writer_parts(raw);
+    note_writer_token(&note_qualified_id(loaded, task, scope), arm)
+}
+
 /// The standing context the writing task's own prompt already carries verbatim:
 /// its `### Rhei Context` and the project's `### Project Context`.
 ///
@@ -148,9 +156,9 @@ fn refuse_duplicate_of_live_entry(text: &str, live: &[NoteEntry]) -> MietteResul
     Ok(())
 }
 
-/// What the writing task's slot held when this call replaced it: its last
-/// record of any form, and — for a strike — whether the fold after the append
-/// holds the struck task's entry again. §FS-rhei-note.5.1 §FS-rhei-memory.4.2
+/// What the writer's slot held when this call replaced it: its last record of
+/// any form, and — for a strike — whether the fold after the append holds the
+/// struck writer's entry again. §FS-rhei-note.5.1 §FS-rhei-memory.4.2
 struct NoteReplaced {
     previous: NoteRecord,
     struck_entry_back: bool,
@@ -158,9 +166,11 @@ struct NoteReplaced {
 
 impl NoteReplaced {
     /// Read under the lock, from the store as it was (`before`) and as the
-    /// append leaves it (`after`); `None` for a task's first record.
+    /// append leaves it (`after`); `None` for a writer's first record.
     // §FS-rhei-note.5.1
     fn read(before: &str, after: &str, writer: &str) -> Option<NoteReplaced> {
+        // The writer token, whole: a sibling arm's record, or the task's un-armed
+        // one, is another writer's slot and never "its earlier entry". §FS-rhei-note.5.1
         let previous =
             parse_note_store(before).into_iter().rev().find(|record| record.writer() == writer)?;
         let struck_entry_back = match &previous {
@@ -280,6 +290,8 @@ fn note_command(input: &Path, rhei_scope: &[String], options: &NoteOptions) -> M
     // §FS-rhei-errors.1.3: an id the plan cannot place is a near miss, reported
     // by the same resolver every other ticket-taking command reports one with.
     let task = resolve_cli_task_id(&loaded, &note_writing_task(options), &scope)?;
+    // An arm of a fanned-out state writes into a slot of its own. §FS-rhei-note.2
+    let writer = note_writer_token(&task, options.arm.as_deref());
 
     let (record, duplicate_check) = match note_form(options) {
         NoteForm::Record(raw) => {
@@ -288,16 +300,22 @@ fn note_command(input: &Path, rhei_scope: &[String], options: &NoteOptions) -> M
                 &text,
                 &note_writers_standing_context(&loaded, input, &project_root, &task),
             )?;
-            (NoteRecord::Left { task, text: text.clone() }, Some(text))
+            (NoteRecord::Left { task: writer, text: text.clone() }, Some(text))
         }
         // Restatement is the one exception to the duplicate rule, and it is one
         // precisely because it costs the restater its own slot. §FS-rhei-note.4
         NoteForm::Restate(target) => (
-            NoteRecord::Restates { task, target: note_qualified_id(&loaded, &target, &scope) },
+            NoteRecord::Restates {
+                task: writer,
+                target: note_qualified_writer(&loaded, &target, &scope),
+            },
             None,
         ),
         NoteForm::Strike(target) => (
-            NoteRecord::Strikes { task, target: note_qualified_id(&loaded, &target, &scope) },
+            NoteRecord::Strikes {
+                task: writer,
+                target: note_qualified_writer(&loaded, &target, &scope),
+            },
             None,
         ),
     };

@@ -243,8 +243,6 @@ fn project_notes(fanout: &Fanout) -> String {
 /// result fragment is keyed by, and the later, single-invocation ticket's trail
 /// line is the one it was given before arms existed.
 #[test]
-#[ignore = "red until #897: the later ticket keeps only the second arm's note and that call says \
-            `replacing its earlier entry`; implement removes this"]
 fn each_arm_of_a_fanned_out_state_keeps_its_own_note() {
     let fanout = run_fanout("note-fanout-two-arms", &[("alpha", ALPHA), ("beta", BETA)]);
     let block = project_notes(&fanout);
@@ -311,8 +309,6 @@ fn each_arm_of_a_fanned_out_state_keeps_its_own_note() {
 /// nothing, and the later ticket is given the sibling's fact and the arm's
 /// second one, newest first.
 #[test]
-#[ignore = "red until #897: the sibling arm's note displaces the first arm's and its call says \
-            `replacing`, so the later ticket loses it; implement removes this"]
 fn an_arms_second_note_replaces_only_its_own_entry() {
     let fanout = run_fanout(
         "note-fanout-second-call",

@@ -17,32 +17,53 @@ fn project_note_store_path(input: &Path) -> PathBuf {
     execution_workspace_root(input).join("runtime").join("notes.md")
 }
 
-/// One live entry of the project note store: the task that wrote it, and its
-/// text. A task has at most one, so the task is the identity.
-// §FS-rhei-note.3.2
+/// One live entry of the project note store: the writer that wrote it, and its
+/// text. A writer has at most one, so its token is the identity: `task` holds
+/// the task id, or `<task-id>@<identity>` for one arm of a fanned-out task.
+// §FS-rhei-note.3.2 §FS-rhei-note.2
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct NoteEntry {
     task: String,
     text: String,
 }
 
-/// One record as the store's closed grammar spells it: a task leaving a fact of
-/// its own, or spending the same slot on somebody else's entry.
+/// The writer token a record is filed under: the task alone, or with `--arm`
+/// that task's arm, `<task-id>@<identity>` — one word, since the identity holds
+/// no whitespace, `@` or `]`. §FS-rhei-note.1 §FS-rhei-note.2 §FS-rhei-note.3.2
+fn note_writer_token(task: &str, arm: Option<&str>) -> String {
+    match arm {
+        Some(identity) => format!("{task}@{identity}"),
+        None => task.to_string(),
+    }
+}
+
+/// A writer token split back into its task and, for an arm, its identity — the
+/// inverse of [`note_writer_token`]. §FS-rhei-note.3.2
+fn note_writer_parts(token: &str) -> (&str, Option<&str>) {
+    match token.split_once('@') {
+        Some((task, identity)) => (task, Some(identity)),
+        None => (token, None),
+    }
+}
+
+/// One record as the store's closed grammar spells it: a writer leaving a fact
+/// of its own, or spending the same slot on somebody else's entry. Every `task`
+/// and `target` here is a writer token ([`note_writer_token`]).
 ///
 /// Three forms and no fourth, which is what keeps a note whose own text begins
 /// with the word `strikes` from being read as a verb. §FS-rhei-note.3.2
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum NoteRecord {
-    /// `- [<task-id>] <text>`
+    /// `- [<writer>] <text>`
     Left { task: String, text: String },
-    /// `- [<task-id> restates <task-id>]`
+    /// `- [<writer> restates <writer>]`
     Restates { task: String, target: String },
-    /// `- [<task-id> strikes <task-id>]`
+    /// `- [<writer> strikes <writer>]`
     Strikes { task: String, target: String },
 }
 
 impl NoteRecord {
-    /// The task whose slot this record spends.
+    /// The writer whose slot this record spends: a task, or one arm of it.
     fn writer(&self) -> &str {
         match self {
             NoteRecord::Left { task, .. }
@@ -157,15 +178,16 @@ fn parse_note_store(contents: &str) -> Vec<NoteRecord> {
 /// Fold `runtime/notes.md` into the entries a prompt composes, in **file
 /// position order** — oldest first, so a renderer reverses it.
 ///
-/// Only a task's last record counts, surviving records apply in file order, a
-/// `strikes` removes the named task's entry and a `restates` moves it to the
+/// Only a writer's last record counts — a task's, or one arm's, so a sibling
+/// arm never supersedes it — surviving records apply in file order, a
+/// `strikes` removes the named writer's entry and a `restates` moves it to the
 /// restating record's position, and a record naming no live entry is inert. A
-/// record that does not parse against the grammar is skipped: a prompt must
-/// compose. §FS-rhei-memory.4.2
+/// bare task id names the task's own entry and no arm's. A record that does not
+/// parse against the grammar is skipped: a prompt must compose. §FS-rhei-memory.4.2
 fn fold_note_store(contents: &str) -> Vec<NoteEntry> {
     let records = parse_note_store(contents);
-    // A task's last record is the only one that counts, so the earlier ones are
-    // superseded here rather than by rewriting the file. §FS-rhei-note.3.4
+    // A writer's last record is the only one that counts, so the earlier ones
+    // are superseded here rather than by rewriting the file. §FS-rhei-note.3.4
     let mut last_by_writer: HashMap<&str, usize> = HashMap::new();
     for (index, record) in records.iter().enumerate() {
         last_by_writer.insert(record.writer(), index);

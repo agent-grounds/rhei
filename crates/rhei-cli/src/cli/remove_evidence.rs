@@ -258,10 +258,12 @@ fn note_and_event_evidence(project_root: &Path, id: &str, out: &mut Vec<(String,
     let notes = project_root.join("runtime").join("notes.md");
     match fs::read_to_string(&notes) {
         Ok(raw) => {
+            // An arm's record `<id>@<identity>` is the ticket's note too. §FS-rhei-note.3.2
+            let names = |writer: &str| note_writer_parts(writer).0 == id;
             let named = parse_note_store(&raw).iter().any(|record| match record {
-                NoteRecord::Left { task, .. } => task == id,
+                NoteRecord::Left { task, .. } => names(task),
                 NoteRecord::Restates { task, target } | NoteRecord::Strikes { task, target } => {
-                    task == id || target == id
+                    names(task) || names(target)
                 }
             });
             if named {

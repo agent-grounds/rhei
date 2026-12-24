@@ -243,3 +243,22 @@ fn refuses_a_ticket_with_children() {
     assert!(said.contains("auth.1.1"), "names the child; got:\n{said}");
     assert_eq!(snapshot(&dir), before, "a refusal changes nothing");
 }
+
+/// §FS-rhei-remove.2 §FS-rhei-note.3.2: a note one fan-out arm of the ticket
+/// left, filed under `<task-id>@<identity>`, is the ticket's note too, so it is
+/// history and refuses the removal as the task's own note would.
+#[test]
+fn refuses_a_ticket_one_of_whose_arms_left_a_note() {
+    let dir = project_with_rhei("remove-arm-note");
+    assert_success(&new_run(&["new", "Reviewed", "--under", "auth"], &dir));
+    let fact = "The profiling overhead in section 2 has no baseline.";
+    assert_success(&new_run(&["note", "--task", "auth.1", "--arm", "mock-alpha", fact], &dir));
+    let before = snapshot(&dir);
+
+    let result = new_run(&["remove", "auth.1"], &dir);
+    assert!(!result.status.success(), "an arm's note must refuse removal\n{}", result.stdout);
+    let said = flattened_output(&result);
+    assert!(said.contains("auth.1 cannot be removed"), "got:\n{said}");
+    assert!(said.contains("runtime/notes.md"), "names the evidence; got:\n{said}");
+    assert_eq!(snapshot(&dir), before, "a refusal changes nothing");
+}

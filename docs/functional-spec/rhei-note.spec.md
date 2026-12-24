@@ -112,7 +112,8 @@ over one ticket, each with its own account, and one shared slot would let the
 arm that finishes last decide what every later ticket learns — the argument
 [§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result) makes for result fragments. Each arm therefore holds its own
 slot, keyed `<task-id>@<identity>` by the same `<identity>` its result fragment
-is keyed by: the target slug for `all_targets`, the model id for `all_models`.
+is keyed by, as the rule that names the fragment computes it: the target slug
+for `all_targets`, the model id's slug for `all_models` (`Alpha` → `alpha`).
 Two arms noting on one visit both stay live, and neither call replaces, or is
 reported as replacing, the other's entry ([§FS-rhei-note.5.1](rhei-note.spec.md#51-a-replacing-call-says-what-it-replaced)).
 

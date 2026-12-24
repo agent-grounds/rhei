@@ -13,6 +13,20 @@ rhei yet with `--under basin`. Work tickets with `rhei list`,
 `rhei next`, and `rhei complete`; validate edits with `rhei validate`.
 Orchestration (`rhei run`) is started by humans, never by agents.";
 
+/// The entries both modes seed into the `.gitignore` that holds the project's
+/// output: the host's with `--here`, `panta/.gitignore` otherwise. One list, so
+/// the two cannot drift. §FS-rhei-init.3
+const SEEDED_IGNORE_ENTRIES: &[&str] = &[
+    "runtime/",
+    ".rhei/cache/",
+    ".agent-grounds/rhei/budgets/",
+    // The lock sidecars rhei keeps outside the directories above. §FS-rhei-init.3.1
+    "*.md.lock",
+    "runtime.*.lock",
+    "**/.rhei/*.lock",
+    "**/.rhei/spawn-locks/",
+];
+
 /// A conflict's help lists what is in the way, spelled from where `init` was typed.
 /// That is not always the host: `rhei list` refuses a host whose project sits in
 /// `panta/`, and one holding two rheis and no manifest. §FS-rhei-errors.1.2.1
@@ -138,14 +152,14 @@ help = cwd_help(),
     // never commits runtime state. Track host writes to name them. §FS-rhei-init.5
     let mut host_changes: Vec<String> = Vec::new();
     if here {
-        if seed_gitignore(&host, &["runtime/", ".rhei/cache/", ".agent-grounds/rhei/budgets/"])? {
+        if seed_gitignore(&host, SEEDED_IGNORE_ENTRIES)? {
             host_changes.push(".gitignore".to_string());
         }
     } else {
         if seed_gitignore(&host, &["panta/"])? {
             host_changes.push(".gitignore".to_string());
         }
-        seed_gitignore(&project, &["runtime/", ".rhei/cache/", ".agent-grounds/rhei/budgets/"])?;
+        seed_gitignore(&project, SEEDED_IGNORE_ENTRIES)?;
     }
     if !no_agents {
         let (changed, path) = write_agents_note(&host, here)?;

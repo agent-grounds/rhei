@@ -405,11 +405,12 @@ states:
     to: ci-gave-up
     condition: pollAttempts >= pollMaxAttempts
   ```
-  This edge catches only the exits with no exact route of their own: the
-  self-loop's code, an exit no rule names, and an exit whose exact rule's own
-  `condition:` is false. It may be declared before the state's exact
-  `exit_code:` edges or after them. A last attempt that answers with a code its
-  own edge names, a non-zero one or `0`, takes that edge in either order.
+  This edge catches only the exits with no exact route of their own that can
+  fire: the self-loop's code, an exit no rule names, and an exit whose exact
+  rule's own `condition:` is false or whose destination's `visits:` budget is
+  spent. It may be declared before the state's exact `exit_code:` edges or after
+  them. A last attempt that answers with a code its own applicable edge names, a
+  non-zero one or `0`, takes that edge in either order.
   Declaration order decides only between rules of one rank, such as two
   condition-only edges, or a `"nonzero"` catch-all and a condition-only edge
   ([§FS-rhei-programs.3.2.1](rhei-programs.spec.md#321-the-last-attempts-own-edge)).

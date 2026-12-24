@@ -14,6 +14,19 @@
         decide_keys: &str,
         edges: &[&str],
     ) -> rhei_validator::StateMachine {
+        preflight_machine(POLLS, decide_keys, edges)
+    }
+
+    /// `preflight`'s poll budget: three attempts.
+    const POLLS: &str = "    poll:\n      interval: 0s\n      max_attempts: 3\n";
+
+    /// The machine with `preflight_keys` added to `preflight`, which polls only
+    /// when they declare `poll:`, and `decide_keys` added to `decide`.
+    fn preflight_machine(
+        preflight_keys: &str,
+        decide_keys: &str,
+        edges: &[&str],
+    ) -> rhei_validator::StateMachine {
         rhei_validator::StateMachine::from_yaml_str(&format!(
             r#"name: poll-last-answers
 version: 1
@@ -22,10 +35,7 @@ states:
     description: Poll until the hand-off answers
     program:
       command: ["true"]
-    poll:
-      interval: 0s
-      max_attempts: 3
-  decide:
+{}  decide:
     description: The last attempt answered
     final: true
 {}  done:
@@ -39,6 +49,7 @@ states:
     final: true
 transitions:
 {}"#,
+            preflight_keys,
             decide_keys,
             edges.concat()
         ))
@@ -314,5 +325,33 @@ transitions:
                     "exit {exit_code}, declared {edges:?}"
                 );
             }
+        }
+    }
+
+    /// A plain edge: no `exit_code:` and no `condition:`.
+    const MOVE_ON: &str = "  - from: preflight\n    to: decide\n";
+
+    /// Pins the precedence's scope, the spent budget alone
+    /// (§FS-rhei-programs.3.2.1): on a poll's first attempt, and on a state
+    /// with no `poll:`, exit 0 takes a plain edge declared before its
+    /// `exit_code: 0` edge, as it always has. That exit 0 offers a rule with no
+    /// `exit_code:` at all is long-standing behaviour §FS-rhei-programs.3.3 does
+    /// not describe; whether it should is a separate open question, and this
+    /// test changes with its answer.
+    #[test]
+    fn exit_0_with_budget_left_or_no_poll_takes_a_plain_edge_declared_before_its_exit_code_0_edge() {
+        let edges = [MOVE_ON, FINISHED, ASK_AGAIN];
+        for (preflight_keys, what) in [(POLLS, "attempt 1 of 3"), ("", "no `poll:`")] {
+            let machine = preflight_machine(preflight_keys, "", &edges);
+            let (task, metadata) = preflight_task(1);
+            let route =
+                find_program_exit_transition(&machine, Some(&metadata), &task, "preflight", 0)
+                    .expect("selection should not error")
+                    .unwrap_or_else(|| panic!("exit 0 selects an edge, {what}"));
+            assert_eq!(
+                (route.to.as_str(), route.selected_rule),
+                ("decide", index_of(&edges, MOVE_ON)),
+                "{what}"
+            );
         }
     }

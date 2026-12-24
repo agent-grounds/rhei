@@ -68,8 +68,6 @@ fn assert_no_lock_untracked(scratch: &Scratch, after: &str) {
 /// only change in `git status` is the plan the sequence edited.
 /// §FS-rhei-init.3 §FS-rhei-init.3.1
 #[test]
-#[ignore = "red until #894: after `rhei init --here` and a commit, `rhei new`/`complete`/`note`/`run` \
-            leave the plan and journal sidecars and .rhei/run.lock untracked; implement removes this"]
 fn init_here_then_writes_leave_no_lock_file_untracked() {
     let scratch = Scratch::new("init-lock-here-sequence");
     let repo = scratch.repo.clone();
@@ -93,8 +91,6 @@ fn init_here_then_writes_leave_no_lock_file_untracked() {
 /// `panta/` entry to version their plans: the project's own `.gitignore` keeps
 /// every lock file out. §FS-rhei-init.3 §FS-rhei-init.3.1
 #[test]
-#[ignore = "red until #894: in default mode with panta/ un-ignored at the host, `rhei new`/`complete`/\
-            `note`/`run` leave panta/'s sidecars and panta/.rhei/run.lock untracked; implement removes this"]
 fn init_default_then_writes_leave_no_lock_file_untracked_under_panta() {
     let scratch = Scratch::new("init-lock-default-sequence");
     init_default_and_unignore_panta(&scratch);
@@ -112,8 +108,6 @@ fn init_default_then_writes_leave_no_lock_file_untracked_under_panta() {
 /// at the project root and in a nested workspace rhei's execution root, and no
 /// authored file. §FS-rhei-init.3.1
 #[test]
-#[ignore = "red until #894: `rhei init --here` seeds no rule for the plan and journal sidecars or \
-            the locks in .rhei/, at the root or in a nested execution root; implement removes this"]
 fn init_here_rules_ignore_every_lock_and_no_authored_file() {
     let scratch = Scratch::new("init-lock-here-rules");
     scratch.rhei(&scratch.repo, &["init", "--here"]);
@@ -127,8 +121,6 @@ fn init_here_rules_ignore_every_lock_and_no_authored_file() {
 /// In default mode, `panta/.gitignore` does the same for the project under
 /// `panta/` once the host's `panta/` entry is gone. §FS-rhei-init.3.1
 #[test]
-#[ignore = "red until #894: `rhei init` seeds panta/.gitignore with no rule for the plan and journal \
-            sidecars or the locks in .rhei/; implement removes this"]
 fn init_default_rules_ignore_every_lock_and_no_authored_file_under_panta() {
     let scratch = Scratch::new("init-lock-default-rules");
     init_default_and_unignore_panta(&scratch);
@@ -143,7 +135,6 @@ fn init_default_rules_ignore_every_lock_and_no_authored_file_under_panta() {
 /// appends each missing one once and rewrites nothing, and a forced re-init
 /// appends nothing more. §FS-rhei-init.3
 #[test]
-#[ignore = "red until #894: `rhei init --here` appends none of the four lock rules; implement removes this"]
 fn init_here_appends_each_seeded_entry_once_after_existing_lines() {
     let scratch = Scratch::new("init-lock-append-once");
     let original = ["target/", "runtime/", "*.md.lock"];

@@ -2,6 +2,23 @@
 // the validation cases that read what it writes. The agent-discovery note has
 // cases of its own in `workspace_validation_init_agents_note.rs`.
 
+/// What init seeds into the `.gitignore` holding the project's output: the
+/// generated-output entries, then the lock rules. §FS-rhei-init.3 §FS-rhei-init.3.1
+const INIT_SEEDED_IGNORE_ENTRIES: [&str; 7] = [
+    "runtime/",
+    ".rhei/cache/",
+    ".agent-grounds/rhei/budgets/",
+    "*.md.lock",
+    "runtime.*.lock",
+    "**/.rhei/*.lock",
+    "**/.rhei/spawn-locks/",
+];
+
+/// How many lines of a `.gitignore` are exactly `entry`, as init matches them.
+fn ignore_entry_count(gitignore: &str, entry: &str) -> usize {
+    gitignore.lines().filter(|line| line.trim() == entry).count()
+}
+
 #[test]
 fn init_creates_project_with_manifest_gitignore_and_agents_note() {
     let dir = unique_temp_dir("init-fresh");
@@ -26,18 +43,27 @@ fn init_creates_project_with_manifest_gitignore_and_agents_note() {
         fs::read_to_string(host.join("panta/index.panta.md")).expect("manifest"),
         "# Panta: My Cool Project\n"
     );
-    // §FS-rhei-init.3: the project folder is ignored at the host; generated
-    // output stays self-contained inside it.
+    // §FS-rhei-init.3: the project folder is ignored at the host, and nothing
+    // else is; generated output and lock files stay self-contained inside it.
     let host_ignore = fs::read_to_string(host.join(".gitignore")).expect("host gitignore");
-    assert!(
-        host_ignore.lines().any(|line| line.trim() == "panta/"),
+    assert_eq!(
+        ignore_entry_count(&host_ignore, "panta/"),
+        1,
         "host gitignore should ignore the project folder: {host_ignore}"
+    );
+    assert!(
+        INIT_SEEDED_IGNORE_ENTRIES
+            .iter()
+            .all(|entry| ignore_entry_count(&host_ignore, entry) == 0),
+        "host gitignore should get `panta/` only: {host_ignore}"
     );
     let project_ignore =
         fs::read_to_string(host.join("panta/.gitignore")).expect("project gitignore");
     assert!(
-        project_ignore.contains("runtime/") && project_ignore.contains(".rhei/cache/"),
-        "project gitignore should cover generated output: {project_ignore}"
+        INIT_SEEDED_IGNORE_ENTRIES
+            .iter()
+            .all(|entry| ignore_entry_count(&project_ignore, entry) == 1),
+        "project gitignore should cover generated output and lock files: {project_ignore}"
     );
     let agents = fs::read_to_string(host.join("AGENTS.md")).expect("agents note");
     assert!(
@@ -125,6 +151,16 @@ fn init_adopts_existing_bare_rheis_and_unblocks_bare_commands() {
     assert!(
         agents.starts_with("# House rules") && agents.contains("<!-- rhei:begin -->"),
         "existing AGENTS.md content should be preserved: {agents}"
+    );
+    // §FS-rhei-init.3: adoption seeds the generated-output entries and the lock
+    // rules into the host's own `.gitignore`, and never `panta/`.
+    let host_ignore = fs::read_to_string(dir.join(".gitignore")).expect("host gitignore");
+    assert!(
+        INIT_SEEDED_IGNORE_ENTRIES
+            .iter()
+            .all(|entry| ignore_entry_count(&host_ignore, entry) == 1)
+            && ignore_entry_count(&host_ignore, "panta/") == 0,
+        "host gitignore should get the seeded entries and not `panta/`: {host_ignore}"
     );
 
     // The bare invocation now resolves the new project.
@@ -238,17 +274,21 @@ fn init_force_overwrites_manifest_without_duplicating_companions() {
     );
     let host_ignore = fs::read_to_string(dir.join(".gitignore")).expect("host gitignore");
     assert_eq!(
-        host_ignore.matches("panta/").count(),
+        ignore_entry_count(&host_ignore, "panta/"),
         1,
         "host gitignore entry must not duplicate: {host_ignore}"
     );
+    // §FS-rhei-init.3: counted by whole line, as init matches them; a substring
+    // count would also count `runtime/` inside a line such as `build/runtime/`.
     let project_ignore =
         fs::read_to_string(dir.join("panta/.gitignore")).expect("project gitignore");
-    assert_eq!(
-        project_ignore.matches("runtime/").count(),
-        1,
-        "project gitignore entries must not duplicate: {project_ignore}"
-    );
+    for entry in INIT_SEEDED_IGNORE_ENTRIES {
+        assert_eq!(
+            ignore_entry_count(&project_ignore, entry),
+            1,
+            "project gitignore entry `{entry}` must appear once: {project_ignore}"
+        );
+    }
 }
 
 #[test]

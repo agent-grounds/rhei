@@ -145,3 +145,4 @@ include!("tests_prompt_memory_visits.rs");
 include!("tests_prompt_memory_retry.rs");
 include!("tests_missing_output_marker.rs");
 include!("tests_prompt_notes.rs");
+include!("tests_note_arms.rs");

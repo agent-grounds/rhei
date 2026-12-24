@@ -417,6 +417,21 @@ verb to default to ([§FS-rhei-agents.4](rhei-agents.spec.md#4-environment-varia
 exit `2` inside it ([§FS-rhei-note.1](rhei-note.spec.md#1-usage)). `--restate` and `--strike` take the
 fact's place in that same command, `--task` included, which is why the bullet
 names them as flags rather than as commands of their own.
+
+On a fanned-out state ([§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result)) each arm holds a slot of its own
+([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot)), and an arm told "a second call replaces it" with the same command
+as its siblings would take a sibling's call for its own. Its note bullet
+therefore names the arm's slot instead, `--arm` included:
+
+```
+- You may leave **one** note for later tickets anywhere in this project: `rhei note --task {qualified task id} --arm {identity} "<fact>"`, at most 3 lines, for something the next ticket would otherwise rediscover. This state fans out, so the slot is this arm's own: every other arm of this task has its own, and no other arm's call replaces yours. A second call by this arm replaces it: `runtime/notes.md` keeps every record, and an arm's last record there is its live one. Spending it on `--restate <id>` or `--strike <id>` in place of the fact leaves you none of your own. Never edit `runtime/notes.md` by hand.
+```
+
+`{identity}` is the identity this arm's result fragment is keyed by, computed by
+the one rule that names the fragment ([§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result)), so the slot an arm
+is told to fill and the fragment it is told to write never disagree. A state
+that runs one invocation, a `program:` state included, renders the bullet above
+it byte for byte.
 Its heading bullet says what a broken edit costs the agent that made it, and nothing more: the run
 reverts that task's body and spends the attempt, and the other tasks keep going ([§FS-rhei-run.3.7](rhei-run.spec.md#37-a-workers-edit-that-breaks-the-plan)),
 so the agent is told the consequence that is actually its own. A supervising state under `rhei run`
@@ -480,15 +495,18 @@ are never silently omitted here.
    excluded, render no `### Project Notes`. Otherwise fold `N` into the live
    entries and render them after `### Project Context`:
    1. Read `N` top to bottom. **File position is write order.**
-   2. For each task, keep only its **last** record; every earlier record by
-      that task is superseded. This is how a second note by one task replaces
-      its first — by the fold, not by rewriting the file.
+   2. For each writer — a task, or one arm `<task-id>@<identity>` of a
+      fanned-out task ([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot)) — keep only its **last** record; every
+      earlier record by that writer is superseded. This is how a second note by
+      one writer replaces its first — by the fold, not by rewriting the file —
+      and why one arm's note never supersedes a sibling arm's.
    3. Apply the surviving records in file position order. A `strikes` record
-      removes the named task's entry from the composed list; a `restates`
-      record moves it to the restating record's own position. A record naming
-      a task with no live entry at that point is **inert**.
+      removes the named writer's entry from the composed list; a `restates`
+      record moves it to the restating record's own position. A bare task id
+      names the task's own entry and no arm's. A record naming a writer with
+      no live entry at that point is **inert**.
    4. Render what is left **newest first** — descending file position — as
-      `- [<task-id>] <entry>`, with the cap and overflow line of
+      `- [<writer>] <entry>`, with the cap and overflow line of
       [§FS-rhei-memory.4.5](rhei-memory.spec.md#45-fencing-and-rendering). Omit the
       whole block when nothing is left.
    A record composition cannot parse against the grammar of [§FS-rhei-note.3.2](rhei-note.spec.md#32-the-record-grammar) is

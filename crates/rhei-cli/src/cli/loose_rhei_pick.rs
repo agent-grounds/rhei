@@ -14,6 +14,8 @@
 struct TicketPick {
     by: TicketPickBy,
     ticket: String,
+    /// `rhei note --arm`, kept in the form a refusal offers. §FS-rhei-note.1
+    arm: Option<String>,
 }
 
 /// Which of the inputs that consult the ticket this is. Nothing else picks: id
@@ -32,11 +34,11 @@ enum TicketPickBy {
 
 impl TicketPick {
     fn ticket(command: &'static str, ticket: &str) -> Self {
-        Self { by: TicketPickBy::Ticket(command), ticket: ticket.to_string() }
+        Self::of(TicketPickBy::Ticket(command), ticket)
     }
 
     fn of(by: TicketPickBy, ticket: &str) -> Self {
-        Self { by, ticket: ticket.to_string() }
+        Self { by, ticket: ticket.to_string(), arm: None }
     }
 
     /// The rhei id the ticket names, when its shape may name one: a dotted id
@@ -73,7 +75,10 @@ impl TicketPick {
         match self.by {
             TicketPickBy::Ticket(command) => format!("rhei {command} {ticket}"),
             TicketPickBy::NextTask => format!("rhei next --task {ticket}"),
-            TicketPickBy::NoteTask => format!("rhei note --task {ticket} <fact>"),
+            TicketPickBy::NoteTask => match &self.arm {
+                Some(arm) => format!("rhei note --task {ticket} --arm {arm} <fact>"),
+                None => format!("rhei note --task {ticket} <fact>"),
+            },
             TicketPickBy::Under => format!("rhei new <title> --under {ticket}"),
         }
     }
@@ -275,7 +280,7 @@ fn note_ticket_pick(options: &NoteOptions) -> Option<TicketPick> {
     let task = flag.map(str::to_string).or_else(|| {
         inherited_rhei_var("RHEI_TASK_ID").map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
     })?;
-    Some(TicketPick::of(TicketPickBy::NoteTask, &task))
+    Some(TicketPick { arm: options.arm.clone(), ..TicketPick::of(TicketPickBy::NoteTask, &task) })
 }
 
 /// `rhei new --under`, which chooses among loose plans only with `--project`

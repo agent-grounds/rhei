@@ -87,7 +87,7 @@
     #[test]
     fn the_block_renders_newest_first() {
         let store = "- [auth.1] the older fact\n- [auth.2] the newer fact\n";
-        let block = render_project_notes(&fold_note_store(store), "runtime/notes.md");
+        let block = render_note_store(store, "runtime/notes.md");
         assert!(block.contains("### Project Notes\n"), "got:\n{block}");
         assert!(
             block.contains(
@@ -108,7 +108,7 @@
         for n in 1..=30 {
             store.push_str(&format!("- [plan.{n}] fact number {n}\n"));
         }
-        let block = render_project_notes(&fold_note_store(&store), "runtime/notes.md");
+        let block = render_note_store(&store, "runtime/notes.md");
         let overflow = "\u{2026} 6 earlier notes not shown \u{2014} read runtime/notes.md; \
                         a task's last record there is its live one\n";
         assert!(block.contains(overflow), "got:\n{block}");
@@ -127,7 +127,7 @@
     /// §FS-rhei-memory.3.1: nothing live is no block, not an empty one.
     #[test]
     fn an_empty_store_renders_no_block() {
-        assert_eq!(render_project_notes(&fold_note_store(""), "runtime/notes.md"), "");
+        assert_eq!(render_note_store("", "runtime/notes.md"), "");
         let struck = "- [auth.1] the only fact\n- [auth.2 strikes auth.1]\n";
-        assert_eq!(render_project_notes(&fold_note_store(struck), "runtime/notes.md"), "");
+        assert_eq!(render_note_store(struck, "runtime/notes.md"), "");
     }

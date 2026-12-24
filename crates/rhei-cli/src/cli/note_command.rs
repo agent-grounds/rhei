@@ -143,17 +143,28 @@ fn refuse_duplicate_of_standing_context(text: &str, context: &str) -> MietteResu
 /// Refuse a fact a live entry already carries, so the store cannot say the same
 /// sentence twice at every later reader's expense. Exact after normalization:
 /// anything fuzzier is selection by similarity. §FS-rhei-note.4
-fn refuse_duplicate_of_live_entry(text: &str, live: &[NoteEntry]) -> MietteResult<()> {
+fn refuse_duplicate_of_live_entry(text: &str, live: &[NoteEntry], writer: &str) -> MietteResult<()> {
     let normalized = note_normalized(text);
     if let Some(entry) = live.iter().find(|entry| note_normalized(&entry.text) == normalized) {
+        let restate = note_restate_hint(writer, &entry.task);
         return Err(miette!(
-            help = "endorse it instead, which costs you the same slot: \
-                    rhei note --restate <task-id>.",
+            help = format!("endorse it instead, which costs you the same slot: {restate}."),
             "{} already left that entry; nothing was written",
             entry.task
         ));
     }
     Ok(())
+}
+
+/// The restate a duplicate's refusal offers `writer` for `entry`: today's
+/// placeholder where neither is an arm's, else `entry`'s own token, and an arm's
+/// whole command with its `--task` and `--arm` kept. §FS-rhei-note.4
+fn note_restate_hint(writer: &str, entry: &str) -> String {
+    match (note_writer_parts(writer), note_writer_parts(entry).1) {
+        ((task, Some(arm)), _) => format!("rhei note --task {task} --arm {arm} --restate {entry}"),
+        (_, Some(_)) => format!("rhei note --restate {entry}"),
+        (_, None) => "rhei note --restate <task-id>".to_string(),
+    }
 }
 
 /// What the writer's slot held when this call replaced it: its last record of
@@ -183,7 +194,8 @@ impl NoteReplaced {
     }
 
     /// `{what}` of §FS-rhei-note.5.1's table, after the owner a line speaks
-    /// with: `its` in a fact's line, `this task's` after a restate or a strike.
+    /// with: `its` in a fact's line, `this task's` or an arm's `this arm's` after
+    /// a restate or a strike.
     fn what(&self, owner: &str) -> String {
         match &self.previous {
             NoteRecord::Left { .. } => format!("{owner} earlier entry"),
@@ -200,10 +212,14 @@ impl NoteReplaced {
 /// and what it replaced in the writer's slot, if anything. §FS-rhei-note.5
 // §FS-rhei-note.5.1
 fn report_note_written(record: &NoteRecord, replaced: Option<&NoteReplaced>) {
+    // The slot an arm spends is its own, and its task's entry stays live. §FS-rhei-note.5.1
+    let owner = match note_writer_parts(record.writer()).1 {
+        Some(_) => "this arm's",
+        None => "this task's",
+    };
     // A restate's or a strike's line takes the clause at its end.
-    let tail = replaced
-        .map(|replaced| format!("; replacing {}", replaced.what("this task's")))
-        .unwrap_or_default();
+    let tail =
+        replaced.map(|replaced| format!("; replacing {}", replaced.what(owner))).unwrap_or_default();
     match record {
         NoteRecord::Left { task, text } => {
             let lines = text.lines().count().max(1);
@@ -218,8 +234,7 @@ fn report_note_written(record: &NoteRecord, replaced: Option<&NoteReplaced>) {
             );
         }
         NoteRecord::Restates { target, .. } => println!(
-            "restated {target} \u{2014} now the newest entry, and this task's slot is \
-             spent{tail}"
+            "restated {target} \u{2014} now the newest entry, and {owner} slot is spent{tail}"
         ),
         NoteRecord::Strikes { target, .. } => println!(
             "struck {target} \u{2014} out of composition; its bytes stay in \
@@ -248,7 +263,7 @@ fn append_note_record(
         // the store sees it; the hold is what keeps a second writer out.
         let contents = fs::read_to_string(journal.path()).unwrap_or_default();
         if let Some(text) = duplicate_check {
-            refuse_duplicate_of_live_entry(text, &fold_note_store(&contents))?;
+            refuse_duplicate_of_live_entry(text, &fold_note_store(&contents), record.writer())?;
         }
         // One whole item, trailing newline included, so a partial append is the
         // only thing `restore` ever has to take back.

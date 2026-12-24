@@ -429,10 +429,12 @@ therefore names the arm's slot instead, `--arm` included:
 
 `{identity}` is the identity this arm's result fragment is keyed by, computed by
 the one rule that names the fragment ([§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result)), so the slot an arm
-is told to fill and the fragment it is told to write never disagree. A state
-that runs one invocation, a `program:` state included, renders the bullet above
-it byte for byte.
-Its heading bullet says what a broken edit costs the agent that made it, and nothing more: the run
+is told to fill and the fragment it is told to write never disagree. The
+arm's `Notes left for later tickets` line states the fold's step 2 per writer, in the
+words of [§FS-rhei-memory.4.5](rhei-memory.spec.md#45-fencing-and-rendering). A state that runs one invocation, a `program:` state
+included, renders both lines as above, byte for byte.
+
+`Leaving a trail`'s heading bullet says what a broken edit costs the agent that made it, and nothing more: the run
 reverts that task's body and spends the attempt, and the other tasks keep going ([§FS-rhei-run.3.7](rhei-run.spec.md#37-a-workers-edit-that-breaks-the-plan)),
 so the agent is told the consequence that is actually its own. A supervising state under `rhei run`
 renders a variant of the edit bullet ([§FS-rhei-supervisor-rewrite.13](rhei-supervisor-rewrite.spec.md#13-the-prompt)); every other worker's text stays as above.
@@ -710,7 +712,10 @@ are never silently omitted here.
    record there is its live one` emitted **first**, as one line, where `{n}`
    counts the live entries the cap dropped. That file also keeps every
    superseded record unmarked ([§FS-rhei-note.3.4](rhei-note.spec.md#34-nothing-rewrites-it)), so the line states the fold's
-   step 2 ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position)) that tells a live entry from one it replaced. One entry is bounded at
+   step 2 ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position)) that tells a live entry from one it replaced. Once
+   the store holds a record an arm wrote, the line states it per writer: `each
+   writer's last record there is its live one, each fan-out arm a writer apart
+   from its task`. One entry is bounded at
    **3 lines** at write time ([§FS-rhei-note.4](rhei-note.spec.md#4-refusals)); the block's cap is on lines rather than on
    entries because an entry cap alone does not bound the line cost. 24 is
    smaller than every other cap here except `### Siblings`, because this is the

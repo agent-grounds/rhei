@@ -66,10 +66,7 @@ fn render_project_notes_block(
         return String::new();
     }
     let Ok(contents) = fs::read_to_string(&memory.note_store) else { return String::new() };
-    render_project_notes(
-        &fold_note_store(&contents),
-        &memory_path(render_context, &memory.note_store),
-    )
+    render_note_store(&contents, &memory_path(render_context, &memory.note_store))
 }
 
 /// Whether `candidate` waits on `subject`: a declared prior, or an export of

@@ -322,9 +322,10 @@ enum Commands {
     },
     /// Leave one fact for whoever works next, anywhere in this project
     ///
-    /// A second call replaces this task's entry in every later prompt, but
-    /// runtime/notes.md keeps every record: a task's last record there is its
-    /// live one.
+    /// A second call replaces this task's entry, or with --arm that arm's, in
+    /// every later prompt, but runtime/notes.md keeps every record: each
+    /// writer's last record there is its live one, each fan-out arm a writer
+    /// apart from its task.
     // §FS-rhei-note.1: the only writer of the project note store, and its help says what the store keeps.
     Note {
         #[command(flatten)]

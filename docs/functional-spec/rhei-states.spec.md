@@ -399,12 +399,20 @@ states:
   into a task's metadata map
   ([§FS-rhei-transitions.2.5](rhei-transitions.spec.md#25-keys-rhei-writes)), so no
   surface publishes either as something a plan's author wrote.
-- **Exhaustion.** When `stateVisits.<state-name> >= poll.max_attempts`, the engine will *not* execute a self-loop transition even if one matches. Instead it re-evaluates transitions and picks the first matching non-self-loop. That edge is an ordinary **move**: it is applied, it appends its ledger line, and the attempt that selected it keeps the outcome its own exit earns rather than reading as a wait — the waiting is over, which is what exhaustion means. The recommended pattern is an explicit exhaustion transition:
+- **Exhaustion.** When `stateVisits.<state-name> >= poll.max_attempts`, the engine will *not* execute a self-loop transition even if one matches. Instead it re-evaluates transitions and picks a non-self-loop: the last attempt's own exact `exit_code:` edge when it has an applicable one, and otherwise the first matching non-self-loop ([§FS-rhei-programs.3.2.1](rhei-programs.spec.md#321-the-last-attempts-own-edge)). That edge is an ordinary **move**: it is applied, it appends its ledger line, and the attempt that selected it keeps the outcome its own exit earns rather than reading as a wait — the waiting is over, which is what exhaustion means. The recommended pattern is an explicit exhaustion transition:
   ```yaml
   - from: ci-wait
     to: ci-gave-up
     condition: pollAttempts >= pollMaxAttempts
   ```
+  This edge catches only the exits with no exact route of their own: the
+  self-loop's code, an exit no rule names, and an exit whose exact rule's own
+  `condition:` is false. It may be declared before the state's exact
+  `exit_code:` edges or after them. A last attempt that answers with a code its
+  own edge names, a non-zero one or `0`, takes that edge in either order.
+  Declaration order decides only between rules of one rank, such as two
+  condition-only edges, or a `"nonzero"` catch-all and a condition-only edge
+  ([§FS-rhei-programs.3.2.1](rhei-programs.spec.md#321-the-last-attempts-own-edge)).
   If no non-self-loop matches after exhaustion, the task remains in its current state and `rhei run` aborts the task with a clear error (same behavior as "no matching transition found").
 
 ### 2.3. Variables for transition conditions

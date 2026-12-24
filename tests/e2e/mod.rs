@@ -341,6 +341,7 @@ mod plan_slot_id_tests;
 #[cfg(unix)]
 mod plan_rewrite_mode_tests;
 mod poll_budget_result_tests;
+mod poll_last_answer_route_tests;
 mod poll_resume_program_tests;
 mod poll_wait_outcome_tests;
 mod prior_before_clock_tests;

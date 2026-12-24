@@ -54,9 +54,10 @@ enum GateCommand {
     /// non-terminal tickets are under or after the ticket: its open descendants, and
     /// every open ticket whose `**Prior:**` chain reaches it or any of its
     /// descendants, whatever that descendant's state. It is not how many tickets are
-    /// stuck: some of them may still be ready, as rhei can run an open descendant now,
-    /// and a ticket above this one is not counted. `--json` carries the same two
-    /// numbers as `required` and `holds`.
+    /// stuck: some of them may still be ready (such as an open descendant, or a ticket
+    /// whose own `**Prior:**` is already done), and a ticket above this one is counted
+    /// only when its own `**Prior:**` chain reaches it or one of its descendants.
+    /// `--json` carries the same two numbers as `required` and `holds`.
     // §FS-rhei-gate-cmd.4 §FS-rhei-gate-cmd.4.2
     List {
         /// Path to a plan, workspace, or Panta project; omitted, discover it

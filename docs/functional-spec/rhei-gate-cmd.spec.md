@@ -244,8 +244,10 @@ add:
 - `holds`: how many open (non-terminal) tickets are under or after this one —
   its open descendants, and every open ticket whose `**Prior:**` chain reaches
   it or any of its descendants, whatever that descendant's state. It is not how
-  many tickets are stuck: some of them may still be ready, as rhei can run an
-  open descendant now, and a ticket above this one is not counted.
+  many tickets are stuck: some of them may still be ready (such as an open
+  descendant, or a ticket whose own `**Prior:**` is already done), and a ticket
+  above this one is counted only when its own `**Prior:**` chain reaches it or
+  one of its descendants.
 
 Entries are ordered by `since`, oldest first, then `null`; ties keep plan order.
 A root with no gate prints `"gates": []` and exits 0. A rhei that would not
@@ -282,10 +284,11 @@ words differ from `--json`; the number is the same, and the JSON key stays
 how many questions the brief requires, and the count that ends the line is how
 many open tickets are under or after the ticket — its open descendants, and
 every open ticket whose `**Prior:**` chain reaches it or any of its
-descendants, whatever that descendant's state. The help adds that this is not
-how many tickets are stuck: some of them may still be ready, as 4 says. It
-says neither `blocks` nor that the counted tickets cannot become ready until
-the ticket leaves its gate.
+descendants, whatever that descendant's state. The help adds the caveat of 4:
+this is not how many tickets are stuck, as some of them may still be ready, and
+a ticket above this one is counted only when its own `**Prior:**` chain reaches
+it or one of its descendants. It says neither `blocks` nor that the counted
+tickets cannot become ready until the ticket leaves its gate.
 
 ### 4.3. Schema
 
@@ -295,9 +298,11 @@ and `holds` properties each a `description` that says what 4 says of it:
 `required` is how many questions of the brief are required, and `holds` is how
 many open tickets are under or after this ticket — its open descendants, and
 every open ticket whose `**Prior:**` chain reaches it or any of its
-descendants, whatever that descendant's state — followed by the sentence that
-some of them may still be ready. Like the help, it says neither `blocks` nor
-that the counted tickets cannot become ready until the ticket leaves its gate.
+descendants, whatever that descendant's state — followed by the caveat of 4:
+some of them may still be ready, and a ticket above this one is counted only
+when its own `**Prior:**` chain reaches it or one of its descendants. Like the
+help, it says neither `blocks` nor that the counted tickets cannot become ready
+until the ticket leaves its gate.
 A description validates nothing: neither property's type or minimum changes,
 nor which fields an entry requires.
 

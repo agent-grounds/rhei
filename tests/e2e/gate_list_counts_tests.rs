@@ -14,7 +14,8 @@ const REQUIRED_MEANS: &[&str] = &["question"];
 
 /// Words every wording of what `holds` counts uses: the open tickets under or
 /// after the ticket, its open descendants and every open ticket whose Prior chain
-/// reaches it or any of its descendants, and that some may still be ready.
+/// reaches it or any of its descendants, that some may still be ready, and that a
+/// ticket above it is counted only through its own Prior chain.
 /// §FS-rhei-gate-cmd.4
 const HOLDS_MEANS: &[&str] = &[
     "under or after",
@@ -22,12 +23,15 @@ const HOLDS_MEANS: &[&str] = &[
     "prior",
     "reaches it or any of its descendants",
     "may still be ready",
+    "above this one is counted only when its own",
 ];
 
 /// Words no wording of what `holds` counts uses: some of the tickets it counts
-/// can still become ready, so it is not how many the gate blocks.
+/// can still become ready, so it is not how many the gate blocks, and a ticket
+/// above it whose own Prior chain reaches it is counted.
 /// §FS-rhei-gate-cmd.4.2 §FS-rhei-gate-cmd.4.3
-const HOLDS_NEVER_SAYS: &[&str] = &["blocks", "cannot become ready until"];
+const HOLDS_NEVER_SAYS: &[&str] =
+    &["blocks", "cannot become ready until", "above this one is not counted"];
 
 /// `text` as one lowercase line of words, so neither clap's layout nor a
 /// line break decides whether a phrase is there.

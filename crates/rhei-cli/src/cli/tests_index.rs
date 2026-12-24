@@ -79,6 +79,7 @@ include!("tests_unrecorded_arrivals.rs");
 include!("tests_session_reports.rs");
 include!("tests_session_report_streams.rs");
 include!("tests_program_exit_routes.rs");
+include!("tests_poll_last_attempt_routes.rs");
 include!("tests_agent_execution_validation.rs");
 include!("tests_agent_inherited_pipe.rs");
 include!("tests_agent_pre_exit_output.rs");

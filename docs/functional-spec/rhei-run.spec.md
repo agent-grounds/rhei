@@ -412,8 +412,10 @@ whose reload fails starts nothing and stops nothing ([§FS-rhei-inflight-refill]
      [Agents Specification — Execution Loop](rhei-agents.spec.md#52-execution-loop).
      The error route selects only a transition the state declares with
      `exit_code` ([§FS-rhei-programs.3.2](rhei-programs.spec.md#32-evaluation-order)), except a poll state's exhaustion
-     edge: once its attempt budget is spent, the first matching non-self-loop
-     transition is selected regardless of `exit_code` ([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)).
+     edge: once its attempt budget is spent, a non-self-loop rule that declares
+     no `exit_code:` matches too, and it is selected only when the exit has no
+     applicable exact non-self-loop edge of its own, whatever order the rules
+     are declared in ([§FS-rhei-programs.3.2.1](rhei-programs.spec.md#321-the-last-attempts-own-edge)).
      When no such transition is declared and `--continue-on-error` is unset,
      `rhei run` aborts with a non-zero exit code, saying why where the agent's
      stream did ([§FS-rhei-run.3.9](rhei-run.spec.md#39-an-unrecognized-exit-says-why)). These outcomes are the
@@ -1844,7 +1846,7 @@ is dispatched. This is a report on the reading, not a second scheduler: no
 deadline, attempt, slot or exit status moves, and the precedence of
 [§FS-rhei-run.5.1.1](rhei-run.spec.md#511-a-blocker-no-clock-releases) decides which tickets are held by a gate or a poll at all.
 
-While `stateVisits.<state-name>` is below `poll.max_attempts`, a matching, applicable self-loop is selected ahead of any non-self-loop rule that matches the same exit at the same specificity, whatever order the two are declared in, so the retry and the exhaustion edge are told apart by the attempt budget and never by line order ([§FS-rhei-programs.8.2](rhei-programs.spec.md#82-transition-level)). Specificity still comes first: an exact `exit_code` edge beats a `"nonzero"` self-loop ([§FS-rhei-programs.3.2](rhei-programs.spec.md#32-evaluation-order)). Once `stateVisits.<state-name>` reaches `poll.max_attempts`, the engine refuses to select a self-loop transition and picks the first matching non-self-loop instead. If no non-self-loop transition matches, the run halts that task with a "polling exhausted with no matching non-self-loop transition" error — `--continue-on-error` applies as with any other task failure. A non-self-loop exit at any attempt clears both `pollNextAttemptAt.<state-name>` and `stateVisits.<state-name>`.
+While `stateVisits.<state-name>` is below `poll.max_attempts`, a matching, applicable self-loop is selected ahead of any non-self-loop rule that matches the same exit at the same specificity, whatever order the two are declared in, so the retry and the exhaustion edge are told apart by the attempt budget and never by line order ([§FS-rhei-programs.8.2](rhei-programs.spec.md#82-transition-level)). Specificity still comes first: an exact `exit_code` edge beats a `"nonzero"` self-loop ([§FS-rhei-programs.3.2](rhei-programs.spec.md#32-evaluation-order)). Once `stateVisits.<state-name>` reaches `poll.max_attempts`, the engine refuses to select a self-loop transition and picks a non-self-loop instead: the exit's own applicable exact `exit_code:` edge if it has one, whatever order the rules are declared in, and otherwise the first applicable non-self-loop that matches, where a rule that declares no `exit_code:` matches any exit ([§FS-rhei-programs.3.2.1](rhei-programs.spec.md#321-the-last-attempts-own-edge)). If no non-self-loop transition matches, the run halts that task with a "polling exhausted with no matching non-self-loop transition" error — `--continue-on-error` applies as with any other task failure. A non-self-loop exit at any attempt clears both `pollNextAttemptAt.<state-name>` and `stateVisits.<state-name>`.
 
 **What the spent budget's entry says.** When the spent budget selects that edge and the last attempt exited non-zero, the budget ended the state and the exit chose nothing, so the result entry the engine owes ([§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop)) names the budget in the form of [§FS-rhei-errors.1.5](rhei-errors.spec.md#15-the-subject-a-check-measured) and then the last exit, which may still be a crash:
 

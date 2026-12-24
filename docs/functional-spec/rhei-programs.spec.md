@@ -178,8 +178,12 @@ When a program exits and has not already advanced the task (via `rhei transition
 7. If no transition matches and exit code is non-zero, log an error and apply the `--continue-on-error` policy.
 
 On a `poll:` state whose attempt budget is spent, step 1 does not govern the
-exhaustion edge: the engine selects the first matching non-self-loop
-transition regardless of `exit_code` ([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)).
+exhaustion edge: a non-self-loop rule that declares no `exit_code:` is a
+candidate whatever the exit, a zero one included. It ranks below an exact
+match, as a `"nonzero"` rule does at step 3. So an exit with an applicable
+exact non-self-loop edge takes that edge whatever order the rules are declared
+in, and the exhaustion edge catches the exits that have none
+([§FS-rhei-programs.3.2.1](rhei-programs.spec.md#321-the-last-attempts-own-edge)).
 
 **The rule these steps selected is the rule that fires.** Steps 1–5 choose a
 transition *rule*, not merely a target state, and the engine fires that rule
@@ -190,7 +194,10 @@ carries several rules, which of them the algorithm picked is the whole answer
 so the order the rules are declared in does not decide the outcome. A rule step
 1 never collected as a candidate — one declaring no `exit_code:` at all — never
 gates the move either: its `condition:` is not consulted, and it cannot refuse a
-transition the exit code selected. Two machines that declare the same rules for
+transition the exit code selected. Where a spent poll budget does make such a
+rule a candidate, it still ranks below the exact rule, so the exact rule fires
+with its own callbacks whichever of the two is declared first
+([§FS-rhei-programs.3.2.1](rhei-programs.spec.md#321-the-last-attempts-own-edge)). Two machines that declare the same rules for
 one pair in different orders therefore route the same exit code the same way,
 and to the same callbacks.
 
@@ -212,6 +219,69 @@ route into a `final: true` state leaves the ticket's result to the program.
 That is what `RHEI_RESULT_PATH` is for ([§FS-rhei-programs.2](rhei-programs.spec.md#2-environment-variables)), and a program that leaves it empty
 stalls the ticket rather than advancing it on a sentence the engine wrote in
 its place ([§FS-rhei-run.3](rhei-run.spec.md#3-execution-loop)).
+
+#### 3.2.1. The Last Attempt's Own Edge
+
+On the attempt that spends a poll's budget, the one whose
+`stateVisits.<state-name>` has reached `poll.max_attempts`, the self-loop is
+refused ([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)), and a non-self-loop rule that declares no `exit_code:`
+becomes a candidate whatever the attempt exited with. That is how the
+recommended condition-only exhaustion edge
+([§FS-rhei-states.2.2](rhei-states.spec.md#22-semantics)) is reached. Such a
+rule ranks below an exact match. When a non-self-loop rule from the state
+declares an exact `exit_code:` (an integer or an integer array) that names the
+attempt's exit, and that rule is applicable (its own `condition:` holds and its
+destination admits the entry), the engine selects it. No rule that declares no
+`exit_code:` is then selected for that exit, whatever order the rules are
+declared in. This holds for a non-zero exit and for exit `0` alike.
+
+```yaml
+transitions:
+  - { from: preflight, to: blocked, condition: pollAttempts >= pollMaxAttempts }
+  - { from: preflight, to: decide, exit_code: 22 }
+  - { from: preflight, to: done, exit_code: 0 }
+  - { from: preflight, to: preflight, exit_code: 75 }
+```
+
+With `poll.max_attempts: 3`, a third attempt that exits `22` reaches `decide`,
+and one that exits `0` reaches `done`, just as they would with the exhaustion
+edge declared last. The exhaustion edge catches only the exits that have no
+applicable exact route of their own:
+
+- an exit whose only exact match is the self-loop, which the spent budget
+  refuses: a third attempt that exits `75` reaches `blocked`;
+- an exit that no exact rule names, such as `9`;
+- an exit whose exact rule cannot fire, because its own `condition:` is false
+  or its destination refuses the entry. A rule that cannot fire outranks
+  nothing.
+
+Where the exact rule and a condition-only rule declare the same `(from, to)`
+pair, the rule that fires is the exact one, with its own `on_leave` and
+`on_enter`, whichever of the two is declared first
+([§FS-rhei-transitions.4.4](rhei-transitions.spec.md#44-transition-definition)).
+
+**Where declaration order still decides.** The precedence above sets an exact
+match ahead of a rule that declares no `exit_code:`, just as step 3 sets it
+ahead of a `"nonzero"` rule. It does not order rules of one rank. When the last
+attempt's exit has no applicable exact route, the engine selects the first
+applicable candidate in declaration order, so the order decides between:
+
+- two rules that both declare no `exit_code:`, such as two exhaustion edges
+  whose conditions both hold;
+- a `"nonzero"` catch-all and a rule that declares no `exit_code:`, for a
+  non-zero exit.
+
+An author who wants one of them to win orders them, or gives them conditions
+that cannot hold together.
+
+The precedence belongs to the spent budget alone. While attempts remain, and
+on a state with no `poll:`, an exit is selected exactly as the steps above and
+[§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states) say. Nor does the precedence change what the engine records for
+the attempt. On a non-zero last exit, the spent budget still ended the state,
+so the result entry names the budget, whichever edge the exit took
+([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)). A zero last exit through its own `exit_code: 0` edge is a
+declared route and writes no entry, so a route into a `final: true` state
+leaves the result to the program, as above.
 
 ### 3.3. Mixing Exit-Code and Manual Transitions
 

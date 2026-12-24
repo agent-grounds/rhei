@@ -50,8 +50,6 @@
     /// the model's slug, which the fragment path in the same prompt shows — and
     /// that the slot is its own.
     #[test]
-    #[ignore = "red until #897: a fanned-out arm's trail line names no `--arm` and says a second \
-                call replaces the task's note; implement removes this"]
     fn a_fanned_out_arms_trail_line_names_the_slot_its_fragment_identity_keys() {
         let (trail, prompt) = note_arm_trail(
             r#"

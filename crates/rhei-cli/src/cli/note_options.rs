@@ -21,13 +21,29 @@ struct NoteOptions {
     /// The fact to leave for later tickets, at most 3 lines
     #[arg(value_name = "TEXT")]
     text: Option<String>,
-    /// Make that task's live entry the newest, instead of leaving one of your own
+    /// Make the named entry the newest, instead of leaving one of your own; an
+    /// arm's entry is named `<TASK_ID>@<IDENTITY>`
     #[arg(long, value_name = "TASK_ID", add = ArgValueCompleter::new(complete_task_id))]
     restate: Option<String>,
-    /// Take that task's live entry out of composition, instead of leaving one
+    /// Take the named entry out of composition, instead of leaving one; an arm's
+    /// entry is named `<TASK_ID>@<IDENTITY>`
     #[arg(long, value_name = "TASK_ID", add = ArgValueCompleter::new(complete_task_id))]
     strike: Option<String>,
     /// Name the writing task; defaults to `RHEI_TASK_ID` where rhei sets it
     #[arg(long, value_name = "ID", add = ArgValueCompleter::new(complete_task_id))]
     task: Option<String>,
+    /// Name the fan-out arm writing, so the entry fills that arm's own slot
+    #[arg(long, value_name = "IDENTITY", value_parser = note_arm_identity)]
+    arm: Option<String>,
+}
+
+/// `--arm`'s value, refused unless it is one id-shaped token: non-empty, with no
+/// whitespace, `@` or `]`, so `<task-id>@<identity>` stays one word in the
+/// record's bracket. Clap's value parser, so a bad one is usage, exit `2`.
+// §FS-rhei-note.1 §FS-rhei-note.5.2
+fn note_arm_identity(raw: &str) -> Result<String, String> {
+    if raw.is_empty() || raw.contains(|c: char| c.is_whitespace() || c == '@' || c == ']') {
+        return Err("an arm identity is one token, with no whitespace, `@` or `]`".to_string());
+    }
+    Ok(raw.to_string())
 }

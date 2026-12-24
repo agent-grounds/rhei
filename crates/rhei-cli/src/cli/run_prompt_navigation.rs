@@ -31,7 +31,6 @@ const READING_THE_RHEI_COMMANDS: &str = "\
 /// (§FS-rhei-agents.4, §FS-rhei-note.1).
 // §FS-rhei-memory.3.4 §FS-rhei-agents.3.1
 fn render_leaving_a_trail(render_context: &RuntimeTemplateContext<'_>) -> String {
-    let task_id = &render_context.task.id;
     format!(
         "\
 ### Leaving a trail
@@ -39,10 +38,32 @@ fn render_leaving_a_trail(render_context: &RuntimeTemplateContext<'_>) -> String
 What you write is what the next agent and the human see.
 - `runtime/results/<task-id>.md`: the first line is the one-line summary every later Plan History shows; detail below it.
 {}
-- You may leave **one** note for later tickets anywhere in this project: `rhei note --task {task_id} \"<fact>\"`, at most 3 lines, for something the next ticket would otherwise rediscover. A second call replaces it: `runtime/notes.md` keeps every record, and a task's last record there is its live one. Spending it on `--restate <id>` or `--strike <id>` in place of the fact leaves you none of your own. Never edit `runtime/notes.md` by hand.
+{}
 - Write progress as plain paragraphs or lists, never Markdown headings: a heading inside a task body declares a child task, so one such as `#### Notes` breaks the plan; the run reverts your task body to what it was before this attempt and spends the attempt.
 ",
-        trail_edit_bullet(render_context)
+        trail_edit_bullet(render_context),
+        trail_note_bullet(render_context)
+    )
+}
+
+/// The note bullet, with the whole command an agent runs. A fanned-out arm is
+/// told `--arm` with the identity its result fragment is keyed by, from the one
+/// rule that names the fragment, and that the slot is its own; every other
+/// state's bullet stays byte for byte. §FS-rhei-memory.3.4 §FS-rhei-note.2
+fn trail_note_bullet(render_context: &RuntimeTemplateContext<'_>) -> String {
+    let task_id = &render_context.task.id;
+    let identity = fanout_result_identity(
+        render_context.machine.states.get(render_context.state_name),
+        render_context.target,
+        render_context.model,
+    );
+    let Some(identity) = identity else {
+        return format!(
+            "- You may leave **one** note for later tickets anywhere in this project: `rhei note --task {task_id} \"<fact>\"`, at most 3 lines, for something the next ticket would otherwise rediscover. A second call replaces it: `runtime/notes.md` keeps every record, and a task's last record there is its live one. Spending it on `--restate <id>` or `--strike <id>` in place of the fact leaves you none of your own. Never edit `runtime/notes.md` by hand."
+        );
+    };
+    format!(
+        "- You may leave **one** note for later tickets anywhere in this project: `rhei note --task {task_id} --arm {identity} \"<fact>\"`, at most 3 lines, for something the next ticket would otherwise rediscover. This state fans out, so the slot is this arm's own: every other arm of this task has its own, and no other arm's call replaces yours. A second call by this arm replaces it: `runtime/notes.md` keeps every record, and an arm's last record there is its live one. Spending it on `--restate <id>` or `--strike <id>` in place of the fact leaves you none of your own. Never edit `runtime/notes.md` by hand."
     )
 }
 

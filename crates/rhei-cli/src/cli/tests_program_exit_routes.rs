@@ -191,10 +191,11 @@ transitions:
         (task, metadata)
     }
 
-    /// A spent poll budget picks the exhaustion edge *regardless of*
-    /// `exit_code:` (§FS-rhei-programs.3.2), so the exit named nothing and the
-    /// engine still owes the account of it — the same edge, taken while the
-    /// budget still had an attempt, is the self-loop instead. Reading the rule
+    /// A spent poll budget refuses the self-loop, so the exit's own exact
+    /// non-self-loop edge, here the exhaustion edge on 75, is taken
+    /// (§FS-rhei-programs.3.2.1). The budget still ended the state, so the
+    /// engine still owes the account of it: the same exit, while the budget
+    /// still had an attempt, takes the self-loop instead. Reading the rule
     /// alone would call this a declared route and silently drop the engine's
     /// message on every poll machine whose exhaustion edge names a code.
     #[test]

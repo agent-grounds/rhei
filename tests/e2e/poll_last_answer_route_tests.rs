@@ -44,7 +44,16 @@ const FINISHES_0_LAST: &str =
 /// Exits 75 on every attempt: nothing ever answered.
 const NEVER_ANSWERS: &str = "sys.exit(75)\n";
 
-fn hand_off_machine(script: &Path, edges: &[&str]) -> String {
+/// `decide` as the ticket's machine declares it.
+const DECIDE: &str = "  decide: { final: true, description: The last attempt answered }";
+/// `decide` requiring an input the hand-off never writes, so it refuses entry.
+const DECIDE_NEEDS_ANSWER: &str = "  decide:
+    final: true
+    description: The last attempt answered
+    inputs:
+      - { name: answer, path: runtime/answer.md, description: The hand-off's answer }";
+
+fn hand_off_machine(script: &Path, decide: &str, edges: &[&str]) -> String {
     let command = fixture_command(script);
     let edges = edges.join("\n");
     format!(
@@ -58,7 +67,7 @@ states:
       command: {command}
     program_timeout: 30s
     poll: {{ interval: 0s, max_attempts: {MAX_ATTEMPTS} }}
-  decide: {{ final: true, description: The last attempt answered }}
+{decide}
   done: {{ final: true, description: The check finished }}
   blocked: {{ final: true, description: Polling gave up }}
 transitions:
@@ -91,16 +100,24 @@ struct HandOff {
 
 impl HandOff {
     fn run(prefix: &str, body: &str, edges: &[&str]) -> Self {
+        let (run, out) = Self::start(prefix, body, DECIDE, edges);
+        assert_success(&out);
+        run
+    }
+
+    /// The same run with `decide` declared as given, and whatever it exited with.
+    fn start(prefix: &str, body: &str, decide: &str, edges: &[&str]) -> (Self, CliRun) {
         let dir = unique_temp_dir(prefix);
         let script = counted_program(&dir, body);
         let plan = write_fixture_file(&dir, "plan.rhei.md", PLAN);
-        let machine = write_fixture_file(&dir, "states.yaml", &hand_off_machine(&script, edges));
-        assert_success(&run_cli("run", &plan, &machine, &["--no-tui", "--no-callbacks"]));
+        let machine =
+            write_fixture_file(&dir, "states.yaml", &hand_off_machine(&script, decide, edges));
+        let out = run_cli("run", &plan, &machine, &["--no-tui", "--no-callbacks"]);
         let attempts = fs::read_to_string(dir.join("attempts.txt"))
             .map(|text| text.lines().count())
             .unwrap_or(0);
         assert_eq!(attempts, MAX_ATTEMPTS, "the program answers on the last attempt");
-        Self { dir, plan, machine }
+        (Self { dir, plan, machine }, out)
     }
 
     fn lands_on(&self, state: &str) {
@@ -175,4 +192,29 @@ fn a_last_attempt_that_never_answered_takes_the_exhaustion_edge_declared_first()
     let run = HandOff::run("poll-last-answer-75-first", NEVER_ANSWERS, &GIVE_UP_FIRST);
 
     run.lands_on("blocked");
+}
+
+/// The answer's exact edge leads to a `decide` that lacks a required input.
+/// Selection does not weigh inputs, so the exact edge still outranks the
+/// exhaustion edge, and the refused entry halts the ticket in the poll state on
+/// that edge, naming the input, rather than giving up through `blocked`. The
+/// control order halts the same way.
+// §FS-rhei-programs.3.2.1 §FS-rhei-errors.1.5.2
+#[test]
+fn a_last_answer_whose_destination_lacks_an_input_halts_on_its_exact_edge_in_either_order() {
+    for (prefix, edges) in [
+        ("poll-last-answer-no-input-first", GIVE_UP_FIRST),
+        ("poll-last-answer-no-input-last", GIVE_UP_LAST),
+    ] {
+        let (run, out) = HandOff::start(prefix, ANSWERS_22_LAST, DECIDE_NEEDS_ANSWER, &edges);
+
+        assert!(!out.status.success(), "the refused entry halts the run: {}", out.stderr);
+        run.lands_on("preflight");
+        assert!(
+            out.stderr.contains("cannot enter state decide")
+                && out.stderr.contains("Missing required input artifact: answer"),
+            "the refusal names the exact edge's destination and its input: {}",
+            out.stderr
+        );
+    }
 }

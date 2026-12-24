@@ -6,6 +6,14 @@
     /// the answer, an `exit_code: 0` edge for a finished check, and the
     /// recommended condition-only exhaustion edge, joined in the order given.
     fn last_attempt_machine(edges: &[&str]) -> rhei_validator::StateMachine {
+        last_attempt_machine_where_decide_declares("", edges)
+    }
+
+    /// The same machine with `decide_keys` (indented YAML lines) added to `decide`.
+    fn last_attempt_machine_where_decide_declares(
+        decide_keys: &str,
+        edges: &[&str],
+    ) -> rhei_validator::StateMachine {
         rhei_validator::StateMachine::from_yaml_str(&format!(
             r#"name: poll-last-answers
 version: 1
@@ -20,7 +28,7 @@ states:
   decide:
     description: The last attempt answered
     final: true
-  done:
+{}  done:
     description: The check finished
     final: true
   blocked:
@@ -31,6 +39,7 @@ states:
     final: true
 transitions:
 {}"#,
+            decide_keys,
             edges.concat()
         ))
         .expect("valid last-attempt machine")
@@ -50,14 +59,26 @@ transitions:
 
     /// One leaf ticket sitting in `preflight`, on its `attempt`th attempt.
     fn preflight_task(attempt: u64) -> (rhei_core::ast::Task, Metadata) {
+        preflight_task_having_entered(attempt, &[])
+    }
+
+    /// The same ticket, having already entered each `(state, times)` given.
+    fn preflight_task_having_entered(
+        attempt: u64,
+        entered: &[(&str, u64)],
+    ) -> (rhei_core::ast::Task, Metadata) {
         let rhei = rhei_core::parse(
             "# Rhei: Hand-off\n\n## Tasks\n\n### Task 1: Wait\n**State:** preflight\n",
         )
         .expect("parse hand-off plan");
         let task = rhei.tasks.into_iter().next().expect("one task");
         // A bare numeric id is keyed numerically, as in `polling_task`.
+        let mut visits = format!("        preflight: {attempt}\n");
+        for (state, times) in entered {
+            visits.push_str(&format!("        {state}: {times}\n"));
+        }
         let metadata = serde_yaml::from_str(&format!(
-            "metadata:\n  tasks:\n    {}:\n      stateVisits:\n        preflight: {attempt}\n",
+            "metadata:\n  tasks:\n    {}:\n      stateVisits:\n{visits}",
             task.id
         ))
         .expect("visit metadata parses");
@@ -190,6 +211,41 @@ transitions:
                 on_the_last_attempt(&edges, 22),
                 ("blocked".to_string(), index_of(&edges, GIVE_UP)),
                 "declared {edges:?}"
+            );
+        }
+    }
+
+    /// An exact edge into a destination whose `visits:` budget is spent cannot
+    /// fire either, so it outranks nothing: the exhaustion edge takes the exit in
+    /// either order. With the budget unspent the same edge takes it, so the spent
+    /// budget is what disqualifies it. It guards the precedence's applicability
+    /// against drifting from the selection's. §FS-rhei-programs.3.2.1
+    #[test]
+    fn a_last_attempt_whose_exact_edge_enters_a_spent_destination_takes_the_exhaustion_edge() {
+        for edges in [GIVE_UP_FIRST, GIVE_UP_LAST] {
+            let machine = last_attempt_machine_where_decide_declares("    visits: 1\n", &edges);
+            let route_having_entered = |entered: &[(&str, u64)]| {
+                let (task, metadata) = preflight_task_having_entered(3, entered);
+                let route = find_program_exit_transition(
+                    &machine,
+                    Some(&metadata),
+                    &task,
+                    "preflight",
+                    22,
+                )
+                .expect("selection should not error")
+                .expect("exit 22 on the last attempt selects an edge");
+                (route.to, route.selected_rule)
+            };
+            assert_eq!(
+                route_having_entered(&[("decide", 1)]),
+                ("blocked".to_string(), index_of(&edges, GIVE_UP)),
+                "decide's budget is spent, declared {edges:?}"
+            );
+            assert_eq!(
+                route_having_entered(&[]),
+                ("decide".to_string(), index_of(&edges, ANSWERED)),
+                "decide's budget is unspent, declared {edges:?}"
             );
         }
     }

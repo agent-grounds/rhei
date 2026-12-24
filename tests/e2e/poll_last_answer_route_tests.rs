@@ -118,8 +118,6 @@ impl HandOff {
 /// entry still names it, as it does for the control order.
 // §FS-rhei-programs.3.2.1 §FS-rhei-run.5.1
 #[test]
-#[ignore = "red until #896: the exhaustion edge declared first takes the last attempt's exit 22 \
-            to 'blocked' instead of its exact edge to 'decide'; implement removes this"]
 fn a_last_answer_with_an_exact_edge_reaches_it_with_the_exhaustion_edge_declared_first() {
     let run = HandOff::run("poll-last-answer-22-first", ANSWERS_22_LAST, &GIVE_UP_FIRST);
 
@@ -137,8 +135,6 @@ fn a_last_answer_with_an_exact_edge_reaches_it_with_the_exhaustion_edge_declared
 /// engine adds nothing to it.
 // §FS-rhei-programs.3.2.1 §FS-rhei-programs.3.2
 #[test]
-#[ignore = "red until #896: the exhaustion edge declared first takes the last attempt's exit 0 \
-            to 'blocked' instead of its exit_code: 0 edge to 'done'; implement removes this"]
 fn a_last_answer_of_0_reaches_its_own_edge_with_the_exhaustion_edge_declared_first() {
     let run = HandOff::run("poll-last-answer-0-first", FINISHES_0_LAST, &GIVE_UP_FIRST);
 

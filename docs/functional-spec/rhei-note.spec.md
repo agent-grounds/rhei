@@ -32,9 +32,10 @@ rhei note --strike  <TASK_ID>   # take an entry out of composition
 
 | Flag                 | Required | Description                                                          |
 |----------------------|----------|----------------------------------------------------------------------|
-| `--restate <TASK_ID>`| No       | Move the named task's live entry to this record's position.           |
-| `--strike <TASK_ID>` | No       | Remove the named task's live entry from composition.                  |
+| `--restate <TASK_ID>`| No       | Move the named entry to this record's position.                       |
+| `--strike <TASK_ID>` | No       | Remove the named entry from composition.                              |
 | `--task <ID>`        | No       | Name the writing task. Defaults to `RHEI_TASK_ID` where rhei sets it. |
+| `--arm <IDENTITY>`   | No       | Name the fan-out arm writing, so the entry fills that arm's own slot. |
 
 Exactly one of the text positional, `--restate`, and `--strike` is given. Two
 of them together, or none of them, is a usage error ([§FS-rhei-note.4](rhei-note.spec.md#4-refusals)).
@@ -43,7 +44,24 @@ of them together, or none of them, is a usage error ([§FS-rhei-note.4](rhei-not
 caller who later reads the file sees both records: it carries the sentence
 `A second call replaces this task's entry in every later prompt, but
 runtime/notes.md keeps every record: a task's last record there is its live
-one.` ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position) step 2).
+one.` ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position) step 2). It lists `--arm <IDENTITY>` with the table's
+description, so a caller can see that an arm's slot is its own.
+
+The **writer** is the writing task alone or, with `--arm <IDENTITY>`, that
+task's arm `<IDENTITY>` of a fanned-out state, spelled `<task-id>@<identity>`
+wherever an entry is named ([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot), [§FS-rhei-note.3.2](rhei-note.spec.md#32-the-record-grammar)). Only an agent on a fanned-out
+state needs the flag, and its trail line prints it with the identity filled in
+([§FS-rhei-memory.3.4](rhei-memory.spec.md#34--rhei-commands-additions)). `<IDENTITY>` is one id-shaped token: non-empty, with no
+whitespace, no `@` and no `]`, so the writer token stays one word inside the
+record's bracket. Any other value is usage, exit `2`, with nothing written. The
+verb resolves no state machine, so it does not check the value against the
+state's declared arms; the trail line is what keeps the two equal.
+
+`--restate` and `--strike` name an entry the way `### Project Notes` prints it:
+a task id names the entry that task wrote without `--arm`, and
+`<task-id>@<identity>` names one arm's entry and no other. The task part is
+qualified as a bare task id is, and the identity is kept as written; a target
+the plan cannot place is carried through as written ([§FS-rhei-note.4](rhei-note.spec.md#4-refusals)).
 
 The writing task is `--task <ID>` when it is given, and otherwise the value of
 `RHEI_TASK_ID` where rhei itself sets that variable: in a program state's
@@ -73,7 +91,8 @@ rewrites a plan.
 
 ## 2. The Slot
 
-A task holds exactly **one slot**, keyed to the task and not to the invocation,
+A writer holds exactly **one slot**: a task, or on a fanned-out state each arm
+of it ([§FS-rhei-note.1](rhei-note.spec.md#1-usage)). The slot is keyed to the writer and not to the invocation,
 so a retry, a second visit, or a re-entered state cannot multiply one ticket's
 cost to every later reader. The slot has three uses and they are exclusive:
 
@@ -86,6 +105,25 @@ Spending the slot on `--restate` or `--strike` leaves the task none of its own,
 and a later call replaces whatever the task spent it on before. Because
 endorsing or removing someone else's entry costs a task its own entry, no task
 can endorse everything.
+
+**Each arm of a fanned-out state is a writer of its own.** A state that fans
+out (`all_targets`, `all_models` — [§FS-rhei-transitions.4.2](rhei-transitions.spec.md#42-state-definition)) runs several workers
+over one ticket, each with its own account, and one shared slot would let the
+arm that finishes last decide what every later ticket learns — the argument
+[§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result) makes for result fragments. Each arm therefore holds its own
+slot, keyed `<task-id>@<identity>` by the same `<identity>` its result fragment
+is keyed by: the target slug for `all_targets`, the model id for `all_models`.
+Two arms noting on one visit both stay live, and neither call replaces, or is
+reported as replacing, the other's entry ([§FS-rhei-note.5.1](rhei-note.spec.md#51-a-replacing-call-says-what-it-replaced)).
+
+The arm's key is its identity alone, not the state or the visit. One arm
+retrying, revisiting, or re-entering the state, or fanned out again under the
+same identity by a later state, is still one writer acting again and spends
+the same slot. A fanned-out task therefore costs later prompts at most one
+entry per distinct arm identity its machine declares, a number the machine
+fixes, beside the one it holds as a task. Off fan-out nothing changes: a
+`program:` state is not fanned out ([§FS-rhei-states.3.3](rhei-states.spec.md#33-terminal-result)), and every state that runs
+one invocation writes as the task.
 
 Removal authority is **project-wide**: a task in one rhei may strike an entry
 written by a task in another. The store charges every plan in the project, so
@@ -121,14 +159,25 @@ forms, and no fourth:
 - [reporting.1 strikes auth.1]
 ```
 
-The bracket is a **closed grammar** — `[<task-id>]`, `[<task-id> restates
-<task-id>]`, `[<task-id> strikes <task-id>]` — read only at the start of a list
+The bracket is a **closed grammar** — `[<writer>]`, `[<writer> restates
+<writer>]`, `[<writer> strikes <writer>]` — read only at the start of a list
 item, so a note whose own text begins with the word "strikes" is never mistaken
-for a verb. Ids are project-qualified, as every id in a prompt already is
-([§FS-rhei-memory.4.5](rhei-memory.spec.md#45-fencing-and-rendering)).
+for a verb. A `<writer>` is a `<task-id>`, or `<task-id>@<identity>` for one arm
+of a fanned-out state ([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot)). Ids are project-qualified, as every id in
+a prompt already is ([§FS-rhei-memory.4.5](rhei-memory.spec.md#45-fencing-and-rendering)):
 
-An entry is identified by the task that wrote it: a task has at most one live
-entry, so there is no second identifier to carry. There is no timestamp — a
+```markdown
+- [paper599.1@mock-mock-codex-reviewer] Section 2 states the profiling overhead with no baseline.
+- [paper599.1@mock-mock-claude-reviewer] Figure 1 motivates with an example never measured.
+- [paper599.2 strikes paper599.1@mock-mock-codex-reviewer]
+```
+
+An entry is identified by the writer that wrote it, exactly as the bracket
+spells it: a writer has at most one live entry, so there is no second
+identifier to carry. The writer token is one word with no whitespace, so a rhei
+that predates arms reads `paper599.1@mock-mock-codex-reviewer` as one more
+writer and already keeps the arms' entries apart, and a store written before
+arms holds no `@` and composes exactly as it always did. There is no timestamp — a
 clock is not among composition's inputs ([§FS-rhei-memory.1.2](rhei-memory.spec.md#12-composition-is-algorithmic)), and file
 position is the order ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position)).
 
@@ -180,7 +229,10 @@ refusal unpredictable and has no place this close to composition
 ([§FS-rhei-memory.1.2](rhei-memory.spec.md#12-composition-is-algorithmic)). `--restate` is the single exception, and it is one
 precisely because restating costs the restater its own slot ([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot)).
 
-A `--restate` or `--strike` naming a task with no live entry is **not** a
+A duplicate's refusal names the writer of the live entry it matched, by the token
+the block prints ([§FS-rhei-note.3.2](rhei-note.spec.md#32-the-record-grammar)).
+
+A `--restate` or `--strike` naming a writer with no live entry is **not** a
 refusal. It is accepted, appended, and inert in composition ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position)) —
 the entry may be struck already, or may arrive later, and a writer has no lock
 on the fold.
@@ -204,15 +256,34 @@ $ rhei note --strike auth.1
 struck auth.1 — out of composition; its bytes stay in runtime/notes.md
 ```
 
+`noted as` names the writer, by the token the store records it under
+([§FS-rhei-note.3.2](rhei-note.spec.md#32-the-record-grammar)): the task, or `<task-id>@<identity>` for an arm. A restate or
+a strike of an arm's entry names that entry the same way:
+
+```console
+$ rhei note --task paper599.1 --arm mock-mock-codex-reviewer "Section 2 states the profiling overhead with no baseline."
+noted as paper599.1@mock-mock-codex-reviewer — 1 line, composed into later prompts from now on
+
+$ rhei note --task paper599.2 --strike paper599.1@mock-mock-codex-reviewer
+struck paper599.1@mock-mock-codex-reviewer — out of composition; its bytes stay in runtime/notes.md
+```
+
 ### 5.1. A Replacing Call Says What It Replaced
 
-A call whose writing task already holds a record in the store — its slot's
+A call whose writer already holds a record in the store — its slot's
 last record, of any of the three forms ([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot)) — replaces that
 record in composition, and the store keeps both ([§FS-rhei-note.3.4](rhei-note.spec.md#34-nothing-rewrites-it)). The
 success line says so, because the file alone cannot: a writer who reads both
 records there, unmarked, concludes the replacement failed. The writer learns
 what its slot held from the same read under the lock that judges duplicates
 ([§FS-rhei-note.3.3](rhei-note.spec.md#33-the-lock)), taken for every form.
+
+The slot is the writer's own, so only the writer's own records are read for it.
+A record a sibling arm wrote, or the task wrote without `--arm`, is another
+writer's: it is never replaced by this call and never reported as `its earlier
+entry`. An arm's first record prints the line with no clause however many
+records its task's other writers hold, and its second says `replacing its
+earlier entry` and replaces that arm's entry alone.
 
 The line carries one clause, `replacing {what}`, where `{what}` names the
 replaced record:
@@ -252,7 +323,7 @@ Text goes to stdout and diagnostics to stderr ([§FS-rhei-usage.2.2](rhei-usage.
 |---|---|
 | `0` | The record was appended. |
 | `1` | A refusal of [§FS-rhei-note.4](rhei-note.spec.md#4-refusals), or the store could not be written. |
-| `2` | Usage: no form given, two forms given, or no task id from `--task` or the environment. |
+| `2` | Usage: no form given, two forms given, no task id from `--task` or the environment, or an `--arm` that is not one id-shaped token ([§FS-rhei-note.1](rhei-note.spec.md#1-usage)). |
 
 An unresolvable `--task` id is [§FS-rhei-errors.1.3](rhei-errors.spec.md#13-near-misses)'s near miss, under the help
 line that names `rhei list`, exactly as every other ticket-taking command

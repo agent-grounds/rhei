@@ -342,3 +342,40 @@ fn an_arms_second_note_replaces_only_its_own_entry() {
 
     assert!(gaps.is_empty(), "#897 stands:\n  {}", gaps.join("\n  "));
 }
+
+/// The map line naming the raw store in `prompt`, or `""` when it has none.
+fn notes_map_line(prompt: &str) -> &str {
+    prompt.lines().find(|line| line.starts_with("- Notes left for later tickets:")).unwrap_or("")
+}
+
+/// §FS-rhei-memory.3.4: a fanned-out arm, told its slot is its own, is told the
+/// fold rule per writer on the map line beside its trail line, in the words the
+/// overflow line uses (§FS-rhei-memory.4.5). The later ticket runs one
+/// invocation, so its map line is the one it had before arms, byte for byte.
+#[test]
+fn a_fanned_out_arms_map_line_states_the_rule_per_writer() {
+    let fanout = run_fanout("note-fanout-map-line", &[("alpha", ALPHA)]);
+    // The path's spelling is the map's business (§FS-rhei-memory.3.4); the rule after it is this test's.
+    let map = |prompt: &str| {
+        let line = notes_map_line(prompt);
+        line.split_once("notes.md` \u{2014} append-only; ").map_or("", |(_, rule)| rule).to_string()
+    };
+
+    for arm in ["alpha", "beta"] {
+        let path = fanout.root.join("prompts").join(format!("review-{arm}.md"));
+        let prompt = fs::read_to_string(&path).expect("each arm keeps its prompt");
+        assert_eq!(
+            map(&prompt),
+            "each writer's last record there is its live one, each fan-out arm a writer apart \
+             from its task",
+            "the {arm} arm's map line: {:?}",
+            notes_map_line(&prompt)
+        );
+    }
+    assert_eq!(
+        map(&fanout.later),
+        "a task's last record there is its live one",
+        "off fan-out the map line changed: {:?}",
+        notes_map_line(&fanout.later)
+    );
+}

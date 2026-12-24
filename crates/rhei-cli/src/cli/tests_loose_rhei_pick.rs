@@ -74,3 +74,21 @@ fn loose_pick_counts_the_entries_with_the_prefix_as_their_id() {
     let ticketless = pick_loose_rhei(dir.path(), loose, None).expect_err("no ticket");
     assert!(ticketless.to_string().contains("no single plan to pick"), "{ticketless}");
 }
+
+/// `rhei note`'s qualified form keeps the call's `--arm`, so an arm that copies
+/// it fills its own slot rather than its task's. §FS-rhei-panta.6.7 §FS-rhei-note.1
+#[test]
+fn loose_pick_keeps_a_notes_arm_in_the_qualified_form() {
+    let pick = |arm: Option<&str>| {
+        let options = NoteOptions {
+            text: Some("a fact".to_string()),
+            restate: None,
+            strike: None,
+            task: Some("venice.1".to_string()),
+            arm: arm.map(str::to_string),
+        };
+        note_ticket_pick(&options).expect("a writing task").qualified_form("italy")
+    };
+    assert_eq!(pick(Some("mock-alpha")), "rhei note --task italy.1 --arm mock-alpha <fact>");
+    assert_eq!(pick(None), "rhei note --task italy.1 <fact>");
+}

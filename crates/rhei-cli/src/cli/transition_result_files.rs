@@ -68,7 +68,7 @@ fn invocation_result_file_path(
 }
 
 /// The per-invocation key a fanned-out state's result fragments are filed
-/// under: the target slug for `all_targets`, the model id for `all_models`.
+/// under: the target slug for `all_targets`, the model id's slug for `all_models`.
 ///
 /// `None` for every state that runs one invocation — those keep writing the
 /// ticket's result file directly, so nothing changes for the common case. A

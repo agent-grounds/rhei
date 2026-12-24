@@ -12,9 +12,6 @@ use std::fs;
 use super::note_store_support::*;
 use super::*;
 
-/// The fold's step 2, as every surface that names the raw store states it.
-const FOLD_RULE: &str = "a task's last record there is its live one";
-
 /// §FS-rhei-note.5.1: a first record prints today's line; a second one by the
 /// same task names what it replaced, though the store keeps both records.
 #[test]
@@ -150,7 +147,8 @@ fn every_pointer_to_the_raw_store_states_the_fold_rule() {
 }
 
 /// §FS-rhei-note.1: `rhei note --help` says that the file keeps every record,
-/// so a caller who reads both there does not take the replacement for a failure.
+/// so a caller who reads both there does not take the replacement for a failure,
+/// and states the fold rule per writer, since `--arm` names a writer of its own.
 #[test]
 fn note_help_says_the_store_keeps_every_record() {
     let (_dir, root) = note_fixture("note-replace-help", None);
@@ -158,9 +156,8 @@ fn note_help_says_the_store_keeps_every_record() {
     let help = rhei(&root, &root, &["note", "--help"]);
     assert_success(&help);
     let flowing = help.stdout.split_whitespace().collect::<Vec<_>>().join(" ");
-    let sentence = "A second call replaces this task's entry in every later prompt, but \
-                    runtime/notes.md keeps every record: a task's last record there is its live \
-                    one.";
+    let sentence = "A second call replaces this task's entry, or with --arm that arm's, in every \
+                    later prompt, but runtime/notes.md keeps every record: each writer's last \
+                    record there is its live one, each fan-out arm a writer apart from its task.";
     assert!(flowing.contains(sentence), "want {sentence:?}; got:\n{}", help.stdout);
-    assert!(flowing.contains(FOLD_RULE));
 }

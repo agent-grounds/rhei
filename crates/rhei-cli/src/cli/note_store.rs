@@ -185,7 +185,12 @@ fn parse_note_store(contents: &str) -> Vec<NoteRecord> {
 /// bare task id names the task's own entry and no arm's. A record that does not
 /// parse against the grammar is skipped: a prompt must compose. §FS-rhei-memory.4.2
 fn fold_note_store(contents: &str) -> Vec<NoteEntry> {
-    let records = parse_note_store(contents);
+    fold_note_records(&parse_note_store(contents))
+}
+
+/// [`fold_note_store`] over records already parsed, for a reader that also asks
+/// the records something else. §FS-rhei-memory.4.2
+fn fold_note_records(records: &[NoteRecord]) -> Vec<NoteEntry> {
     // A writer's last record is the only one that counts, so the earlier ones
     // are superseded here rather than by rewriting the file. §FS-rhei-note.3.4
     let mut last_by_writer: HashMap<&str, usize> = HashMap::new();
@@ -222,6 +227,32 @@ fn fold_note_store(contents: &str) -> Vec<NoteEntry> {
 /// §FS-rhei-memory.4.5 §FS-rhei-memory.3.4 §FS-rhei-memory.4.2
 const NOTE_FOLD_RULE: &str = "a task's last record there is its live one";
 
+/// The same step 2 stated per writer, for a reader who meets an arm's records:
+/// a fanned-out arm's own map line, the overflow line of a store an arm wrote
+/// to, and `rhei note --help`, whose declaration spells the same phrase out.
+/// §FS-rhei-memory.4.5 §FS-rhei-memory.3.4 §FS-rhei-note.1
+const NOTE_FOLD_RULE_PER_WRITER: &str =
+    "each writer's last record there is its live one, each fan-out arm a writer apart from its task";
+
+/// Which wording of step 2 a pointer to this store states: per writer once any
+/// record in it was written by an arm, and otherwise the task's, so a project
+/// that never fanned out reads every byte it read before. §FS-rhei-memory.4.5
+fn note_fold_rule(records: &[NoteRecord]) -> &'static str {
+    if records.iter().any(|record| note_writer_parts(record.writer()).1.is_some()) {
+        NOTE_FOLD_RULE_PER_WRITER
+    } else {
+        NOTE_FOLD_RULE
+    }
+}
+
+/// `### Project Notes` for the store's bytes, parsed once: the records are folded
+/// into the live entries, and asked whether an arm wrote any of them, which
+/// decides the wording of the overflow line's rule. §FS-rhei-memory.4.5
+fn render_note_store(contents: &str, store_path: &str) -> String {
+    let records = parse_note_store(contents);
+    render_project_notes(&fold_note_records(&records), store_path, note_fold_rule(&records))
+}
+
 /// One entry as the block prints it, continuation lines indented under it.
 // §FS-rhei-memory.3.1
 fn render_note_entry(entry: &NoteEntry) -> String {
@@ -234,9 +265,10 @@ fn note_entry_lines(entry: &NoteEntry) -> usize {
 }
 
 /// `### Project Notes`, newest first, capped with the overflow line naming the
-/// file that holds the rest. Empty when there is nothing live to show, so the
-/// block is omitted rather than rendered blank. §FS-rhei-memory.3.1 §FS-rhei-memory.4.5
-fn render_project_notes(entries: &[NoteEntry], store_path: &str) -> String {
+/// file that holds the rest and stating `fold_rule` ([`note_fold_rule`]). Empty
+/// when there is nothing live to show, so the block is omitted rather than
+/// rendered blank. §FS-rhei-memory.3.1 §FS-rhei-memory.4.5
+fn render_project_notes(entries: &[NoteEntry], store_path: &str, fold_rule: &str) -> String {
     if entries.is_empty() {
         return String::new();
     }
@@ -261,7 +293,7 @@ fn render_project_notes(entries: &[NoteEntry], store_path: &str) -> String {
         // The file keeps superseded records unmarked, so the line states the fold's
         // rule beside the path. §FS-rhei-memory.4.5
         out.push_str(&format!(
-            "\u{2026} {dropped} earlier notes not shown \u{2014} read {store_path}; {NOTE_FOLD_RULE}\n"
+            "\u{2026} {dropped} earlier notes not shown \u{2014} read {store_path}; {fold_rule}\n"
         ));
     }
     for entry in kept {

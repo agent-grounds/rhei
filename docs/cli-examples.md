@@ -174,8 +174,10 @@ rhei note --restate auth.2
 rhei note --strike auth.1
 ```
 
-A task holds one slot, so the restate and the strike each spend the writer's
-own. These run where `RHEI_TASK_ID` names the writing task: a program state, a
+A task holds one slot, and on a fanned-out state each arm holds its own, named
+by the `--arm <identity>` its trail line prints; the restate and the strike each
+spend the writer's own, and name an entry as `auth.2` or one arm's
+`auth.2@<identity>`. These run where `RHEI_TASK_ID` names the writing task: a program state, a
 `cli:` callback, or `rhei snapshot continue`. An agent `rhei run` spawns has no
 such variable, and neither does a manual worker, so either passes the writing
 task as `--task <ticket-id>`, the qualified id in its prompt's task heading.

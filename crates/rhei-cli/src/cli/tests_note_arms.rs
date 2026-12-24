@@ -137,3 +137,31 @@ transitions:
             .collect();
         assert_eq!(folded, vec!["p.1@mock-beta|beta's fact", "p.1@mock-alpha|alpha's second"]);
     }
+
+    /// §FS-rhei-memory.4.5: the overflow line states the fold's step 2 per writer
+    /// once the store holds a record an arm wrote, and a store no arm wrote to
+    /// renders the line it always did, byte for byte.
+    #[test]
+    fn the_overflow_line_states_the_rule_per_writer_once_an_arm_wrote() {
+        let overflow = |store: &str| {
+            let block = render_note_store(store, "runtime/notes.md");
+            block.lines().find(|line| line.starts_with('\u{2026}')).unwrap_or("").to_string()
+        };
+        let mut store = String::new();
+        for n in 1..=25 {
+            store.push_str(&format!("- [plan.{n}] fact number {n}\n"));
+        }
+        store.push_str("- [plan.26 strikes plan.1@mock-alpha]\n");
+        assert_eq!(
+            overflow(&store),
+            "\u{2026} 1 earlier notes not shown \u{2014} read runtime/notes.md; a task's last \
+             record there is its live one",
+            "naming an arm's entry is not writing as one"
+        );
+        store.push_str("- [plan.1@mock-alpha] an arm's fact\n");
+        assert_eq!(
+            overflow(&store),
+            "\u{2026} 2 earlier notes not shown \u{2014} read runtime/notes.md; each writer's \
+             last record there is its live one, each fan-out arm a writer apart from its task"
+        );
+    }

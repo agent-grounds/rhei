@@ -774,8 +774,8 @@ runtime/results/<task-id>/<state>/<visit_count>/<identity>.md
 
 The key is the one the state's own per-invocation artifacts already use, in the
 same order ([§FS-rhei-states.3.2](rhei-states.spec.md#32-state-handoffs)): the state being worked, the visit of that
-state, and `<identity>` — the target slug for `all_targets`, the model id for
-`all_models`. All three carry weight. A fragment is one worker's account of one
+state, and `<identity>` — the target slug for `all_targets`, the model id's slug
+for `all_models`. All three carry weight. A fragment is one worker's account of one
 invocation of one state, and a ticket may fan out more than once: `review` then
 `refine` over the same targets, or a counted loop that re-enters `review`. Keyed
 by identity alone, every invocation after the first would find a fragment

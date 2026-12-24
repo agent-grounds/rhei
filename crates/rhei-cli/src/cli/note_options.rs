@@ -23,11 +23,21 @@ struct NoteOptions {
     text: Option<String>,
     /// Make the named entry the newest, instead of leaving one of your own; an
     /// arm's entry is named `<TASK_ID>@<IDENTITY>`
-    #[arg(long, value_name = "TASK_ID", add = ArgValueCompleter::new(complete_task_id))]
+    #[arg(
+        long,
+        value_name = "TASK_ID",
+        value_parser = note_entry_target,
+        add = ArgValueCompleter::new(complete_task_id)
+    )]
     restate: Option<String>,
     /// Take the named entry out of composition, instead of leaving one; an arm's
     /// entry is named `<TASK_ID>@<IDENTITY>`
-    #[arg(long, value_name = "TASK_ID", add = ArgValueCompleter::new(complete_task_id))]
+    #[arg(
+        long,
+        value_name = "TASK_ID",
+        value_parser = note_entry_target,
+        add = ArgValueCompleter::new(complete_task_id)
+    )]
     strike: Option<String>,
     /// Name the writing task; defaults to `RHEI_TASK_ID` where rhei sets it
     #[arg(long, value_name = "ID", add = ArgValueCompleter::new(complete_task_id))]
@@ -42,8 +52,31 @@ struct NoteOptions {
 /// record's bracket. Clap's value parser, so a bad one is usage, exit `2`.
 // §FS-rhei-note.1 §FS-rhei-note.5.2
 fn note_arm_identity(raw: &str) -> Result<String, String> {
-    if raw.is_empty() || raw.contains(|c: char| c.is_whitespace() || c == '@' || c == ']') {
+    if !note_token_part(raw) || raw.contains('@') {
         return Err("an arm identity is one token, with no whitespace, `@` or `]`".to_string());
     }
     Ok(raw.to_string())
+}
+
+/// `--restate` / `--strike`'s value, refused unless the record's bracket can
+/// carry it back: `<task-id>` or `<task-id>@<identity>`, each part as `--arm`'s
+/// rule reads one. A target the plan cannot place still passes and is carried
+/// through as written; only one the fold would skip is usage, exit `2`.
+// §FS-rhei-note.1 §FS-rhei-note.5.2
+fn note_entry_target(raw: &str) -> Result<String, String> {
+    let (task, identity) = note_writer_parts(raw);
+    if !std::iter::once(task).chain(identity).all(note_token_part) {
+        return Err("an entry is one token, `<task-id>` or `<task-id>@<identity>`, with no \
+                    empty part, whitespace or `]`"
+            .to_string());
+    }
+    Ok(raw.to_string())
+}
+
+/// One part of a writer token as the record's bracket carries it back: something,
+/// with no whitespace and no `]`, since `parse_note_item` splits the bracket on
+/// the one and ends it at the other. The rule `--arm` and the entry targets
+/// share. §FS-rhei-note.3.2
+fn note_token_part(part: &str) -> bool {
+    !part.is_empty() && !part.contains(|c: char| c.is_whitespace() || c == ']')
 }

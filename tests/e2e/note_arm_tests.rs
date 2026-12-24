@@ -5,7 +5,7 @@
 // a real `rhei run`; these call the verb directly with `RHEI_TASK_ID` set, the
 // way `note_command_tests.rs` does, so each rule is read on its own.
 
-// §FS-rhei-note.1 §FS-rhei-note.2 §FS-rhei-note.3.2 §FS-rhei-note.5
+// §FS-rhei-note.1 §FS-rhei-note.2 §FS-rhei-note.3.2 §FS-rhei-note.4 §FS-rhei-note.5
 
 use std::fs;
 
@@ -156,4 +156,119 @@ fn note_help_lists_the_arm_flag() {
     let help = CliRun::from(&help.expect("rhei note --help"));
     assert_success(&help);
     assert!(help.stdout.contains("--arm <IDENTITY>"), "got:\n{}", help.stdout);
+}
+
+/// A run's stderr with every run of whitespace collapsed, so a help line the
+/// terminal wrapped reads as the sentence it is.
+fn flowing_stderr(run: &CliRun) -> String {
+    run.stderr.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// §FS-rhei-note.5 §FS-rhei-note.5.1: an arm's restate and its strike spend the
+/// arm's own slot, so each line says `this arm's` and never `this task's`; the
+/// task's own entry, which neither call replaced, is still composed.
+#[test]
+fn an_arms_restate_and_strike_say_the_slot_was_the_arms() {
+    let (_dir, root) = note_fixture("note-arm-owner", None);
+    for args in [&["--arm", "mock-alpha", ALPHA][..], &["--arm", "mock-beta", BETA], &[OWN]] {
+        assert_success(&run_note(&root, &root, Some("auth.2"), args));
+    }
+
+    let restate = run_note(
+        &root,
+        &root,
+        Some("auth.2"),
+        &["--arm", "mock-alpha", "--restate", "auth.2@mock-beta"],
+    );
+    assert_success(&restate);
+    assert_eq!(
+        restate.stdout,
+        "restated auth.2@mock-beta \u{2014} now the newest entry, and this arm's slot is spent; \
+         replacing this arm's earlier entry\n"
+    );
+    let strike = run_note(
+        &root,
+        &root,
+        Some("auth.2"),
+        &["--arm", "mock-alpha", "--strike", "auth.2@mock-alpha"],
+    );
+    assert_success(&strike);
+    assert_eq!(
+        strike.stdout,
+        "struck auth.2@mock-alpha \u{2014} out of composition; its bytes stay in \
+         runtime/notes.md; replacing this arm's restate of auth.2@mock-beta\n"
+    );
+    for said in [&restate.stdout, &strike.stdout] {
+        assert!(!said.contains("this task's"), "an arm spent its own slot, not its task's: {said}");
+    }
+
+    let block = next_ticket_notes(&root);
+    assert!(
+        block.contains(&format!("- [auth.2] {OWN}\n"))
+            && block.contains(&format!("- [auth.2@mock-beta] {BETA}\n"))
+            && !block.contains(ALPHA),
+        "the task's own entry and beta's stay; alpha's slot holds its strike; got:\n{block}"
+    );
+}
+
+/// §FS-rhei-note.4: a duplicate's help offers the restate that endorses the
+/// matched entry. An arm's entry is named by its token, and an arm calling is
+/// shown its whole command with `--task` and `--arm` kept; a task matching a
+/// task's entry keeps the help it had before arms.
+#[test]
+fn a_duplicates_help_names_the_entry_and_keeps_the_arm() {
+    let (_dir, root) = note_fixture("note-arm-duplicate-help", None);
+    assert_success(&run_note(&root, &root, Some("auth.2"), &["--arm", "mock-alpha", ALPHA]));
+    assert_success(&run_note(&root, &root, Some("auth.2"), &[OWN]));
+    let written = store(&root);
+
+    // (writing task, call, the restate its help offers)
+    let cases: [(&str, &[&str], &str); 4] = [
+        (
+            "auth.2",
+            &["--arm", "mock-beta", ALPHA],
+            "rhei note --task auth.2 --arm mock-beta --restate auth.2@mock-alpha.",
+        ),
+        (
+            "auth.2",
+            &["--arm", "mock-beta", OWN],
+            "rhei note --task auth.2 --arm mock-beta --restate auth.2.",
+        ),
+        ("billing.1", &[ALPHA], "rhei note --restate auth.2@mock-alpha."),
+        ("billing.1", &[OWN], "rhei note --restate <task-id>."),
+    ];
+    for (task, args, hint) in cases {
+        let run = run_note(&root, &root, Some(task), args);
+        assert_eq!(run.status.code(), Some(1), "{args:?} is a duplicate; got:\n{}", run.stderr);
+        let help = format!("endorse it instead, which costs you the same slot: {hint}");
+        assert!(
+            flowing_stderr(&run).contains(&help),
+            "{args:?}: want {help:?}; got:\n{}",
+            run.stderr
+        );
+        assert_eq!(store(&root), written, "{args:?} must write nothing");
+    }
+}
+
+/// §FS-rhei-note.1 §FS-rhei-note.5.2: a `--strike` or `--restate` target the
+/// record's bracket cannot carry back is usage, exit 2, naming the flag, with
+/// nothing written. A well-formed target the plan cannot place is still carried.
+#[test]
+fn an_entry_target_the_record_cannot_carry_is_usage() {
+    let (_dir, root) = note_fixture("note-arm-target-shape", None);
+    assert_success(&run_note(&root, &root, Some("auth.2"), &[OWN]));
+    let written = store(&root);
+
+    for flag in ["--strike", "--restate"] {
+        for bad in ["auth.1@a]b", "a b", "auth.1@mock alpha", "a]b", "", "@mock-alpha", "auth.1@"] {
+            let run = run_note(&root, &root, Some("reporting.1"), &[flag, bad]);
+            assert_eq!(run.status.code(), Some(2), "{flag} {bad:?} is usage; got:\n{}", run.stderr);
+            assert_stderr_contains(&run, flag);
+            assert_eq!(store(&root), written, "{flag} {bad:?} must write nothing");
+        }
+    }
+
+    let unplaced = run_note(&root, &root, Some("reporting.1"), &["--strike", "nowhere.9@mock-x"]);
+    assert_success(&unplaced);
+    assert_eq!(store(&root), format!("{written}- [reporting.1 strikes nowhere.9@mock-x]\n"));
 }

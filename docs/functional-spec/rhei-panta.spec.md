@@ -637,6 +637,9 @@ would refuse because the invocation directory holds more than one rhei and no
 Id filters do not choose a plan: `rhei list --parent` and `--has-prior`,
 `rhei cost --task`, and `rhei note --restate` and `--strike` name tickets
 *inside* a plan already resolved, and resolve it exactly as with no ticket.
+Those two name an entry, `T` or one fan-out arm's `T@<identity>`
+([§FS-rhei-note.1](rhei-note.spec.md#1-usage)), and `rhei note --arm`, which names the writing arm's own slot,
+picks no plan either.
 `--rhei` is unchanged as well: it narrows a scope only after the plan resolves,
 so it never picks a loose plan.
 
@@ -661,7 +664,8 @@ For no match the error does not claim the prefix names a rhei — `review.1` may
 be subtask 1 of a named ticket `review`, which inside a project resolves as a
 shorthand — it says that no rhei here has the id `review`, lists each candidate
 with its id, and offers both the qualified form (`rhei release italy.1`) and the
-plan form (`rhei release rome.rhei.md --task 1`), as well as `rhei init`. For
+plan form (`rhei release rome.rhei.md --task 1`), as well as `rhei init`;
+`rhei note`'s qualified form keeps the call's `--arm`. For
 two candidates sharing the id, it says that the id names two rheis there and
 names both entries. A command with no ticket, or with an ineligible one, keeps
 the ambiguity refusal of [§FS-rhei-panta.6](rhei-panta.spec.md#6-project-scope-and-command-behavior) unchanged; for the ticket commands

@@ -42,10 +42,12 @@ of them together, or none of them, is a usage error ([§FS-rhei-note.4](rhei-not
 
 `rhei note --help` says what the store does with a second call, because a
 caller who later reads the file sees both records: it carries the sentence
-`A second call replaces this task's entry in every later prompt, but
-runtime/notes.md keeps every record: a task's last record there is its live
-one.` ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position) step 2). It lists `--arm <IDENTITY>` with the table's
-description, so a caller can see that an arm's slot is its own.
+`A second call replaces this task's entry, or with --arm that arm's, in every
+later prompt, but runtime/notes.md keeps every record: each writer's last record
+there is its live one, each fan-out arm a writer apart from its task.`
+([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position) step 2, stated per writer as [§FS-rhei-memory.4.5](rhei-memory.spec.md#45-fencing-and-rendering) words it). It lists
+`--arm <IDENTITY>` with the table's description, so a caller can see that an
+arm's slot is its own.
 
 The **writer** is the writing task alone or, with `--arm <IDENTITY>`, that
 task's arm `<IDENTITY>` of a fanned-out state, spelled `<task-id>@<identity>`
@@ -61,7 +63,10 @@ state's declared arms; the trail line is what keeps the two equal.
 a task id names the entry that task wrote without `--arm`, and
 `<task-id>@<identity>` names one arm's entry and no other. The task part is
 qualified as a bare task id is, and the identity is kept as written; a target
-the plan cannot place is carried through as written ([§FS-rhei-note.4](rhei-note.spec.md#4-refusals)).
+the plan cannot place is carried through as written ([§FS-rhei-note.4](rhei-note.spec.md#4-refusals)). A target
+the record's bracket cannot carry back — one with an empty part, or whitespace
+or `]` in either part — is usage, exit `2`, naming the flag, with nothing
+written: the fold would skip the record while the call reported success.
 
 The writing task is `--task <ID>` when it is given, and otherwise the value of
 `RHEI_TASK_ID` where rhei itself sets that variable: in a program state's
@@ -231,7 +236,11 @@ refusal unpredictable and has no place this close to composition
 precisely because restating costs the restater its own slot ([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot)).
 
 A duplicate's refusal names the writer of the live entry it matched, by the token
-the block prints ([§FS-rhei-note.3.2](rhei-note.spec.md#32-the-record-grammar)).
+the block prints ([§FS-rhei-note.3.2](rhei-note.spec.md#32-the-record-grammar)). Its help offers the restate instead, as
+`rhei note --restate <task-id>` when neither the call nor the matched entry is an
+arm's. Otherwise it names that token as `--restate`'s argument, and a call that
+carried `--arm` is shown its whole command, `--task` and `--arm` kept:
+`rhei note --task auth.2 --arm mock-beta --restate auth.2@mock-alpha`.
 
 A `--restate` or `--strike` naming a writer with no live entry is **not** a
 refusal. It is accepted, appended, and inert in composition ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position)) —
@@ -269,6 +278,9 @@ $ rhei note --task paper599.2 --strike paper599.1@mock-mock-codex-reviewer
 struck paper599.1@mock-mock-codex-reviewer — out of composition; its bytes stay in runtime/notes.md
 ```
 
+An arm's restate says `this arm's slot is spent`: the slot is the arm's, and
+its task's own slot is untouched ([§FS-rhei-note.2](rhei-note.spec.md#2-the-slot)).
+
 ### 5.1. A Replacing Call Says What It Replaced
 
 A call whose writer already holds a record in the store — its slot's
@@ -294,6 +306,9 @@ replaced record:
 | a fact | `its earlier entry` | `this task's earlier entry` |
 | a restate of `T` | `its restate of T` | `this task's restate of T` |
 | a strike of `T` | `its strike of T` | `this task's strike of T` |
+
+When the writer is an arm, `this arm's` stands wherever the table says `this
+task's`: the record replaced is that arm's, and the task's own slot is untouched.
 
 Replacing a strike lifts it, so the struck entry may come back
 ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position) step 4). When the fold of the store *after* the
@@ -324,7 +339,7 @@ Text goes to stdout and diagnostics to stderr ([§FS-rhei-usage.2.2](rhei-usage.
 |---|---|
 | `0` | The record was appended. |
 | `1` | A refusal of [§FS-rhei-note.4](rhei-note.spec.md#4-refusals), or the store could not be written. |
-| `2` | Usage: no form given, two forms given, no task id from `--task` or the environment, or an `--arm` that is not one id-shaped token ([§FS-rhei-note.1](rhei-note.spec.md#1-usage)). |
+| `2` | Usage: no form given, two forms given, no task id from `--task` or the environment, an `--arm` that is not one id-shaped token, or a `--restate` / `--strike` target the record cannot carry ([§FS-rhei-note.1](rhei-note.spec.md#1-usage)). |
 
 An unresolvable `--task` id is [§FS-rhei-errors.1.3](rhei-errors.spec.md#13-near-misses)'s near miss, under the help
 line that names `rhei list`, exactly as every other ticket-taking command

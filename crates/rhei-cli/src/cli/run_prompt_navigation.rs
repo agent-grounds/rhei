@@ -46,18 +46,24 @@ What you write is what the next agent and the human see.
     )
 }
 
+/// The identity this invocation's result fragment is keyed by, when its state
+/// fans out: the one rule that names the fragment, so every line that speaks to
+/// an arm names the slot that fragment's identity keys. §FS-rhei-note.2
+fn trail_arm_identity(render_context: &RuntimeTemplateContext<'_>) -> Option<String> {
+    fanout_result_identity(
+        render_context.machine.states.get(render_context.state_name),
+        render_context.target,
+        render_context.model,
+    )
+}
+
 /// The note bullet, with the whole command an agent runs. A fanned-out arm is
 /// told `--arm` with the identity its result fragment is keyed by, from the one
 /// rule that names the fragment, and that the slot is its own; every other
 /// state's bullet stays byte for byte. §FS-rhei-memory.3.4 §FS-rhei-note.2
 fn trail_note_bullet(render_context: &RuntimeTemplateContext<'_>) -> String {
     let task_id = &render_context.task.id;
-    let identity = fanout_result_identity(
-        render_context.machine.states.get(render_context.state_name),
-        render_context.target,
-        render_context.model,
-    );
-    let Some(identity) = identity else {
+    let Some(identity) = trail_arm_identity(render_context) else {
         return format!(
             "- You may leave **one** note for later tickets anywhere in this project: `rhei note --task {task_id} \"<fact>\"`, at most 3 lines, for something the next ticket would otherwise rediscover. A second call replaces it: `runtime/notes.md` keeps every record, and a task's last record there is its live one. Spending it on `--restate <id>` or `--strike <id>` in place of the fact leaves you none of your own. Never edit `runtime/notes.md` by hand."
         );
@@ -116,8 +122,13 @@ fn render_reading_the_rhei(render_context: &RuntimeTemplateContext<'_>) -> Strin
     out.push_str(READING_THE_RHEI_ARTIFACTS);
     // The store is the one project-wide path, named before the verb creates it,
     // with the fold rule its raw records need. §FS-rhei-memory.3.4 §FS-rhei-note.3.1
+    // A fanned-out arm, told its slot is its own, is told the rule per writer.
+    let fold_rule = match trail_arm_identity(render_context) {
+        Some(_) => NOTE_FOLD_RULE_PER_WRITER,
+        None => NOTE_FOLD_RULE,
+    };
     out.push_str(&format!(
-        "- Notes left for later tickets: `{}` \u{2014} append-only; {NOTE_FOLD_RULE}\n",
+        "- Notes left for later tickets: `{}` \u{2014} append-only; {fold_rule}\n",
         memory_path(render_context, &memory.note_store)
     ));
     // Transcripts are the one artifact that does not live per rhei: a run writes

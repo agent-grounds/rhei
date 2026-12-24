@@ -158,7 +158,9 @@ The runtime currently supports:
 - waiting out a provider outage without spending a state's attempts, for `pi` and Claude Code workers ([§FS-rhei-agents.2.5](docs/functional-spec/rhei-agents.spec.md#25-recognized-provider-unavailability))
 - waiting out a model at capacity for Codex workers, then spawning the step again in the same run ([§FS-rhei-provider-unavailability.4](docs/functional-spec/rhei-provider-unavailability.spec.md#4-codex))
 - carrying one fact sideways with `rhei note` — a task spends its single
-  slot on what the next ticket would otherwise rediscover, every later
+  slot on what the next ticket would otherwise rediscover (on a fanned-out
+  state each arm has its own, named by the `--arm <identity>` its trail
+  line prints), every later
   prompt anywhere in the project carries it, and `rhei reset` clears it
 - recording runtime logs, results, snapshots, and dashboard state under
   `runtime/`

@@ -281,9 +281,9 @@ applicable candidate in declaration order, so the order decides between:
 An author who wants one of them to win orders them, or gives them conditions
 that cannot hold together.
 
-The precedence belongs to the spent budget alone. While attempts remain, and
-on a state with no `poll:`, an exit is selected exactly as the steps above and
-[§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states) say. Nor does the precedence change what the engine records for
+The precedence belongs to the spent budget alone: it does not apply while
+attempts remain ([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)) or on a state with no `poll:`.
+Nor does the precedence change what the engine records for
 the attempt. On a non-zero last exit, the spent budget still ended the state,
 so the result entry names the budget, whichever edge the exit took
 ([§FS-rhei-run.5.1](rhei-run.spec.md#51-polling-states)). A zero last exit through its own `exit_code: 0` edge is a

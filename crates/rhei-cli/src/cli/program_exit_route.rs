@@ -2,7 +2,7 @@
 // machine and the plan's counts rather than about a process, so it sits apart
 // from the spawn and wait next door, and an agent's exit asks it as well.
 
-// §AR-source-file-size.3 §FS-rhei-programs.3.2 §FS-rhei-run.5.1
+// §AR-source-file-size.3 §FS-rhei-programs.3.2 §FS-rhei-programs.3.2.1 §FS-rhei-run.5.1
 
 // Mirrors rhei-core's ExitCodeSet::of (validator/exit_code_overlap.rs); change both together.
 fn transition_matches_exit_code(rule: &rhei_core::ast::TransitionRule, exit_code: i32) -> bool {
@@ -73,9 +73,10 @@ fn spent_poll_budget(
 /// A step-2 exact match is the program naming the route it wants, so the engine
 /// records no subprocess-failure entry for it; a `"nonzero"` catch-all is the
 /// program merely failing, and an edge carrying no `exit_code` at all — the
-/// exit-`0` fall-through — is neither. A spent poll budget is its own answer:
-/// the edge was selected regardless of what the program exited with, so the
-/// exit named nothing whatever the rule declares. §FS-rhei-programs.3.2
+/// exit-`0` fall-through — is neither. A spent poll budget is its own answer
+/// for a non-zero exit: the budget, not the exit, ended the state, so the
+/// engine still owes the account whichever edge the exit then took, its own
+/// exact one included. §FS-rhei-programs.3.2 §FS-rhei-programs.3.2.1
 #[derive(Debug, Clone)]
 enum ExitCodeMatch {
     /// An integer or integer-array `exit_code:` condition: a **declared route**.
@@ -84,11 +85,13 @@ enum ExitCodeMatch {
     Nonzero,
     /// The selected rule declares no `exit_code:` at all.
     None,
-    /// The state's poll attempt budget was spent, so the engine selected this
-    /// edge regardless of its `exit_code:` — whatever it declares, the exit did
-    /// not choose it. It carries the budget as the selection measured it, so the
-    /// account of the spent budget cannot exist without its figure.
-    /// §FS-rhei-programs.3.2 §FS-rhei-run.5.1
+    /// The state's poll attempt budget was spent on a non-zero exit, so the
+    /// budget, not the exit, ended the state, whichever edge then took it: the
+    /// exhaustion edge, or the exit's own exact edge that outranks it. It
+    /// carries the budget as the selection measured it, so the account of the
+    /// spent budget cannot exist without its figure. A zero last exit is never
+    /// classed so: through its own edge it is a declared route.
+    /// §FS-rhei-programs.3.2.1 §FS-rhei-run.5.1
     PollExhausted(SpentLoopBudget),
 }
 
@@ -160,26 +163,34 @@ fn find_program_exit_transition_with_budget(
     exit_code: i32,
     budget_check: EntryBudgetCheck,
 ) -> MietteResult<Option<ProgramExitRoute>> {
-    let applicable_exact_match_exists = exit_code != 0
-        && machine
-            .transitions()
-            .iter()
-            .filter(|rule| rule.from.0 == current_state)
-            .filter(|rule| transition_has_exact_exit_code(rule))
-            .filter(|rule| transition_matches_exit_code(rule, exit_code))
-            .any(|rule| {
-                program_transition_is_applicable(
-                    rule, machine, metadata, task, current_state, budget_check,
-                )
-            });
+    // The exit's exact matches that can fire, under the same guards as the selection.
+    let applicable_exact_matches: Vec<&rhei_core::ast::TransitionRule> = machine
+        .transitions()
+        .iter()
+        .filter(|rule| rule.from.0 == current_state)
+        .filter(|rule| transition_has_exact_exit_code(rule))
+        .filter(|rule| transition_matches_exit_code(rule, exit_code))
+        .filter(|rule| {
+            program_transition_is_applicable(rule, machine, metadata, task, current_state, budget_check)
+        })
+        .collect();
+    let applicable_exact_match_exists = exit_code != 0 && !applicable_exact_matches.is_empty();
 
-    let spent_budget = (exit_code != 0)
-        .then(|| spent_poll_budget(machine, metadata, task, current_state))
-        .flatten();
+    // Measured for every exit, since the last attempt's precedence holds for exit 0
+    // too; only a non-zero exit is classed by it. §FS-rhei-programs.3.2.1 §FS-rhei-run.5.1
+    let spent_poll = spent_poll_budget(machine, metadata, task, current_state);
+    let poll_budget_spent = spent_poll.is_some();
+    let spent_budget = spent_poll.filter(|_| exit_code != 0);
 
-    // A non-zero exit selects only an exit_code-declaring rule — except a
-    // poll state's exhaustion edge, the spec'd non-self-loop match once
-    // attempts are spent. §FS-rhei-programs.3.2 §FS-rhei-programs.3.3 §FS-rhei-run.5.1
+    // On the spending attempt an applicable exact non-self-loop edge outranks every rule
+    // declaring no `exit_code:`, in any order; the refused self-loop outranks nothing.
+    // §FS-rhei-programs.3.2.1
+    let own_exact_route_exists = poll_budget_spent
+        && applicable_exact_matches.iter().any(|rule| rule.to.0 != current_state);
+
+    // A non-zero exit selects only an exit_code-declaring rule — except, once a poll's
+    // attempts are spent, a non-self-loop declaring none, ranked below the exit's own exact
+    // edge. §FS-rhei-programs.3.2 §FS-rhei-programs.3.2.1 §FS-rhei-programs.3.3 §FS-rhei-run.5.1
     let ordered_match = machine
         .transitions()
         .iter()
@@ -199,6 +210,7 @@ fn find_program_exit_transition_with_budget(
         .filter(|(_, rule)| {
             !(applicable_exact_match_exists && transition_is_nonzero_exit_code(rule))
         })
+        .filter(|(_, rule)| !(own_exact_route_exists && rule.exit_code.is_none()))
         .filter(|(_, rule)| {
             program_transition_is_applicable(
                 rule, machine, metadata, task, current_state, budget_check,
@@ -210,7 +222,7 @@ fn find_program_exit_transition_with_budget(
 
     // While a poll budget lasts, a self-loop of the same specificity beats the exhaustion
     // edge whatever the declaration order. §FS-rhei-run.5.1 §FS-rhei-programs.8.2
-    let polling_with_budget = spent_budget.is_none()
+    let polling_with_budget = !poll_budget_spent
         && machine.states.get(current_state).is_some_and(|state| state.poll.is_some());
     let (selected_rule, rule) = if polling_with_budget
         && first_rule.exit_code.is_some()
@@ -228,9 +240,9 @@ fn find_program_exit_transition_with_budget(
         (first_index, first_rule)
     };
 
-    // Classified here, where the condition fired, not re-derived later.
-    // An exhausted poll budget picks the edge on its own, so the exit
-    // chose nothing and the engine still owes the account. §FS-rhei-programs.3.2
+    // Classified here, where the condition fired, not re-derived later. A budget spent
+    // on a non-zero exit ended the state whichever edge the exit took, so the engine
+    // still owes the account. §FS-rhei-programs.3.2 §FS-rhei-programs.3.2.1
     let matched = match spent_budget {
         Some(budget) => ExitCodeMatch::PollExhausted(budget),
         None => ExitCodeMatch::of(rule),

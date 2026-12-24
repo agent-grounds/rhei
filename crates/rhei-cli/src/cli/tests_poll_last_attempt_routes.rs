@@ -93,8 +93,6 @@ transitions:
     /// own, and the exhaustion edge declared first took the ticket anyway.
     /// §FS-rhei-programs.3.2.1
     #[test]
-    #[ignore = "red until #896: the exhaustion edge declared first takes exit 22 to 'blocked' \
-                instead of its exact edge to 'decide'; implement removes this"]
     fn a_last_attempt_with_an_exact_edge_takes_it_ahead_of_an_exhaustion_edge_declared_first() {
         assert_eq!(
             on_the_last_attempt(&GIVE_UP_FIRST, 22),
@@ -124,8 +122,6 @@ transitions:
     /// Exit 0 is the other half of the precedence: an `exit_code: 0` edge is
     /// the exit's own route on the last attempt as on any other. §FS-rhei-programs.3.2.1
     #[test]
-    #[ignore = "red until #896: the exhaustion edge declared first takes exit 0 to 'blocked' \
-                instead of its exit_code: 0 edge to 'done'; implement removes this"]
     fn a_zero_last_attempt_takes_its_exit_code_0_edge_ahead_of_an_exhaustion_edge_declared_first()
     {
         assert_eq!(
@@ -203,8 +199,6 @@ transitions:
     /// `on_leave` / `on_enter` run: the exact rule's, declared second.
     /// §FS-rhei-programs.3.2.1 §FS-rhei-programs.3.2 §FS-rhei-transitions.4.4
     #[test]
-    #[ignore = "red until #896: the condition-only rule declared first for the same pair is the \
-                rule that fires on exit 22, not the exact one; implement removes this"]
     fn the_exact_rule_fires_where_the_exhaustion_edge_shares_its_pair_and_is_declared_first() {
         let give_up_to_decide =
             "  - from: preflight\n    to: decide\n    condition: pollAttempts >= pollMaxAttempts\n";

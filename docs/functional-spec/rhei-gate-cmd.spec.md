@@ -241,9 +241,11 @@ Each entry's fields mean what they mean in `show` ([§FS-rhei-gate-cmd.2.1](rhei
 add:
 
 - `required`: how many questions of the brief are required.
-- `holds`: how many non-terminal tickets cannot become ready until this one
-  leaves the gate — its open descendants, and the tickets whose `**Prior:**`
-  chain reaches it. These are the tickets the gate blocks.
+- `holds`: how many open (non-terminal) tickets are under or after this one —
+  its open descendants, and every open ticket whose `**Prior:**` chain reaches
+  it or any of its descendants, whatever that descendant's state. It is not how
+  many tickets are stuck: some of them may still be ready, as rhei can run an
+  open descendant now, and a ticket above this one is not counted.
 
 Entries are ordered by `since`, oldest first, then `null`; ties keep plan order.
 A root with no gate prints `"gates": []` and exits 0. A rhei that would not
@@ -257,28 +259,33 @@ and the schema (4.3).
 
 Without `--json`, one line per gate names the ticket, the state, the title,
 `required <N>`, and then the count `holds` carries, written as what it counts:
-`blocks 1 ticket` when it is 1, and `blocks <N> tickets` for every other count,
-0 included. Two spaces separate the fields. A root with no gate prints a line
-saying no ticket waits at a gate. The entry of 4, beside two more gates, prints
-as:
+`1 open ticket under or after it` when it is 1, and
+`<N> open tickets under or after it` for every other count, 0 included. Two
+spaces separate the fields. A root with no gate prints a line saying no ticket
+waits at a gate. The entry of 4, beside two more gates, prints as:
 
 ```text
-agora.1  human-judgment  Rule on 3 disputed entries  required 3  blocks 6 tickets
-agora.4  human-judgment  Rule on the appeal  required 1  blocks 1 ticket
-agora.7  review  Ship the summary?  required 1  blocks 0 tickets
+agora.1  human-judgment  Rule on 3 disputed entries  required 3  6 open tickets under or after it
+agora.4  human-judgment  Rule on the appeal  required 1  1 open ticket under or after it
+agora.7  review  Ship the summary?  required 1  0 open tickets under or after it
 ```
 
 The line never labels the count `holds`: a bare `holds 1` reads as one hold
-on this ticket, nearly the opposite of what it counts. Only the label differs
-from `--json`; the number is the same, and the JSON key stays `holds`.
+on this ticket, nearly the opposite of what it counts. Nor does it say
+`blocks`: some of the tickets it counts can still become ready (4). Only the
+words differ from `--json`; the number is the same, and the JSON key stays
+`holds`.
 
 ### 4.2. Help
 
-`rhei gate list --help` says what each line's two counts are, under the labels
-the line prints them with: `required` is how many questions the brief
-requires, and `blocks` is how many non-terminal tickets cannot become ready
-until the ticket leaves the gate — its open descendants, and the tickets whose
-`**Prior:**` chain reaches it.
+`rhei gate list --help` says what each line's two counts are: `required` is
+how many questions the brief requires, and the count that ends the line is how
+many open tickets are under or after the ticket — its open descendants, and
+every open ticket whose `**Prior:**` chain reaches it or any of its
+descendants, whatever that descendant's state. The help adds that this is not
+how many tickets are stuck: some of them may still be ready, as 4 says. It
+says neither `blocks` nor that the counted tickets cannot become ready until
+the ticket leaves its gate.
 
 ### 4.3. Schema
 
@@ -286,10 +293,13 @@ The list schema ([§FS-rhei-gate-cmd.5](rhei-gate-cmd.spec.md#5-rhei-gate-schema
 `rhei schema rhei.gate.list.v1` print alike, gives a gate entry's `required`
 and `holds` properties each a `description` that says what 4 says of it:
 `required` is how many questions of the brief are required, and `holds` is how
-many non-terminal tickets cannot become ready until this ticket leaves the
-gate — its open descendants, and the tickets whose `**Prior:**` chain reaches
-it. A description validates nothing: neither property's type or minimum
-changes, nor which fields an entry requires.
+many open tickets are under or after this ticket — its open descendants, and
+every open ticket whose `**Prior:**` chain reaches it or any of its
+descendants, whatever that descendant's state — followed by the sentence that
+some of them may still be ready. Like the help, it says neither `blocks` nor
+that the counted tickets cannot become ready until the ticket leaves its gate.
+A description validates nothing: neither property's type or minimum changes,
+nor which fields an entry requires.
 
 ## 5. `rhei gate schema`
 

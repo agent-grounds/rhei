@@ -48,7 +48,13 @@ enum GateCommand {
         json: bool,
     },
     /// List every ticket that waits at a gate
-    // §FS-rhei-gate-cmd.4
+    ///
+    /// Each line ends with two counts. `required <N>` is how many questions the
+    /// ticket's brief requires. `blocks <N> tickets` is how many non-terminal tickets
+    /// cannot become ready until the ticket leaves the gate: its open descendants, and
+    /// the tickets whose `**Prior:**` chain reaches it. `--json` carries the same two
+    /// numbers as `required` and `holds`.
+    // §FS-rhei-gate-cmd.4 §FS-rhei-gate-cmd.4.2
     List {
         /// Path to a plan, workspace, or Panta project; omitted, discover it
         #[arg(value_name = "ROOT", add = ArgValueCompleter::new(complete_rhei_plan_path))]

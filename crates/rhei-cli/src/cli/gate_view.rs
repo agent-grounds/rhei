@@ -190,8 +190,10 @@ fn gate_since(root: &Path, runtime_dir: &Path, ticket: &str, state: &str) -> Opt
 
 /// How many open tickets are under or after `gate`: its open descendants, and
 /// every open ticket whose prior chain reaches it or any of its descendants,
-/// whatever that descendant's state. Not how many are stuck: an open descendant
-/// may still be ready, and an open ancestor is not counted. §FS-rhei-gate-cmd.4
+/// whatever that descendant's state. Not how many are stuck: some may still be
+/// ready (such as an open descendant, or a ticket whose own prior is already done),
+/// and an open ancestor is counted only through its own prior chain.
+/// §FS-rhei-gate-cmd.4
 fn gate_holds(rhei: &rhei_core::ast::Rhei, machines: &rhei_validator::MachineSet, gate: &rhei_core::ast::Task) -> usize {
     fn walk<'a>(task: &'a rhei_core::ast::Task, out: &mut Vec<&'a rhei_core::ast::Task>) {
         out.push(task);

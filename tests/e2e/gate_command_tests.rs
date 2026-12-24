@@ -257,7 +257,7 @@ fn list_names_every_gate_with_required_and_holds() {
 #[test]
 fn holds_counts_open_descendants_and_the_tickets_their_priors_reach() {
     let fx = gate_fixture("gate-list-holds");
-    fx.write("verdict.rhei.md", BLOCKING_PLAN);
+    fx.write("verdict.rhei.md", HOLDS_PLAN);
     let listed = fx.gate_json(&["list"]);
     let gates = listed["gates"].as_array().expect("gates");
     assert_eq!(gates.len(), 1, "{listed:#}");

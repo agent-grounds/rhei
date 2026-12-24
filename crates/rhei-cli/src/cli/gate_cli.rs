@@ -50,9 +50,12 @@ enum GateCommand {
     /// List every ticket that waits at a gate
     ///
     /// Each line ends with two counts. `required <N>` is how many questions the
-    /// ticket's brief requires. `blocks <N> tickets` is how many non-terminal tickets
-    /// cannot become ready until the ticket leaves the gate: its open descendants, and
-    /// the tickets whose `**Prior:**` chain reaches it. `--json` carries the same two
+    /// ticket's brief requires. `<N> open tickets under or after it` is how many
+    /// non-terminal tickets are under or after the ticket: its open descendants, and
+    /// every open ticket whose `**Prior:**` chain reaches it or any of its
+    /// descendants, whatever that descendant's state. It is not how many tickets are
+    /// stuck: some of them may still be ready, as rhei can run an open descendant now,
+    /// and a ticket above this one is not counted. `--json` carries the same two
     /// numbers as `required` and `holds`.
     // §FS-rhei-gate-cmd.4 §FS-rhei-gate-cmd.4.2
     List {

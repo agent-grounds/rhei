@@ -85,7 +85,7 @@
         "holds": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many non-terminal tickets cannot become ready until this ticket leaves the gate: its open descendants, and the tickets whose `**Prior:**` chain reaches it. These are the tickets the gate blocks, which the text of `rhei gate list` prints as `blocks <N> tickets`."
+          "description": "How many open (non-terminal) tickets are under or after this ticket: its open descendants, and every open ticket whose `**Prior:**` chain reaches it or any of its descendants, whatever that descendant's state. It is not how many tickets are stuck: some of them may still be ready, as rhei can run an open descendant now, and a ticket above this one is not counted. The text of `rhei gate list` prints it as `<N> open tickets under or after it`."
         },
         "problems": {
           "type": "array",

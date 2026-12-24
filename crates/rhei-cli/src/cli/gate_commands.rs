@@ -197,10 +197,10 @@ fn gate_list_command(
         return Ok(());
     }
     for entry in &entries {
-        // The count `holds` carries, as what it counts: never labelled `holds`. §FS-rhei-gate-cmd.4.1
+        // The count `holds` carries, in words: never labelled `holds` or `blocks`. §FS-rhei-gate-cmd.4.1
         let tickets = if entry.holds == 1 { "ticket" } else { "tickets" };
         println!(
-            "{}  {}  {}  required {}  blocks {} {tickets}",
+            "{}  {}  {}  required {}  {} open {tickets} under or after it",
             entry.ticket, entry.state, entry.title, entry.required, entry.holds
         );
     }

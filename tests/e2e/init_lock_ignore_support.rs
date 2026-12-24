@@ -13,7 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use super::{git_command, rhei_command, unique_temp_dir, CliRun, TestDir};
+use super::{git_command, rhei_command, stderr, unique_temp_dir, CliRun, TestDir};
 
 /// The three generated-output entries init has always seeded. §FS-rhei-init.3
 pub const GENERATED_OUTPUT: [&str; 3] =
@@ -110,7 +110,7 @@ impl Scratch {
             "`git {}` failed in {}:\n{}",
             args.join(" "),
             self.repo.display(),
-            String::from_utf8_lossy(&out.stderr)
+            stderr(&out)
         );
         out
     }
@@ -183,7 +183,7 @@ impl Scratch {
         assert!(
             matches!(out.status.code(), Some(0 | 1)),
             "`git check-ignore` failed: {}",
-            String::from_utf8_lossy(&out.stderr)
+            stderr(&out)
         );
         String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect()
     }

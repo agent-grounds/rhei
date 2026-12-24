@@ -108,15 +108,23 @@ panta/
 ```
 
 — because a `panta/` project is working state by design. The project folder
-additionally gets its own `.gitignore` covering generated output, so a user
-who later decides to version their plans (by deleting the host's `panta/`
-entry) does not start committing runtime state:
+additionally gets its own `.gitignore` covering generated output and the lock
+files rhei keeps beside what it writes, so a user who later decides to version
+their plans (by deleting the host's `panta/` entry) does not start committing
+runtime state:
 
 ```gitignore
 runtime/
 .rhei/cache/
 .agent-grounds/rhei/budgets/
+*.md.lock
+runtime.*.lock
+**/.rhei/*.lock
+**/.rhei/spawn-locks/
 ```
+
+The last four entries are the lock rules, shaped so that they hide no authored
+file ([§FS-rhei-init.3.1](rhei-init.spec.md#31-lock-sidecars)).
 
 The budget account is machine state rather than authored content
 ([§FS-rhei-budgets.5.1](rhei-budgets.spec.md#51-where-it-lives)), so it is seeded here alongside the other generated
@@ -124,11 +132,42 @@ output. A project that commits it anyway still works: a clone that arrives on a
 machine with no witness for it is *adopted*, carrying its consumed counts with
 it ([§FS-rhei-budgets.5.4](rhei-budgets.spec.md#54-absent-damaged-adopted)).
 
-With `--here` only the generated-output entries are seeded, into the host's
-`.gitignore` — adopted plans are assumed to be content worth versioning.
+With `--here` the host's `.gitignore` gets only the seven entries above, the
+lock rules among them, and not `panta/`: adopted plans are assumed to be content
+worth versioning, and lock files never are.
 
 In both modes entries are appended one at a time and only when missing, so a
 hand-maintained ignore file is never rewritten or reordered.
+
+### 3.1. Lock sidecars
+
+The four lock rules cover the lock files rhei keeps outside the three
+generated-output directories above. Each one is permanent: rhei retains a
+sidecar after the write it guards, and deleting one to clear a suspected lock
+is wrong
+([§FS-rhei-authoring.7.2](rhei-authoring.spec.md#72-parallel-safety), [§FS-rhei-note.3.3](rhei-note.spec.md#33-the-lock)). Without these rules, every write
+after the first commit leaves untracked files behind, and `git add -A` commits
+them.
+
+| Entry                   | Covers                                                                 |
+|-------------------------|------------------------------------------------------------------------|
+| `*.md.lock`             | The sidecar beside each plan file a writer rewrites: `index.panta.md.lock`, `<id>.rhei.md.lock`, `index.rhei.md.lock`, `tasks/<file>.md.lock` |
+| `runtime.*.lock`        | The journal sidecars beside each execution root's `runtime/`: `runtime.state-transitions.log.lock` and `runtime.notes.md.lock` |
+| `**/.rhei/*.lock`       | The locks in each execution root's `.rhei/`: `run.lock` ([§FS-rhei-run.2.6](rhei-run.spec.md#26-run-lock)) and `headless-launch.lock` ([§FS-rhei-run-headless.1.1](rhei-run-headless.spec.md#11-startup-is-synchronous)) |
+| `**/.rhei/spawn-locks/` | The spawn-record locks ([§FS-rhei-agents.8.4](rhei-agents.spec.md#84-spawn-records)) in each execution root's `.rhei/spawn-locks/` |
+
+Each rule has the shape it has so that it hides nothing a repository versions:
+
+- **No bare `*.lock`.** It would also hide dependency lockfiles such as
+  `Cargo.lock` and `package-lock.json`.
+- **No `.rhei/` as a whole.** That directory also holds authored files, such as
+  the scripts a state machine runs (`examples/ci-heal/.rhei/*.py`). A rule for
+  the whole directory would keep new ones out of `git add`.
+- **The `.rhei/` rules start with `**/`.** In gitignore, a pattern with a slash
+  before its end is anchored to the directory of its `.gitignore`. A workspace
+  rhei is its own execution root, so its locks also lie at `<rhei>/.rhei/…`.
+  `*.md.lock` and `runtime.*.lock` have no inner slash, so they already match
+  at any depth.
 
 ## 4. Agent-discovery note (`AGENTS.md`)
 

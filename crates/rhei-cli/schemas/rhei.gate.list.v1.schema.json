@@ -79,11 +79,13 @@
         },
         "required": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "description": "How many questions of the ticket's brief are required."
         },
         "holds": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "description": "How many non-terminal tickets cannot become ready until this ticket leaves the gate: its open descendants, and the tickets whose `**Prior:**` chain reaches it. These are the tickets the gate blocks, which the text of `rhei gate list` prints as `blocks <N> tickets`."
         },
         "problems": {
           "type": "array",

@@ -53,6 +53,7 @@ const PUBLISHED_ACCOUNTING_SCHEMAS: &[(&str, &str)] = &[
     // A seal generation, which an evidence start record names. §FS-rhei-seal.3
     // The gate documents `rhei gate schema` prints by short name. §FS-rhei-gate-cmd.5
     ("rhei.gate.answer.v1", include_str!("../../schemas/rhei.gate.answer.v1.schema.json")),
+    // Its `required` and `holds` describe what each counts. §FS-rhei-gate-cmd.4.3
     ("rhei.gate.list.v1", include_str!("../../schemas/rhei.gate.list.v1.schema.json")),
     ("rhei.gate.request.v1", include_str!("../../schemas/rhei.gate.request.v1.schema.json")),
     ("rhei.gate.result.v1", include_str!("../../schemas/rhei.gate.result.v1.schema.json")),

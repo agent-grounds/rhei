@@ -27,7 +27,6 @@ fn words_of(text: &str) -> String {
 /// Each line says in words how many tickets the gate blocks: the number
 /// `holds` carries, one ticket and then none. §FS-rhei-gate-cmd.4.1
 #[test]
-#[ignore = "red until #893: the line ends in `holds 1`, not `blocks 1 ticket`; implement removes this"]
 fn list_text_says_how_many_tickets_each_gate_blocks() {
     let fx = gate_fixture("gate-list-blocks");
     fx.prepare_review("verdict.1", GOOD_REQUEST);
@@ -49,7 +48,6 @@ fn list_text_says_how_many_tickets_each_gate_blocks() {
 /// More than one blocked ticket is counted in the plural, with the number
 /// `holds` carries. §FS-rhei-gate-cmd.4.1
 #[test]
-#[ignore = "red until #893: the line ends in `holds 3`, not `blocks 3 tickets`; implement removes this"]
 fn list_text_counts_more_than_one_blocked_ticket_in_the_plural() {
     let fx = gate_fixture("gate-list-blocks-many");
     fx.write("verdict.rhei.md", BLOCKING_PLAN);
@@ -65,7 +63,6 @@ fn list_text_counts_more_than_one_blocked_ticket_in_the_plural() {
 /// of the spec; clap's layout and line breaks are not part of it.
 /// §FS-rhei-gate-cmd.4.2
 #[test]
-#[ignore = "red until #893: `rhei gate list --help` says what neither count counts; implement removes this"]
 fn list_help_says_what_each_count_on_a_line_counts() {
     let fx = gate_fixture("gate-list-help");
     let help = fx.rhei(&["gate", "list", "--help"]);
@@ -86,7 +83,6 @@ fn list_help_says_what_each_count_on_a_line_counts() {
 /// description saying what each counts, and change neither one's validation.
 /// §FS-rhei-gate-cmd.4.3
 #[test]
-#[ignore = "red until #893: `holds` and `required` in the list schema have no description; implement removes this"]
 fn list_schema_describes_what_required_and_holds_count() {
     let fx = gate_fixture("gate-list-schema-descriptions");
     for args in [&["gate", "schema", "list"][..], &["schema", "rhei.gate.list.v1"]] {

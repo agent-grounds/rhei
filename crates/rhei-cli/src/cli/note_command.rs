@@ -157,12 +157,14 @@ fn refuse_duplicate_of_live_entry(text: &str, live: &[NoteEntry], writer: &str) 
 }
 
 /// The restate a duplicate's refusal offers `writer` for `entry`: today's
-/// placeholder where neither is an arm's, else `entry`'s own token, and an arm's
-/// whole command with its `--task` and `--arm` kept. §FS-rhei-note.4
+/// placeholder where neither is an arm's, else the whole command naming `entry`'s
+/// own token, `writer`'s `--task` and any `--arm` kept, so it runs as pasted where
+/// no `RHEI_TASK_ID` is set; in backticks, so the sentence's period stays out of
+/// it. §FS-rhei-note.4
 fn note_restate_hint(writer: &str, entry: &str) -> String {
     match (note_writer_parts(writer), note_writer_parts(entry).1) {
-        ((task, Some(arm)), _) => format!("rhei note --task {task} --arm {arm} --restate {entry}"),
-        (_, Some(_)) => format!("rhei note --restate {entry}"),
+        ((task, Some(arm)), _) => format!("`rhei note --task {task} --arm {arm} --restate {entry}`"),
+        ((task, None), Some(_)) => format!("`rhei note --task {task} --restate {entry}`"),
         (_, None) => "rhei note --restate <task-id>".to_string(),
     }
 }

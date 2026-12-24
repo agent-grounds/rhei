@@ -122,11 +122,8 @@ fn render_reading_the_rhei(render_context: &RuntimeTemplateContext<'_>) -> Strin
     out.push_str(READING_THE_RHEI_ARTIFACTS);
     // The store is the one project-wide path, named before the verb creates it,
     // with the fold rule its raw records need. §FS-rhei-memory.3.4 §FS-rhei-note.3.1
-    // A fanned-out arm, told its slot is its own, is told the rule per writer.
-    let fold_rule = match trail_arm_identity(render_context) {
-        Some(_) => NOTE_FOLD_RULE_PER_WRITER,
-        None => NOTE_FOLD_RULE,
-    };
+    // The overflow line's gate, so the prompt states one rule. §FS-rhei-memory.4.5
+    let fold_rule = prompt_note_fold_rule(render_context);
     out.push_str(&format!(
         "- Notes left for later tickets: `{}` \u{2014} append-only; {fold_rule}\n",
         memory_path(render_context, &memory.note_store)

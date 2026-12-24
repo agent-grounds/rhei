@@ -12,6 +12,13 @@
             .collect()
     }
 
+    /// `### Project Notes` for the store's bytes as a prompt that is no fan-out
+    /// arm composes it, the overflow line's rule asked of the records alone.
+    fn render_note_store(contents: &str, store_path: &str) -> String {
+        let records = parse_note_store(contents);
+        render_project_notes(&fold_note_records(&records), store_path, note_fold_rule(false, &records))
+    }
+
     /// §FS-rhei-memory.4.2: only a task's last record counts, and it is the
     /// fold that says so — the file keeps both.
     #[test]

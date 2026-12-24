@@ -228,29 +228,25 @@ fn fold_note_records(records: &[NoteRecord]) -> Vec<NoteEntry> {
 const NOTE_FOLD_RULE: &str = "a task's last record there is its live one";
 
 /// The same step 2 stated per writer, for a reader who meets an arm's records:
-/// a fanned-out arm's own map line, the overflow line of a store an arm wrote
-/// to, and `rhei note --help`, whose declaration spells the same phrase out.
+/// both pointers of a prompt that is an arm or whose store an arm wrote to, and
+/// `rhei note --help`, whose declaration spells the same phrase out.
 /// §FS-rhei-memory.4.5 §FS-rhei-memory.3.4 §FS-rhei-note.1
 const NOTE_FOLD_RULE_PER_WRITER: &str =
     "each writer's last record there is its live one, each fan-out arm a writer apart from its task";
 
-/// Which wording of step 2 a pointer to this store states: per writer once any
-/// record in it was written by an arm, and otherwise the task's, so a project
-/// that never fanned out reads every byte it read before. §FS-rhei-memory.4.5
-fn note_fold_rule(records: &[NoteRecord]) -> &'static str {
-    if records.iter().any(|record| note_writer_parts(record.writer()).1.is_some()) {
+/// Which wording of step 2 a prompt's pointers to this store state — the one
+/// gate the map line and the overflow line share, so a prompt states one rule.
+/// Per writer when the reader is a fanned-out arm or an arm wrote any record;
+/// a record that only names an arm's entry is no arm's writing. Otherwise the
+/// task's, so a project that never fanned out reads every byte it read before.
+/// §FS-rhei-memory.4.5 §FS-rhei-memory.3.4
+fn note_fold_rule(reader_is_arm: bool, records: &[NoteRecord]) -> &'static str {
+    if reader_is_arm || records.iter().any(|record| note_writer_parts(record.writer()).1.is_some())
+    {
         NOTE_FOLD_RULE_PER_WRITER
     } else {
         NOTE_FOLD_RULE
     }
-}
-
-/// `### Project Notes` for the store's bytes, parsed once: the records are folded
-/// into the live entries, and asked whether an arm wrote any of them, which
-/// decides the wording of the overflow line's rule. §FS-rhei-memory.4.5
-fn render_note_store(contents: &str, store_path: &str) -> String {
-    let records = parse_note_store(contents);
-    render_project_notes(&fold_note_records(&records), store_path, note_fold_rule(&records))
 }
 
 /// One entry as the block prints it, continuation lines indented under it.

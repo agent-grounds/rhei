@@ -63,10 +63,12 @@ state's declared arms; the trail line is what keeps the two equal.
 a task id names the entry that task wrote without `--arm`, and
 `<task-id>@<identity>` names one arm's entry and no other. The task part is
 qualified as a bare task id is, and the identity is kept as written; a target
-the plan cannot place is carried through as written ([§FS-rhei-note.4](rhei-note.spec.md#4-refusals)). A target
-the record's bracket cannot carry back — one with an empty part, or whitespace
-or `]` in either part — is usage, exit `2`, naming the flag, with nothing
-written: the fold would skip the record while the call reported success.
+the plan cannot place is carried through as written ([§FS-rhei-note.4](rhei-note.spec.md#4-refusals)). A target's
+surrounding whitespace is trimmed first, as `--task`'s is, and the record and the
+success line carry the trimmed token. A target the record's bracket cannot carry
+back even so — one with an empty part, or whitespace or `]` inside either part —
+is usage, exit `2`, naming the flag, with nothing written: the fold would skip
+the record while the call reported success.
 
 The writing task is `--task <ID>` when it is given, and otherwise the value of
 `RHEI_TASK_ID` where rhei itself sets that variable: in a program state's
@@ -238,9 +240,10 @@ precisely because restating costs the restater its own slot ([§FS-rhei-note.2](
 A duplicate's refusal names the writer of the live entry it matched, by the token
 the block prints ([§FS-rhei-note.3.2](rhei-note.spec.md#32-the-record-grammar)). Its help offers the restate instead, as
 `rhei note --restate <task-id>` when neither the call nor the matched entry is an
-arm's. Otherwise it names that token as `--restate`'s argument, and a call that
-carried `--arm` is shown its whole command, `--task` and `--arm` kept:
-`rhei note --task auth.2 --arm mock-beta --restate auth.2@mock-alpha`.
+arm's. Otherwise it offers the whole command, which runs as pasted where no
+`RHEI_TASK_ID` is set: the call's `--task`, its `--arm` when it carried one, and
+that token as `--restate`'s argument, in backticks so the sentence's period stays
+outside it: ``… same slot: `rhei note --task auth.2 --arm mock-beta --restate auth.2@mock-alpha`.``
 
 A `--restate` or `--strike` naming a writer with no live entry is **not** a
 refusal. It is accepted, appended, and inert in composition ([§FS-rhei-memory.4.2](rhei-memory.spec.md#42-position)) —

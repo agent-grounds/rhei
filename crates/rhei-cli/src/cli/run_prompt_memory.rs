@@ -43,6 +43,11 @@ struct PromptMemory {
     /// file exists: the map names it before the verb creates it.
     // §FS-rhei-memory.4.1 §FS-rhei-note.3.1
     note_store: PathBuf,
+    /// The store's records, read and parsed on first use and only then, which
+    /// is after the exclusions below are resolved: the block and the map line
+    /// read one parse, so one prompt cannot judge two versions of the file.
+    // §FS-rhei-memory.3.4 §FS-rhei-memory.4.5
+    note_records: std::sync::OnceLock<Option<Vec<NoteRecord>>>,
     /// Tickets the current `rhei run` pass has spawned and not yet reaped.
     /// `rhei run` writes no `**Assignee:**` on claim, so this is the only
     /// witness that another agent of this pass is working. §FS-rhei-memory.4.3
@@ -125,6 +130,7 @@ fn prompt_memory(
         task_sources: loaded.task_sources.clone(),
         runtime_dir: runtime_dir.to_path_buf(),
         note_store: project_note_store_path(input),
+        note_records: std::sync::OnceLock::new(),
         run_in_flight,
         pastes_task_inputs: true,
         absolute_paths: false,

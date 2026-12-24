@@ -123,8 +123,17 @@ struct Fanout {
 /// Lay the plan, the machine, the stub and `steps`, run the plan once, and read
 /// back what every turn did and what the later ticket was given.
 fn run_fanout(prefix: &str, steps: &[(&str, &str)]) -> Fanout {
+    run_fanout_over(prefix, steps, None)
+}
+
+/// [`run_fanout`], over a note store that already holds `store` when one is given.
+fn run_fanout_over(prefix: &str, steps: &[(&str, &str)], store: Option<&str>) -> Fanout {
     let dir = unique_temp_dir(prefix);
     let root = dir.to_path_buf();
+    if let Some(store) = store {
+        fs::create_dir_all(root.join("runtime")).expect("runtime directory");
+        write_fixture_file(&root, "runtime/notes.md", store);
+    }
     write_fixture_file(&root, "p.rhei.md", PLAN);
     write_fixture_file(&root, "states.yaml", MACHINE);
     write_fixture_file(
@@ -351,7 +360,8 @@ fn notes_map_line(prompt: &str) -> &str {
 /// §FS-rhei-memory.3.4: a fanned-out arm, told its slot is its own, is told the
 /// fold rule per writer on the map line beside its trail line, in the words the
 /// overflow line uses (§FS-rhei-memory.4.5). The later ticket runs one
-/// invocation, so its map line is the one it had before arms, byte for byte.
+/// invocation, but the store it reads holds the alpha arm's record, so its map
+/// line states the rule per writer too.
 #[test]
 fn a_fanned_out_arms_map_line_states_the_rule_per_writer() {
     let fanout = run_fanout("note-fanout-map-line", &[("alpha", ALPHA)]);
@@ -374,8 +384,75 @@ fn a_fanned_out_arms_map_line_states_the_rule_per_writer() {
     }
     assert_eq!(
         map(&fanout.later),
-        "a task's last record there is its live one",
-        "off fan-out the map line changed: {:?}",
+        "each writer's last record there is its live one, each fan-out arm a writer apart from \
+         its task",
+        "an arm wrote to the store the later ticket reads: {:?}",
         notes_map_line(&fanout.later)
     );
+    assert_one_rule("the later ticket", &fanout.later, WRITER_RULE, false);
+}
+
+/// The fold's step 2 as a task's pointers state it, and as a writer's do. §FS-rhei-memory.4.5
+const TASK_RULE: &str = "a task's last record there is its live one";
+const WRITER_RULE: &str =
+    "each writer's last record there is its live one, each fan-out arm a writer apart from its task";
+
+/// Thirty facts no arm wrote, more than `### Project Notes` shows, so the block overflows.
+fn overflowing_store() -> String {
+    let mut store = String::new();
+    for n in 1..=30 {
+        store.push_str(&format!("- [q.{n}] fact number {n} about the paper\n"));
+    }
+    store
+}
+
+/// That `prompt`'s pointers to the raw store, the map line and the overflow line
+/// where `overflows`, state `want`, and that nothing else in it states the other
+/// rule. The trail bullet is left out: it speaks of the reader's own slot, and a
+/// single invocation's says `a task's` wherever arms wrote (§FS-rhei-memory.3.4).
+fn assert_one_rule(who: &str, prompt: &str, want: &str, overflows: bool) {
+    fn rule_after<'a>(line: Option<&'a str>, mark: &str) -> &'a str {
+        line.and_then(|line| line.split_once(mark)).map_or("", |(_, rule)| rule)
+    }
+    let map = rule_after(Some(notes_map_line(prompt)), "notes.md` \u{2014} append-only; ");
+    let overflow = prompt.lines().find(|line| line.contains("earlier notes not shown"));
+    let overflow = rule_after(overflow, "notes.md; ");
+    let want_overflow = if overflows { want } else { "" };
+    assert_eq!(
+        (map, overflow),
+        (want, want_overflow),
+        "{who}: the map line, then the overflow line"
+    );
+    let other = if want == TASK_RULE { WRITER_RULE } else { TASK_RULE };
+    let bullet = "- You may leave **one** note";
+    let stated = prompt.lines().filter(|line| !line.starts_with(bullet) && line.contains(other));
+    assert_eq!(stated.count(), 0, "{who} states both rules:\n{prompt}");
+}
+
+/// §FS-rhei-memory.4.5 §FS-rhei-memory.3.4: one gate picks the rule both pointers
+/// state. On an overflowing store no arm has written to, each arm's own prompt
+/// states the rule per writer on both lines, since the arm is a writer apart;
+/// the later ticket runs one invocation and states the task's rule on both, as
+/// every prompt did before arms.
+#[test]
+fn an_arms_prompt_states_one_rule_where_its_store_overflows() {
+    let fanout = run_fanout_over("note-fanout-gate-unwritten", &[], Some(&overflowing_store()));
+    for arm in ["alpha", "beta"] {
+        let path = fanout.root.join("prompts").join(format!("review-{arm}.md"));
+        let prompt = fs::read_to_string(&path).expect("each arm keeps its prompt");
+        assert_one_rule(&format!("the {arm} arm"), &prompt, WRITER_RULE, true);
+    }
+    assert_one_rule("the later ticket", &fanout.later, TASK_RULE, true);
+}
+
+/// §FS-rhei-memory.4.5 §FS-rhei-memory.3.4: once an arm has written to an
+/// overflowing store, the later ticket, a single invocation, states the rule
+/// per writer on both pointers. `a_fanned_out_arms_map_line_states_the_rule_per_writer`
+/// pins the map line of a store that fits.
+#[test]
+fn a_later_ticket_states_the_rule_per_writer_once_an_arm_wrote() {
+    let store = overflowing_store();
+    let fanout = run_fanout_over("note-fanout-gate-written", &[("alpha", ALPHA)], Some(&store));
+    assert_eq!(field(&fanout.steps[0], "stdout"), noted("p.1@mock-alpha"));
+    assert_one_rule("the later ticket", &fanout.later, WRITER_RULE, true);
 }

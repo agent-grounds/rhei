@@ -231,9 +231,10 @@ recommended condition-only exhaustion edge
 rule ranks below an exact match. When a non-self-loop rule from the state
 declares an exact `exit_code:` (an integer or an integer array) that names the
 attempt's exit, and that rule is applicable (its own `condition:` holds and its
-destination admits the entry), the engine selects it. No rule that declares no
-`exit_code:` is then selected for that exit, whatever order the rules are
-declared in. This holds for a non-zero exit and for exit `0` alike.
+destination's `visits:` budget admits the entry), the engine selects it. No
+rule that declares no `exit_code:` is then selected for that exit, whatever
+order the rules are declared in. This holds for a non-zero exit and for exit
+`0` alike.
 
 ```yaml
 transitions:
@@ -252,8 +253,14 @@ applicable exact route of their own:
   refuses: a third attempt that exits `75` reaches `blocked`;
 - an exit that no exact rule names, such as `9`;
 - an exit whose exact rule cannot fire, because its own `condition:` is false
-  or its destination refuses the entry. A rule that cannot fire outranks
-  nothing.
+  or its destination's `visits:` budget is spent. A rule that cannot fire
+  outranks nothing.
+
+A destination's missing required `inputs:` artifact is not part of that
+judgement. Inputs are checked on the edge selection already chose
+([§FS-rhei-errors.1.5.2](rhei-errors.spec.md#152-successful-workers-blocked-by-a-destinations-missing-input)), so the exhaustion edge does not take the exit in its
+place: the ticket stays in the poll state, refused on its exact edge, in either
+declaration order.
 
 Where the exact rule and a condition-only rule declare the same `(from, to)`
 pair, the rule that fires is the exact one, with its own `on_leave` and

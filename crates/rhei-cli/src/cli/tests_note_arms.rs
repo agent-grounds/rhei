@@ -165,3 +165,22 @@ transitions:
              last record there is its live one, each fan-out arm a writer apart from its task"
         );
     }
+
+    /// §FS-rhei-memory.4.5 §FS-rhei-memory.3.4: the one gate both of a prompt's
+    /// pointers to the store ask. A fanned-out arm reads the rule per writer
+    /// whatever the store holds; any other reader does once an arm wrote a
+    /// record, and a record that only names an arm's entry is no arm's writing.
+    #[test]
+    fn the_fold_rule_gate_is_the_reader_or_a_record_an_arm_wrote() {
+        let unwritten = parse_note_store("- [p.1] its own\n- [p.2 strikes p.1@mock-alpha]\n");
+        let written = parse_note_store("- [p.1] its own\n- [p.1@mock-alpha] an arm's fact\n");
+        for (reader_is_arm, records, want) in [
+            (false, &[][..], NOTE_FOLD_RULE),
+            (false, &unwritten[..], NOTE_FOLD_RULE),
+            (false, &written[..], NOTE_FOLD_RULE_PER_WRITER),
+            (true, &[][..], NOTE_FOLD_RULE_PER_WRITER),
+            (true, &unwritten[..], NOTE_FOLD_RULE_PER_WRITER),
+        ] {
+            assert_eq!(note_fold_rule(reader_is_arm, records), want, "{reader_is_arm} {records:?}");
+        }
+    }

@@ -58,19 +58,21 @@ fn note_arm_identity(raw: &str) -> Result<String, String> {
     Ok(raw.to_string())
 }
 
-/// `--restate` / `--strike`'s value, refused unless the record's bracket can
-/// carry it back: `<task-id>` or `<task-id>@<identity>`, each part as `--arm`'s
-/// rule reads one. A target the plan cannot place still passes and is carried
-/// through as written; only one the fold would skip is usage, exit `2`.
+/// `--restate` / `--strike`'s value, trimmed as `--task`'s is, then refused
+/// unless the record's bracket can carry it back: `<task-id>` or
+/// `<task-id>@<identity>`, each part as `--arm`'s rule reads one, which does not
+/// trim. A target the plan cannot place still passes and is carried through as
+/// written; only one the fold would skip is usage, exit `2`.
 // §FS-rhei-note.1 §FS-rhei-note.5.2
 fn note_entry_target(raw: &str) -> Result<String, String> {
-    let (task, identity) = note_writer_parts(raw);
+    let target = raw.trim();
+    let (task, identity) = note_writer_parts(target);
     if !std::iter::once(task).chain(identity).all(note_token_part) {
         return Err("an entry is one token, `<task-id>` or `<task-id>@<identity>`, with no \
                     empty part, whitespace or `]`"
             .to_string());
     }
-    Ok(raw.to_string())
+    Ok(target.to_string())
 }
 
 /// One part of a writer token as the record's bracket carries it back: something,

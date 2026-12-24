@@ -62,11 +62,35 @@ fn render_project_notes_block(
     render_context: &RuntimeTemplateContext<'_>,
     memory: &PromptMemory,
 ) -> String {
+    let Some(records) = prompt_note_records(render_context) else { return String::new() };
+    render_project_notes(
+        &fold_note_records(records),
+        &memory_path(render_context, &memory.note_store),
+        prompt_note_fold_rule(render_context),
+    )
+}
+
+/// The store's records as this prompt reads them, parsed once and shared by the
+/// block and the map line. `None` when the task excludes the store, which is
+/// then never opened, or when there is no store to read.
+// §FS-rhei-memory.4.2 §FS-rhei-memory.4.5
+fn prompt_note_records<'m>(render_context: &RuntimeTemplateContext<'m>) -> Option<&'m [NoteRecord]> {
+    let memory = render_context.memory?;
     if !prompt_source_allowed(render_context, &memory.note_store) {
-        return String::new();
+        return None;
     }
-    let Ok(contents) = fs::read_to_string(&memory.note_store) else { return String::new() };
-    render_note_store(&contents, &memory_path(render_context, &memory.note_store))
+    let records = memory.note_records.get_or_init(|| {
+        fs::read_to_string(&memory.note_store).ok().map(|contents| parse_note_store(&contents))
+    });
+    records.as_deref()
+}
+
+/// The fold rule both of this prompt's pointers to the store state: the one
+/// gate, asked once of whether this invocation is a fanned-out arm and once of
+/// the records it reads. §FS-rhei-memory.3.4 §FS-rhei-memory.4.5
+fn prompt_note_fold_rule(render_context: &RuntimeTemplateContext<'_>) -> &'static str {
+    let records = prompt_note_records(render_context).unwrap_or_default();
+    note_fold_rule(trail_arm_identity(render_context).is_some(), records)
 }
 
 /// Whether `candidate` waits on `subject`: a declared prior, or an export of
